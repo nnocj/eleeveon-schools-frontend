@@ -9,7 +9,7 @@ import { pendingJournals } from './driveOutbox';
 
 /** Explicit experimental cycle. Never run alongside ordinary portal writes. */
 export async function runJournalCycle(db: Dexie, accountId: string, signal: AbortSignal) {
- if (!db.isOpen() || !db.name.startsWith('EleeveonIndependentDB') || db.verno !== 5 || !navigator.locks) throw new Error('Independent v5 workspace and Web Locks required');
+ if (!db.isOpen() || !db.name.startsWith('EleeveonIndependentDB') || db.verno !== 1 || !navigator.locks) throw new Error('Independent v1 workspace and Web Locks required');
  return navigator.locks.request('eleeveon-journal-cycle:'+accountId, async () => {
   signal.throwIfAborted();
   await requireJournalOwner(accountId);

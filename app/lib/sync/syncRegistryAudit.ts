@@ -1,14 +1,8 @@
 import { db } from "../db/db";
-import { IS_INDEPENDENT_DATABASE } from "../db/db-version";
-
-// These local-only stores exist only in Independent schema versions 4/5.
-const INDEPENDENT_ONLY_TABLES = new Set<string>([
-  "independentJournalQueue",
-  "independentAppliedJournals",
-]);
+import { isIndependentDatabaseName } from "../db/db-version";
 
 import {
-  ALL_REGISTERED_TABLES,
+  registeredTablesForDatabase,
   tableKind,
   validateTableRegistry,
 } from "../db/core/registry";
@@ -37,7 +31,7 @@ export function auditSyncRegistryAgainstDatabase():
    * string from the runtime Dexie table list.
    */
   const registeredTables: string[] = [
-    ...ALL_REGISTERED_TABLES,
+    ...registeredTablesForDatabase(isIndependentDatabaseName(db.name)),
   ]
     .map(String)
     .sort();
@@ -65,7 +59,6 @@ export function auditSyncRegistryAgainstDatabase():
         !dexieSet.has(
           tableName,
         ) &&
-        (IS_INDEPENDENT_DATABASE || !INDEPENDENT_ONLY_TABLES.has(tableName)) &&
         tableKind(
           tableName,
         ) !== "backend_only",
@@ -97,7 +90,7 @@ export function assertSyncRegistryMatchesDatabase():
 
   if (!report.ok) {
     const messages = [
-      "The Dexie schema and sync registry do not match.",
+      `The Dexie schema and sync registry do not match (database: ${db.name}, version: ${db.verno}, audit: scoped-v1).`,
 
       report
         .unregisteredDexieTables

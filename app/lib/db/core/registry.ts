@@ -319,6 +319,14 @@ export const ALL_REGISTERED_TABLES = [
   ...BLOB_TABLES,
 ] as const;
 
+export const INDEPENDENT_ONLY_TABLES: ReadonlySet<string> = new Set([
+  "independentJournalQueue", "independentAppliedJournals",
+]);
+
+export function registeredTablesForDatabase(independent: boolean): string[] {
+  return ALL_REGISTERED_TABLES.filter(name => independent || !INDEPENDENT_ONLY_TABLES.has(name));
+}
+
 export type RegisteredTableName =
   (typeof ALL_REGISTERED_TABLES)[number];
 

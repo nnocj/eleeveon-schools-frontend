@@ -20,7 +20,7 @@ export function resolveNormalDatabaseName(): string {
 }
 
 // Separate Independent and Cloud Dexie databases on the same PWA origin.
-export const APP_DB_NAME = (typeof window !== "undefined" &&
+const SELECTED_DB_NAME = (typeof window !== "undefined" &&
   window.location.pathname.startsWith("/independent/workspace")
   ? (() => { const selector = new URLSearchParams(window.location.search).get('license');
       if (!selector) return "EleeveonIndependentDB";
@@ -34,12 +34,17 @@ export const APP_DB_NAME = (typeof window !== "undefined" &&
  * Version 2 may already exist on development devices, so the hierarchy data
  * repair must not be attached retroactively to version 2.
  */
-export const IS_INDEPENDENT_DATABASE = APP_DB_NAME === "EleeveonIndependentDB" || APP_DB_NAME.startsWith("EleeveonIndependentDB_");
-export const APP_DB_VERSION = IS_INDEPENDENT_DATABASE ? 5 : 3;
-export const APP_DB_PREVIOUS_VERSION = IS_INDEPENDENT_DATABASE ? 4 : 2;
+export function isIndependentDatabaseName(name: string): boolean {
+  return name === "EleeveonIndependentDB" || name.startsWith("EleeveonIndependentDB_");
+}
+export const IS_INDEPENDENT_DATABASE = isIndependentDatabaseName(SELECTED_DB_NAME);
+// New baseline namespace; retain the old test database untouched.
+export const APP_DB_NAME = IS_INDEPENDENT_DATABASE ? `${SELECTED_DB_NAME}_baseline_v1` : SELECTED_DB_NAME;
+export const APP_DB_VERSION = IS_INDEPENDENT_DATABASE ? 1 : 3;
+export const APP_DB_PREVIOUS_VERSION = IS_INDEPENDENT_DATABASE ? 0 : 2;
 
 export const APP_DB_MIGRATION_NAME =
-  IS_INDEPENDENT_DATABASE ? "v5-independent-applied-journals" : "v3-assessment-hierarchy-foundation";
+  IS_INDEPENDENT_DATABASE ? "v1-independent-baseline" : "v3-assessment-hierarchy-foundation";
 
 export const RECOVERY_DB_NAME = (APP_DB_NAME === 'EleeveonDB' || APP_DB_NAME === 'EleeveonIndependentDB' ? 'EleeveonRecoveryDB' : `${APP_DB_NAME}_Recovery`) as string;
 export const RECOVERY_DB_VERSION = 1 as const;

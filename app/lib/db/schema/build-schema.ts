@@ -86,7 +86,10 @@ export const SCHEMA_V4_STORES = Object.freeze({ ...SCHEMA_V3_STORES, independent
 export const SCHEMA_V5_VERSION = 5 as const;
 export const SCHEMA_V5_STORES = Object.freeze({ ...SCHEMA_V4_STORES, independentAppliedJournals: "id,accountId,createdAt" });
 
-export const VERSIONED_SCHEMAS = [
+export const INDEPENDENT_SCHEMA_VERSION = 1 as const;
+export const INDEPENDENT_SCHEMA_STORES = SCHEMA_V5_STORES;
+
+export const CLOUD_VERSIONED_SCHEMAS = [
   {
     version: SCHEMA_V1_VERSION,
     stores: SCHEMA_V1_STORES,
@@ -103,9 +106,10 @@ export const VERSIONED_SCHEMAS = [
     label:
       "Platform V2 and assessment hierarchy foundation",
   },
-  { version: SCHEMA_V4_VERSION, stores: SCHEMA_V4_STORES, label: "Independent journal queue" },
-  { version: SCHEMA_V5_VERSION, stores: SCHEMA_V5_STORES, label: "Independent applied journals" },
 ] as const satisfies readonly VersionedDexieSchema[];
+
+export const INDEPENDENT_VERSIONED_SCHEMAS = [{ version: INDEPENDENT_SCHEMA_VERSION, stores: INDEPENDENT_SCHEMA_STORES, label: "Independent baseline" }] as const;
+export const VERSIONED_SCHEMAS: readonly VersionedDexieSchema[] = IS_INDEPENDENT_DATABASE ? INDEPENDENT_VERSIONED_SCHEMAS : CLOUD_VERSIONED_SCHEMAS;
 
 export type RegisteredSchemaVersion =
   (typeof VERSIONED_SCHEMAS)[number]["version"];
@@ -132,11 +136,11 @@ export function schemaForVersion(
 
 export function latestSchema():
   Readonly<Record<string, string>> {
-  return IS_INDEPENDENT_DATABASE ? SCHEMA_V5_STORES : SCHEMA_V3_STORES;
+  return IS_INDEPENDENT_DATABASE ? INDEPENDENT_SCHEMA_STORES : SCHEMA_V3_STORES;
 }
 
 export function latestSchemaVersion(): number {
-  return IS_INDEPENDENT_DATABASE ? SCHEMA_V5_VERSION : SCHEMA_V3_VERSION;
+  return IS_INDEPENDENT_DATABASE ? INDEPENDENT_SCHEMA_VERSION : SCHEMA_V3_VERSION;
 }
 
 // ======================================================
@@ -282,6 +286,10 @@ export interface DexieSchemaRegistrar {
 export function registerSchemas(
   database: DexieSchemaRegistrar,
 ): void {
+  if (IS_INDEPENDENT_DATABASE) {
+    database.version(INDEPENDENT_SCHEMA_VERSION).stores({ ...INDEPENDENT_SCHEMA_STORES });
+    return;
+  }
   database
     .version(SCHEMA_V1_VERSION)
     .stores({
@@ -302,8 +310,5 @@ export function registerSchemas(
     .upgrade(
       migrateAssessmentHierarchy,
     );
-  if (IS_INDEPENDENT_DATABASE) {
-    database.version(SCHEMA_V4_VERSION).stores({ ...SCHEMA_V4_STORES });
-    database.version(SCHEMA_V5_VERSION).stores({ ...SCHEMA_V5_STORES });
-  }
+
 }

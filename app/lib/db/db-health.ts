@@ -1,6 +1,6 @@
 import type Dexie from "dexie";
 import { SyncStatus } from "../constants/syncStatus";
-import { APP_DB_NAME, APP_DB_VERSION, IS_INDEPENDENT_DATABASE } from "./db-version";
+import { APP_DB_NAME, APP_DB_VERSION, isIndependentDatabaseName } from "./db-version";
 import {
   PLATFORM_SCHEMA_VERSION,
   type MigrationHealthReport,
@@ -69,7 +69,6 @@ export interface DatabaseHealthReport {
  * and the platform cache/support stores.
  */
 const REQUIRED_STORES = [
-  ...(IS_INDEPENDENT_DATABASE ? ["independentJournalQueue", "independentAppliedJournals"] : []),
   // Core school data.
   "students",
   "teachers",
@@ -539,9 +538,10 @@ export async function checkDatabaseHealth(
   const issues: DatabaseHealthIssue[] = [];
   const available = new Set(database.tables.map((table) => table.name));
 
+  const requiredStores = [...REQUIRED_STORES, ...(isIndependentDatabaseName(database.name) ? ["independentJournalQueue", "independentAppliedJournals"] : [])];
   const missingStores: string[] = [];
 
-  for (const tableName of REQUIRED_STORES) {
+  for (const tableName of requiredStores) {
     if (!available.has(tableName)) {
       missingStores.push(tableName);
       addIssue(issues, {
@@ -727,7 +727,7 @@ export async function checkDatabaseHealth(
     platformSchemaVersion: PLATFORM_SCHEMA_VERSION,
 
     tableCount: database.tables.length,
-    expectedStoreCount: REQUIRED_STORES.length,
+    expectedStoreCount: requiredStores.length,
     missingStores,
 
     pendingRecords,

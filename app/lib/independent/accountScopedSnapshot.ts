@@ -1,19 +1,20 @@
+import { stampMediaChecksums } from "./mediaIntegrity";
 import type { SchoolArchive } from "./archive";
 import { captureSchoolDatabase } from "./databaseSnapshot";
 import { assertDriveSnapshotIsolation } from "./driveIsolation";
 
 // Explicit school-data allowlist. Identity, license, sessions, credentials, billing
 // and platform cache are never included in Google Drive school backups.
-const SCHOOL_STORES = new Set([
+export const SCHOOL_STORES = new Set([
   "schools", "branches", "academicStructures", "academicPeriods", "organizations",
   "students", "teachers", "parents", "studentParents", "classes", "subjects",
   "programs", "curriculums", "curriculumPathways", "curriculumSubjects",
   "classSubjects", "subjectPrerequisites", "studentCurriculums", "subjectOfferings",
   "assignments", "classTeachers", "studentEnrollments", "assessmentApplicabilities",
-  "gradingSystems", "gradeRules", "assessmentStructures", "assessmentStructureItems",
+  "gradingSystems", "gradingStructures", "gradeRules", "assessmentStructures", "assessmentStructureItems",
   "assessmentComponents", "assessmentEntries", "computedResults", "attendance",
   "teacherAttendance", "reportCards", "reportCardItems", "studentReportSnapshots",
-  "studentPromotions", "feeStructures", "payments", "income", "expenses",
+  "studentPromotions", "feeStructures", "payments", "income", "incomes", "expenses",
   "currencies", "schoolCurrencySettings", "studentFeeInvoices",
   "studentFeeInvoiceItems", "studentFeePayments", "staffPayrollProfiles",
   "payrollRuns", "payrollItems", "staffPaymentRecords", "announcements",
@@ -21,7 +22,7 @@ const SCHOOL_STORES = new Set([
   "notificationTemplates", "schoolBranchSettings", "calendarEvents",
   "calendarEventParticipants", "calendarEventReminders", "calendarEventResponses",
   "scheduleTimetables", "scheduleSessions", "scheduleResources", "scheduleConflicts",
-  "mediaAssets", "mediaBlobs"
+  "mediaAssets", "mediaBlobs", "studentAttendanceSummaries", "reportCardTemplates", "reportCardTemplateSettings", "reportCardTemplateAssignments"
 ]);
 
 /**
@@ -48,11 +49,12 @@ export async function captureAccountScopedSchoolBackup(
     notes: [
       "Account-bound school-data-only encrypted backup; platform and identity stores excluded",
       "Not a full IndexedDB backup; excluded populated stores: " + (excludedPopulated.join(", ") || "none"),
-      "Restore not supported by this drop-in; external server-only media not included"
+      "External server-only media not included"
     ]
   };
   assertDriveSnapshotIsolation(snapshot, verifiedAccountId);
   const recordCount = schoolTables.reduce((n, t) => n + t.rows.length, 0);
   if (!recordCount) throw new Error("No account-bound school records available to back up.");
+  await stampMediaChecksums(snapshot);
   return snapshot;
 }

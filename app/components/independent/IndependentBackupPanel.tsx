@@ -1,26 +1,33 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { apiClient } from "../../lib/api/apiClient";
+import BackupExplorer from "./BackupExplorer";
+import JournalDiagnostics from "./JournalDiagnostics";
 import { previewAccountScopedDriveRestore, type ScopedRestorePreview } from "../../lib/independent/scopedRestorePreview";
 import { restoreAccountScopedIntoEmptyStores } from "../../lib/independent/scopedTransactionalRestore";
 import { authorizeDrive, driveStatus, disconnectDrive, validateDrive, listDriveBackups, uploadEncryptedDriveBackup, downloadDriveBackup, type DriveBackup } from "../../lib/independent/googleDriveBackup";
 import { backupIndependentToFolder, chooseBackupFolder, inspectBackupFile, downloadIndependentEncryptedBackup } from "../../lib/independent/folderBackup";
 
 /** Owner-only; parent must verify the installed license and local Owner session. */
-export default function IndependentBackupPanel({ databaseName, accountId, reauthenticateOwner }: {
+export default function IndependentBackupPanel({ databaseName, accountId }: {
   databaseName: string;
   accountId: string;
   /** Must be a fresh server-verified Owner reauthentication, NOT a cached login or confirmation dialog. */
-  reauthenticateOwner?: () => Promise<boolean>;
+
 }) {
+  const transferRef=useRef<AbortController|null>(null);
+  const [progress,setProgress]=useState("");
+  function transferOptions(){const c=new AbortController();transferRef.current=c;return {signal:c.signal,onProgress:(phase:string,done:number,total:number)=>setProgress(`${phase}: ${Math.round(done/total*100)}%`)};}
   const [password, setPassword] = useState("");
   const [driveConnected,setDriveConnected]=useState(false);
   const [driveFiles,setDriveFiles]=useState<DriveBackup[]>([]);
   useEffect(()=>{let cancelled=false;setDriveConnected(false);setDriveFiles([]);if(!navigator.onLine)return;void (async()=>{try{const status=await driveStatus();if(cancelled)return;setDriveConnected(status.connected);if(status.connected){await validateDrive();const files=await listDriveBackups();if(!cancelled)setDriveFiles(files);}}catch(e){if(!cancelled)setError(e instanceof Error?e.message:"Drive status unavailable");}})();return()=>{cancelled=true;};},[accountId]);
   async function connectDrive(){setError("");setBusy(true);try{const result=await authorizeDrive();const url=new URL(result.authorizationUrl);if(url.origin!=="https://accounts.google.com")throw new Error("Invalid authorization destination");window.location.assign(url.href);}catch(e){setError(e instanceof Error?e.message:"Drive connection failed");setBusy(false);}}
-  async function disconnect(){if(!window.confirm("Disconnect Google Drive for this school account? Existing backups will remain in Drive."))return;setBusy(true);try{await disconnectDrive();setDriveConnected(false);setDriveFiles([]);setMessage("Google Drive disconnected.");}catch(e){setError(e instanceof Error?e.message:"Disconnect failed");}finally{setBusy(false);}}
-  async function uploadDrive(){if(!driveConnected||busy)return;setError("");setMessage("");if(password.length<12){setError("Use a backup passphrase of at least 12 characters.");return;}setBusy(true);try{const result=await uploadEncryptedDriveBackup({databaseName,accountId,passphrase:password});setMessage(`Google Drive backup uploaded, downloaded and verified: ${result.name} (${result.records} records).`);setDriveFiles(await listDriveBackups());setPassword("");}catch(e){setError(e instanceof Error?e.message:"Google Drive backup failed");}finally{setBusy(false);}}
-  async function retrieveDrive(id:string,name:string){if(!driveConnected||busy)return;setError("");setBusy(true);try{const content=await downloadDriveBackup(id);const blob=new Blob([content],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);setMessage("Encrypted backup downloaded. Use the separate Restore panel to inspect and restore it safely.");}catch(e){setError(e instanceof Error?e.message:"Download failed");}finally{setBusy(false);}}
+  async function disconnect(){if(!window.confirm("Disconnect Google Drive for this school account? Existing backups will remain in Drive."))return;setBusy(true);try{await disconnectDrive();setDriveConnected(false);setDriveFiles([]);setMessage("Google Drive disconnected.");}catch(e){setError(e instanceof Error?e.message:"Disconnect failed");}finally{setBusy(false);transferRef.current=null;setProgress("");}}
+  async function uploadDrive(){if(!driveConnected||busy)return;setError("");setMessage("");if(password.length<12){setError("Use a backup passphrase of at least 12 characters.");return;}setBusy(true);try{const result=await uploadEncryptedDriveBackup({databaseName,accountId,passphrase:password,...transferOptions()});setMessage(`Google Drive backup uploaded, downloaded and verified: ${result.name} (${result.records} records).`);setDriveFiles(await listDriveBackups());setPassword("");}catch(e){setError(e instanceof Error?e.message:"Google Drive backup failed");}finally{setBusy(false);transferRef.current=null;setProgress("");}}
+  async function retrieveDrive(id:string,name:string){if(!driveConnected||busy)return;setError("");setBusy(true);try{const content=await downloadDriveBackup(id,transferOptions());const blob=new Blob([content],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);setMessage("Encrypted backup downloaded. Use the separate Restore panel to inspect and restore it safely.");}catch(e){setError(e instanceof Error?e.message:"Download failed");}finally{setBusy(false);transferRef.current=null;setProgress("");}}
 
+  const [ownerPassword,setOwnerPassword]=useState("");
   const [restoreFile, setRestoreFile] = useState<string | null>(null);
   const [restoreName, setRestoreName] = useState("");
   const [restorePreview, setRestorePreview] = useState<ScopedRestorePreview | null>(null);
@@ -42,17 +49,17 @@ export default function IndependentBackupPanel({ databaseName, accountId, reauth
     finally { setBusy(false); }
   }
   async function performRestore() {
-    if (!restoreFile || !restorePreview || !reauthenticateOwner || busy) return;
+    if (!restoreFile || !restorePreview || !ownerPassword || busy) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const result = await restoreAccountScopedIntoEmptyStores({
         encryptedFile: restoreFile, passphrase: restorePassphrase, databaseName, verifiedAccountId: accountId,
-        reauthenticateOwner, safetyBackupConfirmed, confirmation: restoreConfirmation,
+        reauthenticateOwner: async()=>{const grant=await apiClient<{accountId:string;purpose:string;expiresAt:number}>("/drive-connection/recovery/verify",{method:"POST",body:{password:ownerPassword,accountId}});return grant.accountId===accountId&&grant.purpose==="empty-store-recovery"&&grant.expiresAt>Date.now();}, safetyBackupConfirmed, confirmation: restoreConfirmation,
       });
       setMessage(`Recovery committed: ${result.inserted} records across ${result.stores} previously empty stores. Reload the application to verify.`);
       setRestorePreview(null); setRestoreFile(null); setRestorePassphrase("");
     } catch (e) { setError(e instanceof Error ? e.message : "Restore failed; transaction rolled back"); }
-    finally { setBusy(false); }
+    finally { setOwnerPassword(""); setBusy(false); }
   }
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,7 +85,7 @@ export default function IndependentBackupPanel({ databaseName, accountId, reauth
     setBusy(true);
     try {const result=await downloadIndependentEncryptedBackup({databaseName,accountId,passphrase:password});setMessage(`Encrypted backup verified and download started: ${result.filename}. Confirm the file is saved before clearing this device.`);setPassword("");}
     catch(e){setError(e instanceof Error?e.message:"Backup download failed");}
-    finally{setBusy(false);}
+    finally{setBusy(false);transferRef.current=null;setProgress("");}
   }
   async function inspect(file: File | undefined) {
     if (!file || busy) return;
@@ -93,7 +100,7 @@ export default function IndependentBackupPanel({ databaseName, accountId, reauth
   }
   return <section className="rounded-2xl border border-zinc-200 p-4 dark:border-white/15" aria-label="Independent encrypted backup">
     <h2 className="text-lg font-semibold">Encrypted school backup & verification</h2>
-    <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Save a full encrypted IndexedDB snapshot locally or directly to Google Drive. This is backup and recovery, not live multi-device synchronization.</p>
+    <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">Save an account-scoped encrypted school-data snapshot locally or directly to Google Drive. This is backup and recovery, not live multi-device synchronization.</p>
     <label htmlFor="independent-backup-password" className="mt-4 block text-sm font-medium">Backup passphrase (minimum 12 characters)</label>
     <div className="mt-2 flex gap-2"><input id="independent-backup-password" type={visible ? "text" : "password"} autoComplete="off" value={password} onChange={e => setPassword(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-2 dark:border-white/20" /><button type="button" className="rounded-xl border px-3" aria-label={visible ? "Hide passphrase" : "Show passphrase"} onClick={()=>setVisible(!visible)}>{visible ? "Hide" : "Show"}</button></div>
     <button type="button" disabled={busy} onClick={() => void save()} className="mt-4 rounded-xl bg-zinc-950 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-950">{busy ? "Verifying…" : "Create and verify encrypted backup"}</button>
@@ -105,8 +112,11 @@ export default function IndependentBackupPanel({ databaseName, accountId, reauth
       <div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void connectDrive()} className="rounded-lg border px-3 py-2">{driveConnected?"Reconnect Google Drive":"Connect Google Drive"}</button>
       <button type="button" disabled={!driveConnected||busy} onClick={()=>void uploadDrive()} className="rounded-lg border px-3 py-2 disabled:opacity-50">Upload and verify encrypted backup</button>
       {driveConnected&&<button type="button" disabled={busy} onClick={()=>void disconnect()} className="rounded-lg border px-3 py-2">Disconnect school account</button>}</div>
-      {driveFiles.length>0&&<div className="space-y-2"><p className="text-sm font-medium">Recent backups</p>{driveFiles.map(f=><div key={f.id} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{f.name}</span><button type="button" disabled={busy} className="rounded border px-2 py-1" onClick={()=>void retrieveDrive(f.id,f.name)}>Download for restore</button></div>)}</div>}
+      {driveFiles.length>0&&<div className="space-y-2"><p className="text-sm font-medium">Recent backups</p>{driveFiles.map(f=><div key={f.id} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{f.name}</span><button type="button" disabled={busy} className="rounded border px-2 py-1" onClick={()=>void retrieveDrive(f.id,f.name)}>Download for restore</button><button type="button" disabled={busy} onClick={()=>{setBusy(true);setRestoreFile(null);setRestorePreview(null);setSafetyBackupConfirmed(false);setRestoreConfirmation("");void downloadDriveBackup(f.id,transferOptions()).then(text=>{setRestoreFile(text);setRestoreName(f.name);}).catch(e=>setError(String(e))).finally(()=>{setBusy(false);transferRef.current=null;setProgress("");});}}>Select for recovery</button></div>)}</div>}
     </div>
+    {busy&&transferRef.current&&<div role="status">{progress||"Preparing transfer…"} <button type="button" onClick={()=>transferRef.current?.abort()}>Cancel transfer</button></div>}
+    {driveConnected && <JournalDiagnostics key={accountId} accountId={accountId} />}
+    <BackupExplorer key={`${accountId}:${databaseName}`} files={driveFiles} accountId={accountId} databaseName={databaseName} disabled={busy} />
     <label className="mt-5 block text-sm font-medium" htmlFor="independent-backup-inspect">Verify an existing backup without restoring it</label>
     <input id="independent-backup-inspect" type="file" accept=".eleeveonbak,application/json" disabled={busy} className="mt-2 block w-full text-sm" onChange={e=>{const file=e.currentTarget.files?.[0]; e.currentTarget.value=""; void inspect(file);}} />
     <div className="mt-5 rounded-xl border p-3 space-y-3" aria-label="Account-scoped restore">
@@ -123,8 +133,9 @@ export default function IndependentBackupPanel({ databaseName, accountId, reauth
         <label className="flex gap-2 items-start"><input type="checkbox" checked={safetyBackupConfirmed} onChange={e => setSafetyBackupConfirmed(e.target.checked)} /> I have separately exported, downloaded, and verified a current safety backup.</label>
         <label className="block">Type RESTORE EMPTY STORES to confirm</label>
         <input className="w-full rounded-lg border bg-transparent p-2" value={restoreConfirmation} onChange={e => setRestoreConfirmation(e.target.value)} />
-        {!reauthenticateOwner && <p role="alert">Restore is locked until the application supplies a fresh server-verified Owner reauthentication handler. Preview remains available.</p>}
-        <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={busy || !reauthenticateOwner || !safetyBackupConfirmed || restoreConfirmation !== "RESTORE EMPTY STORES" || restorePreview.stores.some(s => !s.schemaCompatible)} onClick={() => void performRestore()}>Restore into empty stores</button>
+        <input type="password" autoComplete="current-password" disabled={busy} value={ownerPassword} onChange={e=>setOwnerPassword(e.target.value)} placeholder="Eleeveon Owner account password" className="w-full rounded-lg border bg-transparent p-2" />
+        <p>Media: {restorePreview.media.verified} verified, {restorePreview.media.missing} missing, {restorePreview.media.corrupted} corrupted, {restorePreview.media.unverified} unverified.</p>
+        <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={busy || !ownerPassword || !safetyBackupConfirmed || restoreConfirmation !== "RESTORE EMPTY STORES" || restorePreview.stores.some(s => !s.schemaCompatible)} onClick={() => void performRestore()}>Restore into empty stores</button>
       </div>}
     </div>
     {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}

@@ -34,11 +34,12 @@ export const APP_DB_NAME = (typeof window !== "undefined" &&
  * Version 2 may already exist on development devices, so the hierarchy data
  * repair must not be attached retroactively to version 2.
  */
-export const APP_DB_VERSION = 3 as const;
-export const APP_DB_PREVIOUS_VERSION = 2 as const;
+export const IS_INDEPENDENT_DATABASE = APP_DB_NAME === "EleeveonIndependentDB" || APP_DB_NAME.startsWith("EleeveonIndependentDB_");
+export const APP_DB_VERSION = IS_INDEPENDENT_DATABASE ? 5 : 3;
+export const APP_DB_PREVIOUS_VERSION = IS_INDEPENDENT_DATABASE ? 4 : 2;
 
 export const APP_DB_MIGRATION_NAME =
-  "v3-assessment-hierarchy-foundation" as const;
+  IS_INDEPENDENT_DATABASE ? "v5-independent-applied-journals" : "v3-assessment-hierarchy-foundation";
 
 export const RECOVERY_DB_NAME = (APP_DB_NAME === 'EleeveonDB' || APP_DB_NAME === 'EleeveonIndependentDB' ? 'EleeveonRecoveryDB' : `${APP_DB_NAME}_Recovery`) as string;
 export const RECOVERY_DB_VERSION = 1 as const;

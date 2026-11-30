@@ -340,7 +340,7 @@ function findUserAndMembership(input: {
     if (
       input.role === "teacher" &&
       input.profileId &&
-      row.teacherId === input.profileId
+      String(row.teacherId) === String(input.profileId)
     )
       return true;
     if (
@@ -373,7 +373,7 @@ function findUserAndMembership(input: {
 
 function accessState(user?: AppUser, membership?: UserMembership) {
   const hasLogin = Boolean(user?.id || user?.email);
-  const hasMembership = Boolean(membership?.id || membership?.role);
+  const hasMembership = Boolean(membership?.id && !String(membership.id).startsWith("membership_"));
   const userInactive = user?.active === false || user?.status === "inactive";
   const membershipInactive =
     membership?.active === false || membership?.status === "inactive";
@@ -679,7 +679,7 @@ function extractBackendUsersAndMemberships(remote: any) {
           String(membership.userId || "") === String(userIdOf(user) || "") &&
           String(membership.role || "") === role,
       );
-      return ROLES.some((item) => item.value === role) && !hasNested;
+      return Boolean(user.membershipId || user.userMembershipId) && ROLES.some((item) => item.value === role) && !hasNested;
     })
     .map((user: any) => ({
       id:
@@ -922,7 +922,9 @@ async function saveBackendBranchAccess(args: {
     !matchingMembershipId.startsWith("membership_");
 
   let membership: UserMembership;
-  if (matchingMembership && hasRealMembershipId) {
+  if (matchingMembership && hasRealMembershipId && membershipMatchesForm(matchingMembership, args.form, userId, args.schoolId, args.branchId) && (matchingMembership.active !== false && matchingMembership.status === "active") === args.form.active) {
+    membership = matchingMembership;
+  } else if (matchingMembership && hasRealMembershipId) {
     // Update only real backend memberships. Synthetic membership_* rows are
     // local normalization helpers and must never be sent to the backend.
     membership = await authApi<UserMembership>(
@@ -1760,7 +1762,7 @@ function CloudUsersroles() {
           method: "PATCH",
           body: {
             active: nextActive,
-            status: nextActive ? "active" : "inactive",
+            status: nextActive ? "active" : "suspended",
           },
         },
       );
@@ -2016,7 +2018,7 @@ function CloudUsersroles() {
                           type="button"
                           onClick={() => openCandidate(candidate)}
                         >
-                          {candidate.hasMembership ? "Edit" : "Create"}
+                          {candidate.hasMembership ? "Edit access" : "Assign access"}
                         </button>
                         {candidate.hasMembership && (
                           <button
@@ -2230,7 +2232,7 @@ function CloudUsersroles() {
                 />
               </label>
               <label>
-                <span>{form.userId ? "Reset Password (optional)" : "Initial Password"}</span>
+                <span>{form.userId ? "Reset Password (optional)" : "Assign Initial Password"}</span>
                 <span className="usersroles-password-field">
                   <input
                     type={showPassword ? "text" : "password"}
@@ -2316,7 +2318,7 @@ function CloudUsersroles() {
                 disabled={saving}
                 onClick={saveAccess}
               >
-                {saving ? "Saving..." : "Save Access"}
+                {saving ? "Saving..." : form.membershipId ? "Save Access" : "Assign Login Access"}
               </button>
             </div>
           </aside>
@@ -2617,7 +2619,7 @@ function CandidateSheet({
             }}
           >
             <span>✎</span>
-            <b>{candidate.hasMembership ? "Edit access" : "Prepare access"}</b>
+            <b>{candidate.hasMembership ? "Edit access" : "Assign login access"}</b>
             <small>Update login, membership and linked profile details</small>
           </button>
           {candidate.hasMembership && (

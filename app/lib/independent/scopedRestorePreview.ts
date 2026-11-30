@@ -6,6 +6,8 @@ import { decryptSchoolArchive, type EncryptedArchive, type SchoolArchive } from 
 import { validateAccountBoundSnapshot } from './backupVerification';
 import { assertDriveSnapshotIsolation } from './driveIsolation';
 
+import { SCHOOL_STORES } from './accountScopedSnapshot';
+import { inspectMedia } from './mediaIntegrity';
 export type ScopedRestorePreview = {
   accountId: string;
   database: string;
@@ -16,6 +18,7 @@ export type ScopedRestorePreview = {
   recordCount: number;
   stores: { name: string; records: number; existsLocally: boolean; schemaCompatible: boolean }[];
   warnings: string[];
+  media: Awaited<ReturnType<typeof inspectMedia>>;
   canRestoreAutomatically: false;
 };
 
@@ -65,9 +68,12 @@ export async function previewAccountScopedDriveRestore(args: {
   const archive: SchoolArchive = await decryptSchoolArchive(envelope, args.passphrase);
   validateAccountBoundSnapshot(archive, args.databaseName, args.verifiedAccountId);
   assertDriveSnapshotIsolation(archive, args.verifiedAccountId);
+  if(archive.tables.some(t=>!SCHOOL_STORES.has(t.name))) throw new Error('Backup contains non-school stores; inspection only');
+  const media=await inspectMedia(archive);
+  if(media.corrupted) throw new Error('Recovery blocked: corrupted media');
   const local = await inspectExistingDatabase(args.databaseName);
   const warnings: string[] = [];
-  if (archive.indexedDBVersion !== local.version) warnings.push('Archive and local IndexedDB versions differ.');
+  if (archive.indexedDBVersion !== local.version) throw new Error('Archive and local IndexedDB versions differ; recovery blocked.');
   const stores = archive.tables.map(table => {
     const target = local.stores.get(table.name);
     const schemaCompatible = !!target && schemaKey(target.keyPath) === schemaKey(table.keyPath) && target.autoIncrement === table.autoIncrement;
@@ -88,6 +94,7 @@ export async function previewAccountScopedDriveRestore(args: {
     recordCount: stores.reduce((sum, store) => sum + store.records, 0),
     stores,
     warnings,
+    media,
     canRestoreAutomatically: false,
   };
 }

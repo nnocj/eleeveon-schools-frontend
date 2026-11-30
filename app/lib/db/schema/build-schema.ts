@@ -1,3 +1,4 @@
+import { IS_INDEPENDENT_DATABASE } from "../db-version";
 /**
  * app/lib/db/schema/build-schema.ts
  * --------------------------------------------------------------------------
@@ -79,6 +80,12 @@ export interface VersionedDexieSchema {
   label: string;
 }
 
+export const SCHEMA_V4_VERSION = 4 as const;
+export const SCHEMA_V4_STORES = Object.freeze({ ...SCHEMA_V3_STORES, independentJournalQueue: "id,accountId,createdAt" });
+
+export const SCHEMA_V5_VERSION = 5 as const;
+export const SCHEMA_V5_STORES = Object.freeze({ ...SCHEMA_V4_STORES, independentAppliedJournals: "id,accountId,createdAt" });
+
 export const VERSIONED_SCHEMAS = [
   {
     version: SCHEMA_V1_VERSION,
@@ -96,6 +103,8 @@ export const VERSIONED_SCHEMAS = [
     label:
       "Platform V2 and assessment hierarchy foundation",
   },
+  { version: SCHEMA_V4_VERSION, stores: SCHEMA_V4_STORES, label: "Independent journal queue" },
+  { version: SCHEMA_V5_VERSION, stores: SCHEMA_V5_STORES, label: "Independent applied journals" },
 ] as const satisfies readonly VersionedDexieSchema[];
 
 export type RegisteredSchemaVersion =
@@ -123,11 +132,11 @@ export function schemaForVersion(
 
 export function latestSchema():
   Readonly<Record<string, string>> {
-  return SCHEMA_V3_STORES;
+  return IS_INDEPENDENT_DATABASE ? SCHEMA_V5_STORES : SCHEMA_V3_STORES;
 }
 
 export function latestSchemaVersion(): number {
-  return SCHEMA_V3_VERSION;
+  return IS_INDEPENDENT_DATABASE ? SCHEMA_V5_VERSION : SCHEMA_V3_VERSION;
 }
 
 // ======================================================
@@ -206,8 +215,8 @@ export function validateAllSchemas():
  */
 export function assertValidLatestSchema(): void {
   const result = validateSchema(
-    SCHEMA_V3_VERSION,
-    SCHEMA_V3_STORES,
+    latestSchemaVersion(),
+    latestSchema(),
   );
 
   const duplicateModuleStores =
@@ -293,4 +302,8 @@ export function registerSchemas(
     .upgrade(
       migrateAssessmentHierarchy,
     );
+  if (IS_INDEPENDENT_DATABASE) {
+    database.version(SCHEMA_V4_VERSION).stores({ ...SCHEMA_V4_STORES });
+    database.version(SCHEMA_V5_VERSION).stores({ ...SCHEMA_V5_STORES });
+  }
 }

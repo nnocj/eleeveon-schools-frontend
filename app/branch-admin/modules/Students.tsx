@@ -72,6 +72,7 @@ import IdentityCardBatch from "./identity/IdentityCardBatch";
 import { useRegisterBranchWorkspaceToolbar } from "../../components/role-portals/shell/BranchWorkspaceToolbar";
 import { printBranchTable } from "../../components/role-portals/shell/BranchTablePrint";
 import { createPortal } from "react-dom";
+import { queueBranchStudentName } from "../../lib/independent/queueBranchStudentName";
 import { useRouter } from "next/navigation";
 import { useSettings } from "../../context/settings-context";
 import {
@@ -822,6 +823,7 @@ export default function StudentsPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const staffEditBaseline = useRef<FormState | null>(null);
   const [enrollmentStudentId, setEnrollmentStudentId] = useState<string | null>(null);
   const [enrollmentEditorOpen, setEnrollmentEditorOpen] = useState(false);
   const [enrollmentForm, setEnrollmentForm] = useState<EnrollmentFormState>(emptyEnrollmentForm);
@@ -1712,6 +1714,7 @@ export default function StudentsPage() {
   };
 
   const openCreate = (defaults?: StudentCreateDefaults) => {
+    staffEditBaseline.current = null;
     if (!requireTenant()) return;
 
     mediaSessionKey.current = makeMediaSessionKey();
@@ -1821,7 +1824,7 @@ export default function StudentsPage() {
     mediaSessionKey.current = makeMediaSessionKey();
     uploadedMediaAssetIds.current = {};
     setSelectedItem(null);
-    setForm({
+    const baseline: FormState = {
       id: studentId,
       organizationId: s.organizationId ? String(s.organizationId) : "",
       currentClassId: activeEnrollment?.classId
@@ -1866,7 +1869,10 @@ export default function StudentsPage() {
       locationConsentAt: s.locationConsentAt || undefined,
       locationRestricted: Boolean(s.locationRestricted),
       status: s.status || "active",
-    });
+    };
+    staffEditBaseline.current = baseline;
+    setForm({...baseline});
+
     setModalOpen(true);
   };
 
@@ -2547,6 +2553,19 @@ export default function StudentsPage() {
       const existing = form.id
         ? rows.find((row: any) => sameId(row.id, form.id))
         : undefined;
+
+      if (db.name.startsWith("EleeveonIndependentDB")) {
+        const baseline = staffEditBaseline.current;
+        if (!existing || !baseline || baseline.id !== form.id) throw new Error("Independent staff creation is not yet synchronized.");
+        const { fullName: oldName, ...before } = baseline;
+        const { fullName: newName, ...after } = form;
+        if (JSON.stringify(before) !== JSON.stringify(after) || Object.keys(uploadedMediaAssetIds.current).length) throw new Error("Only student name edits are supported by staff synchronization currently. Other changes were not saved.");
+        if (oldName.trim() === newName.trim()) throw new Error("No name change to queue.");
+        await queueBranchStudentName(accountId, schoolId, branchId, String(form.id), newName);
+        setModalOpen(false);
+        showToast("success", "Name change queued; authoritative application is pending.");
+        return;
+      }
 
       // Never silently overwrite a previously confirmed number. The backend
       // requires its separately authorized correction workflow for that action.

@@ -1,3 +1,4 @@
+import { installWriterWriteSuspension } from "../independent/writerWriteSuspension";
 import Dexie, { Table } from "dexie";
 import { SyncStatus } from "../constants/syncStatus";
 import { APP_DB_VERSION, APP_DB_NAME } from "./db-version";
@@ -4935,6 +4936,7 @@ export class EleeveonDatabase extends Dexie {
      * Version 4 attaches the idempotent assessment hierarchy migration.
      */
     registerSchemas(this);
+    installWriterWriteSuspension(this);
 
     
   }

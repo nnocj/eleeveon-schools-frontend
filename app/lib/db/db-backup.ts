@@ -477,7 +477,7 @@ export async function createPreUpgradeBackup(): Promise<
   const source = await openExistingDatabase(APP_DB_NAME);
   if (!source) return null;
 
-  const sourceVersion = source.version;
+  const sourceVersion = source.version / 10; // Dexie uses native IndexedDB versions scaled by ten.
 
   if (sourceVersion >= APP_DB_VERSION) {
     source.close();
@@ -521,7 +521,7 @@ export async function createPreUpgradeBackup(): Promise<
       if (captured.has(tableName)) continue;
 
       const records = await readTable(source, tableName);
-      const unsynced = unsyncedRecords(records);
+      const unsynced = (tableName === "independentJournalQueue" || tableName === "independentAppliedJournals") ? records : unsyncedRecords(records);
 
       if (!unsynced.length) {
         if (
@@ -537,7 +537,7 @@ export async function createPreUpgradeBackup(): Promise<
         tableName,
         records: unsynced,
         recordCount: unsynced.length,
-        mode: "unsynced_only",
+        mode: (tableName === "independentJournalQueue" || tableName === "independentAppliedJournals") ? "full" : "unsynced_only",
       });
 
       backup.recordCount += unsynced.length;

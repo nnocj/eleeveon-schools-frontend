@@ -1,3 +1,4 @@
+import { APP_DB_VERSION } from "./db-version";
 /**
  * app/lib/db/db-migrations.ts
  * --------------------------------------------------------------------------
@@ -33,7 +34,7 @@ export type QuarantineSeverity = "warning" | "error" | "critical";
 export type HealthCheckStatus = "healthy" | "warning" | "failed";
 export type RepairStatus = "planned" | "applied" | "failed" | "reverted";
 
-export const PLATFORM_SCHEMA_VERSION = 3;
+export const PLATFORM_SCHEMA_VERSION = APP_DB_VERSION;
 export const PLATFORM_MIGRATION_NAME =
   "Eleeveon Schools Platform V2 Foundation";
 export const DEFAULT_MIGRATION_LOCK_TTL_MS = 5 * 60 * 1000;

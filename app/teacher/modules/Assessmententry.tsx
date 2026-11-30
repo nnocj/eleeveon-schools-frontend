@@ -17,6 +17,7 @@
  * - ClassSubject -> AssessmentApplicability -> AssessmentStructureItems -> AssessmentEntry
  */
 
+import { independentTeacherScope, queuePortalScore } from '../../lib/independent/queuePortalScores';
 import React, { useEffect, useMemo, useState } from "react";
 import { useTeacherWorkspaceAccess, verifyTeacherSubjectAssignment, idsEqual } from "../../hooks/useTeacherWorkspaceAccess";
 import { createPortal } from "react-dom";
@@ -1317,6 +1318,7 @@ export default function AssessmentEntries() {
       const academicPeriodId = idOf(
         (currentClassSubject as any).academicPeriodId,
       );
+      const staffScope = await independentTeacherScope(accountId, schoolId, branchId);
       let savedCount = 0;
       let clearedCount = 0;
       let lockedCount = 0;
@@ -1331,13 +1333,14 @@ export default function AssessmentEntries() {
           const value = scores[key];
           const existing: any = existingEntryMap.get(key);
 
-          if (existing?.locked) {
+          if (existing?.locked || (staffScope && existing?.published)) {
             lockedCount += 1;
             continue;
           }
 
           if (value === "" || value === undefined || value === null) {
             if (existing?.id) {
+              if (staffScope) continue; // Deletion is not supported by staff proposals.
               await softDeleteLocal("assessmentEntries", idOf(existing.id));
               clearedCount += 1;
             }
@@ -1370,6 +1373,17 @@ export default function AssessmentEntries() {
             isDeleted: false,
           } as Partial<AssessmentEntry>;
 
+          if (staffScope) {
+            if (!existing?.id) continue; // New scores are not supported by the application adapter yet.
+            if (Number(existing.score) === Number(value)) continue;
+            await queuePortalScore(staffScope, existing, {
+              studentId, classId: idOf((currentClassSubject as any).classId),
+              subjectId: idOf((currentClassSubject as any).subjectId), assessmentId: itemId,
+              academicPeriodId, classSubjectId: idOf((currentClassSubject as any).id), score: Number(value),
+            });
+            savedCount += 1;
+            continue;
+          }
           if (existing?.id)
             await updateLocal(
               "assessmentEntries",
@@ -1382,6 +1396,10 @@ export default function AssessmentEntries() {
         }
       }
 
+      if (staffScope) {
+        showToast("success", `Queued ${savedCount} existing score changes; not yet applied. New scores and deletions are unsupported.`);
+        return;
+      }
       await load();
       setSessionStarted(false);
       showToast(

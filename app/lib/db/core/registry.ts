@@ -279,6 +279,8 @@ export const BACKEND_ONLY_TABLES = [
 // ======================================================
 
 export const LOCAL_ONLY_TABLES = [
+  "independentJournalQueue",
+  "independentAppliedJournals",
   "migrationJournal",
   "databaseRecoveryBackups",
   "syncQuarantine",

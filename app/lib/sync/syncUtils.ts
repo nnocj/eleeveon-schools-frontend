@@ -19,6 +19,7 @@
  * - UUID strings are never coerced to numbers.
  */
 
+import { journalPortalWrite } from "../independent/portalJournalWrite";
 import { db } from "../db/db";
 import {
   assertAccountId,
@@ -465,7 +466,7 @@ export async function createLocal<T extends SyncableRecord>(
 
   prepared.id = id;
 
-  await table.add(prepared);
+  if (!await journalPortalWrite(String(tableName), String(prepared.accountId), id, undefined, prepared)) await table.add(prepared);
 
   publishLocalWrite({
     accountId: prepared.accountId,
@@ -486,7 +487,7 @@ export async function updateLocal<T extends SyncableRecord>(tableName: SyncTable
   if (!existing) throw new Error(`${tableName} record #${id} was not found.`);
 
   const prepared = prepareSyncData({ ...existing, ...patch } as T, existing);
-  await table.update(id, prepared);
+  if (!await journalPortalWrite(String(tableName), String(prepared.accountId), id, existing, prepared)) await table.update(id, prepared);
 
   publishLocalWrite({
     accountId: prepared.accountId,
@@ -507,7 +508,7 @@ export async function softDeleteLocal(tableName: SyncTableName | string, id: str
   if (!existing) throw new Error(`${tableName} record #${id} was not found.`);
 
   const prepared = prepareSoftDelete(existing);
-  await table.update(id, prepared);
+  if (!await journalPortalWrite(String(tableName), String(prepared.accountId), id, existing, prepared)) await table.update(id, prepared);
 
   publishLocalWrite({
     accountId: prepared.accountId,

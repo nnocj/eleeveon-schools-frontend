@@ -1,0 +1,5 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript'),path=require('node:path');
+const file=path.join(process.argv[2],'app/lib/independent/proposalReceipt.ts');
+const m={exports:{}};new Function('exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(m.exports);
+const {proposalReceiptId,verifyProposalReceipt}=m.exports;const tag='a'.repeat(64),fp='b'.repeat(64),id=proposalReceiptId('a',tag),row={id,accountId:'a',digest:fp,batchId:'batch'};
+verifyProposalReceipt(row,'a',tag,fp,'batch');verifyProposalReceipt(row,'a',tag,fp);assert.throws(()=>verifyProposalReceipt(row,'b',tag,fp));assert.throws(()=>verifyProposalReceipt(row,'a',tag,'c'.repeat(64)));assert.throws(()=>verifyProposalReceipt(row,'a',tag,fp,'other'));assert.throws(()=>verifyProposalReceipt({...row,batchId:undefined},'a',tag,fp,'batch'));assert.throws(()=>proposalReceiptId('a','bad'));console.log('Receipt identity and binding tests passed');

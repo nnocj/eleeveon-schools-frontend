@@ -2,46 +2,14 @@
  * Never clears stores or overwrites existing records. Requires verified Owner reauthentication.
  * Keep other application tabs closed during recovery.
  */
-import { decryptSchoolArchive, type EncryptedArchive, type Encoded } from './archive';
+import { decryptSchoolArchive, type EncryptedArchive } from './archive';
 import { validateAccountBoundSnapshot } from './backupVerification';
 import { assertDriveSnapshotIsolation } from './driveIsolation';
 import { previewAccountScopedDriveRestore } from './scopedRestorePreview';
 
-function fromBase64(value: string): Uint8Array {
-  return Uint8Array.from(atob(value), char => char.charCodeAt(0));
-}
-function decode(value: Encoded): unknown {
-  if (value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map(decode);
-  const obj = value as Record<string, any>;
-  if (typeof obj.__eleeveonType === 'string') {
-    switch (obj.__eleeveonType) {
-      case 'undefined': return undefined;
-      case 'bigint': return BigInt(obj.value);
-      case 'date': return new Date(obj.value);
-      case 'blob': return new Blob([new Uint8Array(fromBase64(obj.data))], { type: obj.mime || '' });
-      case 'bytes': {
-        const bytes = fromBase64(obj.data);
-        const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-        if (obj.ctor === 'ArrayBuffer') return buffer;
-        const constructors: Record<string, any> = {
-          Uint8Array, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array,
-          Float32Array, Float64Array, Uint8ClampedArray, DataView,
-          ...(typeof BigInt64Array !== 'undefined' ? { BigInt64Array, BigUint64Array } : {}),
-        };
-        const ctor = constructors[obj.ctor];
-        if (!ctor) throw new Error(`Unsupported binary type: ${obj.ctor}`);
-        return new ctor(buffer);
-      }
-      case 'map': return new Map(obj.entries.map(([k, v]: any[]) => [decode(k), decode(v)]));
-      case 'set': return new Set(obj.values.map(decode));
-      default: throw new Error(`Unsupported archive type: ${obj.__eleeveonType}`);
-    }
-  }
-  const result: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(obj)) result[key] = decode(entry);
-  return result;
-}
+import { decodeIDB } from './restoreCodec';
+import { SCHOOL_STORES } from './accountScopedSnapshot';
+import { inspectMedia } from './mediaIntegrity';
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
@@ -86,7 +54,7 @@ export async function restoreAccountScopedIntoEmptyStores(args: {
 }): Promise<ScopedRestoreResult> {
   if (!args.safetyBackupConfirmed) throw new Error('Export and verify a separate safety backup before restoring');
   if (args.confirmation !== 'RESTORE EMPTY STORES') throw new Error('Explicit restore confirmation is required');
-  if (!args.verifiedAccountId || !(await args.reauthenticateOwner())) throw new Error('Fresh Owner reauthentication failed');
+  if (!args.verifiedAccountId) throw new Error('Verified account required');
   const preview = await previewAccountScopedDriveRestore(args);
   if (preview.stores.some(store => !store.schemaCompatible)) throw new Error('Restore blocked: incompatible or missing store');
   if (args.encryptedFile.length > 250_000_000) throw new Error('Backup is too large');
@@ -94,14 +62,17 @@ export async function restoreAccountScopedIntoEmptyStores(args: {
   validateAccountBoundSnapshot(archive, args.databaseName, args.verifiedAccountId);
   assertDriveSnapshotIsolation(archive, args.verifiedAccountId);
   // Decode before starting an IndexedDB transaction; async work would otherwise auto-close it.
-  const prepared = archive.tables.map(table => ({
+  if(archive.tables.some(t=>!SCHOOL_STORES.has(t.name))||(await inspectMedia(archive)).corrupted) throw new Error("Unsafe recovery archive");
+  const prepared = await Promise.all(archive.tables.map(async table => ({
     name: table.name,
     keyPath: table.keyPath,
     autoIncrement: table.autoIncrement,
-    rows: table.rows.map(row => ({ key: decode(row.key), value: decode(row.value) })),
-  }));
+    rows: await Promise.all(table.rows.map(async row => ({ key: await decodeIDB(row.key), value: await decodeIDB(row.value) }))),
+  })));
+  if (!(await args.reauthenticateOwner())) throw new Error("Fresh Owner reauthentication failed");
   const database = await openExisting(args.databaseName);
   try {
+    if(database.version!==archive.indexedDBVersion) throw new Error("Database version changed");
     const names = prepared.map(table => table.name);
     if (!names.length) throw new Error('Empty archive');
     // One readwrite transaction covers BOTH empty-store verification and insertion.

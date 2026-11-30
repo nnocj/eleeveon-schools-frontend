@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState,type ReactNode} from 'react';
+import StaffSyncReadiness from './StaffSyncReadiness';
 import IndependentOriginalPortalHost from './IndependentOriginalPortalHost';
 import IndependentBrowserActivation from './IndependentBrowserActivation';
 import {readVerifiedBrowserLicense,independentWorkspaceUrl,listVerifiedBrowserLicenses} from '../../lib/independent/browserLicense';
@@ -36,5 +37,5 @@ export default function IndependentRuntimeShell({children}:{children?:ReactNode}
  if(state==='activate')return <IndependentBrowserActivation onActivated={async claims=>{const all=await listVerifiedBrowserLicenses();const found=all.find(x=>x.claims.accountId===claims.accountId && String(x.claims.licenseId)===String(claims.licenseId));if(!found)throw new Error('Activated licence not found');window.location.replace(independentWorkspaceUrl(found.selector));}}/>;
  if(state==='signin')return <main className="mx-auto max-w-lg p-6"><h1 className="text-xl font-semibold">Central sign-in required</h1><p className="my-3">Sign in once with your Eleeveon email and password while online to enroll this installation for offline access. No additional Independent password is required.</p><a className="underline" href="/login">Continue to Eleeveon sign-in</a></main>;
  if(!license||!identity)return null;
- return <IndependentOriginalPortalHost identity={identity} license={license} onLogout={()=>void performAtomicLogout({redirectTo:'/login'})}/>;
+ return <><StaffSyncReadiness key={identity.grant.membershipId} identity={identity}/><IndependentOriginalPortalHost identity={identity} license={license} onLogout={()=>void performAtomicLogout({redirectTo:'/login'})}/></>;
 }

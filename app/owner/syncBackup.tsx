@@ -24,6 +24,7 @@ import { useAccount } from "../context/account-context";
 import { useSettings } from "../context/settings-context";
 import { apiRequest } from "../lib/platformApi";
 import { db } from "../lib/db/db";
+import WriterTransferPanel from "../components/independent/WriterTransferPanel";
 import IndependentBackupPanel from "../components/independent/IndependentBackupPanel";
 
 type ViewMode = "cards" | "table" | "devices" | "conflicts" | "analytics";
@@ -630,6 +631,7 @@ export default function SyncBackupGoldenCompactPage() {
 
       <section aria-label="School Google Drive backup" style={{marginBottom:16}}>
         <IndependentBackupPanel databaseName={db.name} accountId={accountId} />
+        {/^EleeveonIndependentDB(?:_|$)/.test(db.name) && <WriterTransferPanel key={accountId} db={db} accountId={accountId} />}
       </section>
 
       <section className="ba-search-card" aria-label="Sync and backup actions">

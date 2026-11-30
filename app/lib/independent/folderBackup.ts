@@ -1,5 +1,5 @@
 import { encryptSchoolArchive, type EncryptedArchive } from "./archive";
-import { captureSchoolDatabase } from "./databaseSnapshot";
+import { captureAccountScopedSchoolBackup } from "./accountScopedSnapshot";
 import { inspectEncryptedBackup, validateSnapshot } from "./backupVerification";
 
 type Writable = { write(data: string): Promise<void>; close(): Promise<void>; abort(): Promise<void> };
@@ -9,7 +9,7 @@ export type BackupResult = { filename: string; tables: number; records: number; 
 
 /** Read, encrypt, save, reopen and decrypt the actual saved bytes before claiming success. */
 export async function backupIndependentToFolder(options: { databaseName: string; accountId: string; passphrase: string; folder: DirectoryHandle }): Promise<BackupResult> {
-  const snapshot = await captureSchoolDatabase(options.databaseName, options.accountId);
+  const snapshot = await captureAccountScopedSchoolBackup(options.databaseName, options.accountId);
   const expected = validateSnapshot(snapshot, options.databaseName);
   const encrypted: EncryptedArchive = await encryptSchoolArchive(snapshot, options.passphrase);
   const content = JSON.stringify(encrypted);
@@ -41,7 +41,7 @@ export async function inspectBackupFile(file: { text(): Promise<string> }, passp
  * The user controls its destination; browser security prevents arbitrary folder writes.
  */
 export async function downloadIndependentEncryptedBackup(options: {databaseName:string;accountId:string;passphrase:string}):Promise<BackupResult> {
-  const snapshot=await captureSchoolDatabase(options.databaseName,options.accountId);
+  const snapshot=await captureAccountScopedSchoolBackup(options.databaseName,options.accountId);
   const expected=validateSnapshot(snapshot,options.databaseName);
   const content=JSON.stringify(await encryptSchoolArchive(snapshot,options.passphrase));
   const actual=await inspectEncryptedBackup(content,options.passphrase,options.databaseName);

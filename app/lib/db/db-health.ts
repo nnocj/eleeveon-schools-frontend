@@ -1,6 +1,6 @@
 import type Dexie from "dexie";
 import { SyncStatus } from "../constants/syncStatus";
-import { APP_DB_NAME, APP_DB_VERSION } from "./db-version";
+import { APP_DB_NAME, APP_DB_VERSION, IS_INDEPENDENT_DATABASE } from "./db-version";
 import {
   PLATFORM_SCHEMA_VERSION,
   type MigrationHealthReport,
@@ -69,6 +69,7 @@ export interface DatabaseHealthReport {
  * and the platform cache/support stores.
  */
 const REQUIRED_STORES = [
+  ...(IS_INDEPENDENT_DATABASE ? ["independentJournalQueue", "independentAppliedJournals"] : []),
   // Core school data.
   "students",
   "teachers",

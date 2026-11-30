@@ -1,4 +1,11 @@
 import { db } from "../db/db";
+import { IS_INDEPENDENT_DATABASE } from "../db/db-version";
+
+// These local-only stores exist only in Independent schema versions 4/5.
+const INDEPENDENT_ONLY_TABLES = new Set<string>([
+  "independentJournalQueue",
+  "independentAppliedJournals",
+]);
 
 import {
   ALL_REGISTERED_TABLES,
@@ -58,6 +65,7 @@ export function auditSyncRegistryAgainstDatabase():
         !dexieSet.has(
           tableName,
         ) &&
+        (IS_INDEPENDENT_DATABASE || !INDEPENDENT_ONLY_TABLES.has(tableName)) &&
         tableKind(
           tableName,
         ) !== "backend_only",

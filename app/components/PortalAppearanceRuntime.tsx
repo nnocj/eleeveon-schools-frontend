@@ -264,8 +264,9 @@ export default function PortalAppearanceRuntime({
     }
 
     requestRef.current += 1;
-    clearScopedAppearance();
-    theme.resetAppearance();
+    appearanceFlight.current = null;
+    // beginMembershipTransition already cleared the previous document theme.
+    // Do not cancel the target theme application started by the role selector.
     setLoading(true);
     setReady(false);
     setError(undefined);

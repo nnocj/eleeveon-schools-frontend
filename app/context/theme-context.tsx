@@ -133,6 +133,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const requestRef = useRef(0);
+  const appearanceFlight = useRef<{ key: string; promise: Promise<AppliedAppearance | null> } | null>(null);
   const liveApplicationRef = useRef<string | null>(null);
 
   const effective =
@@ -140,6 +141,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const resetAppearance = useCallback(() => {
     requestRef.current += 1;
+    appearanceFlight.current = null;
     liveApplicationRef.current = null;
     clearScopedAppearance();
     setAppliedFor(null);
@@ -147,7 +149,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyForMembership = useCallback(
-    async (membership: UserMembership) => {
+    (membership: UserMembership): Promise<AppliedAppearance | null> => {
+      const key = appearanceIdentityFor(membership).key;
+      if (appearanceFlight.current?.key === key) return appearanceFlight.current.promise;
       const request = ++requestRef.current;
       setLoading(true);
 
@@ -158,6 +162,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
        */
       clearScopedAppearance();
 
+      const promise = (async () => {
       try {
         const resolved =
           await settingsContext.hydrateSettingsForMembership(membership);
@@ -188,6 +193,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         }
         throw error;
       }
+      })().finally(() => {
+        if (appearanceFlight.current?.promise === promise) appearanceFlight.current = null;
+      });
+      appearanceFlight.current = { key, promise };
+      return promise;
     },
     [settingsContext.hydrateSettingsForMembership],
   );
@@ -315,6 +325,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (activeMembership) return;
 
     requestRef.current += 1;
+    appearanceFlight.current = null;
     liveApplicationRef.current = null;
     clearScopedAppearance();
     setAppliedFor(null);

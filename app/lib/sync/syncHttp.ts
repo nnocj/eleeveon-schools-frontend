@@ -58,18 +58,16 @@ export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {
   const abort = () => controller.abort(options.signal?.reason);
   if (options.signal?.aborted) abort();
   else options.signal?.addEventListener("abort", abort, { once: true });
-  const timeout = setTimeout(() => controller.abort(new Error(`Sync request timed out: ${route}`)), 25_000);
   try {
     const data = await apiClient<T>(`${getApiBaseUrl()}${endpoint}`, {
       method: options.method, body: options.body, headers: options.headers,
-      signal: controller.signal,
+      signal: controller.signal, credentials: "omit",
     });
     if (!isSessionGenerationCurrent(generation) || getAccountId() !== initialAccount) {
       throw new Error("Session changed during synchronization.");
     }
     return data;
   } finally {
-    clearTimeout(timeout);
     options.signal?.removeEventListener("abort", abort);
     unregister();
   }

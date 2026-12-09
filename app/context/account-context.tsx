@@ -418,7 +418,6 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     const generation = getSessionGeneration();
     const controller = new AbortController();
     const unregister = registerSessionAbortController(controller);
-    const deadline = setTimeout(() => controller.abort(new Error("Account verification timed out")), 25_000);
 
     if (background) setVerifying(true);
     else setRestoring(true);
@@ -533,7 +532,6 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 
       console.error("Failed to refresh account session:", error);
     } finally {
-      clearTimeout(deadline);
       unregister();
       if (!isSessionGenerationCurrent(generation)) return;
       if (background) setVerifying(false);

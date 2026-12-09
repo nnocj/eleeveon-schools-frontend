@@ -291,7 +291,6 @@ export default function LoginPage() {
 
       const res = await apiRequest<LoginResponse>("/auth/login", {
         method: "POST",
-        signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({
           email: form.email.trim().toLowerCase(),
           password: form.password,

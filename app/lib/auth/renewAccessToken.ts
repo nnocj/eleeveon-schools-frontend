@@ -16,7 +16,6 @@ export function renewAccessToken(apiBaseUrl: string): Promise<string | null> {
   if (pending?.generation === generation) return pending.promise;
   const controller = new AbortController();
   const unregister = registerSessionAbortController(controller);
-  const timeout = setTimeout(() => controller.abort(), 15_000);
   const promise = (async () => {
     try {
       const response = await fetch(`${apiBaseUrl.replace(/\/$/, "")}/auth/refresh`, {
@@ -36,7 +35,7 @@ export function renewAccessToken(apiBaseUrl: string): Promise<string | null> {
       // A network outage is not proof that a session was revoked.
       return null;
     }
-  })().finally(() => { clearTimeout(timeout); unregister(); if (pending?.promise === promise) pending = null; });
+  })().finally(() => { unregister(); if (pending?.promise === promise) pending = null; });
   pending = { generation, promise };
   return promise;
 }

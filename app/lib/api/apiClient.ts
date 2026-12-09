@@ -254,6 +254,10 @@ export async function apiClient<T>(
       credentials: options.credentials || "include",
     });
   } catch (error) {
+    // Logout or a superseded request is cancellation, not an API outage.
+    if (options.signal?.aborted) {
+      throw new Error("Request cancelled because the session or workspace changed.");
+    }
     const detail =
       error instanceof Error
         ? error.message

@@ -1,7 +1,8 @@
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 import { readSharedAccessToken, writeSharedAccessToken, clearSharedAccessToken } from "../auth/sharedAccessToken";
 const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_BACKEND_URL ||
   "http://localhost:4000"
 ).replace(/\/$/, "");
 
@@ -230,6 +231,7 @@ export async function apiClient<T>(
   options: ApiOptions = {},
 ): Promise<T> {
   const method: ApiMethod = options.method || "GET";
+  const generation = getSessionGeneration();
   const token = options.token ?? getAuthToken();
   const url = buildApiUrl(path);
 
@@ -267,11 +269,11 @@ export async function apiClient<T>(
   // A short-lived access token may expire while the durable browser session
   // remains valid. Renew once, then retry the original request. Never retry
   // login/refresh/logout requests or explicit caller-provided tokens.
-  if (response.status === 401 && options.token === undefined &&
+  if (response.status === 401 && options.token === undefined && isSessionGenerationCurrent(generation) && !options.signal?.aborted &&
       !/^\/auth\/(login|register|refresh|logout)(?:\?|$)/.test(path)) {
     const { renewAccessToken } = await import("../auth/renewAccessToken");
     const renewed = await renewAccessToken(API_BASE_URL);
-    if (renewed && renewed !== token) {
+    if (renewed && renewed !== token && isSessionGenerationCurrent(generation) && !options.signal?.aborted) {
       return apiClient<T>(path, { ...options, token: renewed });
     }
   }

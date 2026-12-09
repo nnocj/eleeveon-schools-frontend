@@ -41,7 +41,7 @@ import {
 } from "../lib/sync/syncConfig";
 import { clearStoredActiveMembership } from "../lib/auth/activeMembership";
 import { performAtomicLogout, subscribeToAtomicLogout } from "../lib/auth/logout";
-import { getSessionGeneration, isSessionGenerationCurrent } from "../lib/auth/sessionGeneration";
+import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortController } from "../lib/auth/sessionGeneration";
 import { trustedOfflineGrantKeys } from "../lib/auth/trustedOfflineGrantKeys";
 import { restoreIndependentStartupAuthorization } from "../lib/auth/restoreIndependentStartupAuthorization";
 import { AccountSubscriptionDTO } from "../lib/billing/subscriptionAccess";
@@ -334,19 +334,9 @@ function mergeUserWithMembershipFallback(args: {
   incomingUser: AccountUser;
   incomingAccount?: AccountInfo | null;
 }) {
-  const incomingMemberships = uniqueMemberships([
-    ...collectUserMemberships(args.incomingUser),
-    ...collectUserMemberships(args.incomingAccount),
-  ]);
-
-  const storedUser = readJson<AccountUser>(STORED_ACCOUNT_USER_KEY);
-  const sameIdentity = storedUser?.id === args.incomingUser.id &&
-    storedUser?.accountId === args.incomingUser.accountId;
-  const fallbackMemberships = sameIdentity ? readStoredMemberships() : [];
-
-  const memberships = incomingMemberships.length
-    ? incomingMemberships
-    : fallbackMemberships;
+  // Online /auth/me is authoritative; offline authorization is verified separately.
+  const memberships = uniqueMemberships(collectUserMemberships(args.incomingUser))
+    .filter(membership => membership.id && (!membership.accountId || membership.accountId === args.incomingUser.accountId));
 
   if (memberships.length) {
     writeJson(STORED_USER_MEMBERSHIPS_KEY, memberships);
@@ -426,6 +416,9 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const background = options.background === true;
     const generation = getSessionGeneration();
+    const controller = new AbortController();
+    const unregister = registerSessionAbortController(controller);
+    const deadline = setTimeout(() => controller.abort(new Error("Account verification timed out")), 25_000);
 
     if (background) setVerifying(true);
     else setRestoring(true);
@@ -467,7 +460,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       const res = await apiClient<{
         user: AccountUser;
         account?: AccountInfo | null;
-      }>("/auth/me");
+      }>("/auth/me", { signal: controller.signal });
 
       if (!isSessionGenerationCurrent(generation)) return;
 
@@ -540,6 +533,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 
       console.error("Failed to refresh account session:", error);
     } finally {
+      clearTimeout(deadline);
+      unregister();
       if (!isSessionGenerationCurrent(generation)) return;
       if (background) setVerifying(false);
       else setRestoring(false);

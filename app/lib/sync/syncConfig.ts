@@ -243,8 +243,8 @@ export type PlatformCacheResponse = {
 export function getApiBaseUrl() {
   const fromEnv =
     process.env.NEXT_PUBLIC_API_URL ||
-    process.env.NEXT_PUBLIC_API_BASE_URL;
-  return String(fromEnv || "").replace(/\/$/, "");
+    process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_BACKEND_URL;
+  return String(fromEnv || "http://localhost:4000").replace(/\/$/, "");
 }
 
 // Backward-compatible raw storage helpers.

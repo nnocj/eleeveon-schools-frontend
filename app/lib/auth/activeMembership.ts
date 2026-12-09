@@ -44,6 +44,8 @@ export function setStoredActiveMembership(
 
   if (!membership) {
     localStorage.removeItem(ACTIVE_MEMBERSHIP_KEY);
+    localStorage.removeItem("eleeveon_open_workspace");
+    sessionStorage.removeItem("eleeveon_open_workspace");
 
     localStorage.removeItem(ACTIVE_ROLE_KEY);
 
@@ -55,6 +57,9 @@ export function setStoredActiveMembership(
     localStorage.removeItem(ACTIVE_BRANCH_ID_KEY);
 
     localStorage.removeItem(ACTIVE_MEMBERSHIP_ID_KEY);
+    for (const key of [ACTIVE_MEMBERSHIP_KEY, ACTIVE_ROLE_KEY, ACTIVE_TEACHER_ID_KEY,
+      ACTIVE_STUDENT_ID_KEY, ACTIVE_PARENT_ID_KEY, ACTIVE_SCHOOL_ID_KEY,
+      ACTIVE_BRANCH_ID_KEY, ACTIVE_MEMBERSHIP_ID_KEY]) sessionStorage.removeItem(key);
 
     return;
   }
@@ -185,44 +190,44 @@ export function getStoredActiveRole() {
   return localStorage.getItem(ACTIVE_ROLE_KEY);
 }
 
-export function getStoredSchoolId(): number | null {
+export function getStoredSchoolId(): string | null {
   if (typeof window === "undefined") return null;
 
   const value = localStorage.getItem(ACTIVE_SCHOOL_ID_KEY);
 
-  return value ? Number(value) : null;
+  return value?.trim() || null;
 }
 
-export function getStoredBranchId(): number | null {
+export function getStoredBranchId(): string | null {
   if (typeof window === "undefined") return null;
 
   const value = localStorage.getItem(ACTIVE_BRANCH_ID_KEY);
 
-  return value ? Number(value) : null;
+  return value?.trim() || null;
 }
 
-export function getStoredTeacherId(): number | null {
+export function getStoredTeacherId(): string | null {
   if (typeof window === "undefined") return null;
 
   const value = localStorage.getItem(ACTIVE_TEACHER_ID_KEY);
 
-  return value ? Number(value) : null;
+  return value?.trim() || null;
 }
 
-export function getStoredStudentId(): number | null {
+export function getStoredStudentId(): string | null {
   if (typeof window === "undefined") return null;
 
   const value = localStorage.getItem(ACTIVE_STUDENT_ID_KEY);
 
-  return value ? Number(value) : null;
+  return value?.trim() || null;
 }
 
-export function getStoredParentId(): number | null {
+export function getStoredParentId(): string | null {
   if (typeof window === "undefined") return null;
 
   const value = localStorage.getItem(ACTIVE_PARENT_ID_KEY);
 
-  return value ? Number(value) : null;
+  return value?.trim() || null;
 }
 
 export function getStoredMembershipId(): string | null {

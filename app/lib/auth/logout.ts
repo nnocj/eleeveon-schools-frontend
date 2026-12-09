@@ -15,6 +15,8 @@ import { stopSynchronizationForLogout } from "../sync/syncEngine";
 import { disconnectRealtime } from "../realtime/realtimeClient";
 import { lockLocalSession } from "../independent/localStaffAuth";
 import { forgetAllOfflineGrants } from "./offlineGrantStore";
+import { clearSharedAccessToken } from "./sharedAccessToken";
+import { clearCachedSyncPolicy } from "../sync/syncPolicyCache";
 
 export const LOGOUT_EVENT_NAME = "eleeveon:atomic-logout";
 let activeLogoutPromise: Promise<void> | null = null;
@@ -25,7 +27,7 @@ const AUTH_SESSION_KEYS = [
   "eleeveon_account_info", "eleeveon_user_memberships", "eleeveon_open_workspace",
   "activeMembership", "activeMembershipId", "activeRole", "activeSchoolId",
   "activeBranchId", "activeTeacherId", "activeStudentId", "activeParentId",
-  "eleeveon_branding_refresh_key", "user", "account", "portalUser",
+  "eleeveon_branding_refresh_key", "eleeveon_current_workspace_settings", "eleeveonToken", "user", "account", "portalUser",
 ];
 
 function clearStorageKeys() {
@@ -75,6 +77,8 @@ export function performAtomicLogout(options: AtomicLogoutOptions = {}) {
     // Fail closed: never report logout complete while an offline grant remains reusable.
     await forgetAllOfflineGrants();
     clearStorageKeys();
+    clearSharedAccessToken();
+    clearCachedSyncPolicy();
     clearAccountId();
 
     // Do not delete IndexedDB or Cache Storage: offline school data survives logout.

@@ -20,6 +20,7 @@ import React, { useEffect, useState } from "react";
 
 import { useRouter } from "next/navigation";
 import { resolveSyncPolicy } from "../lib/sync/resolveSyncPolicy";
+import { beginAuthenticatedSession } from "../lib/auth/sessionGeneration";
 import { clearCachedSyncPolicy } from "../lib/sync/syncPolicyCache";
 import { enrollOfflineGrantAfterLogin } from "../lib/auth/enrollOfflineGrantAfterLogin";
 
@@ -32,9 +33,7 @@ import {
 } from "../lib/auth/activeMembership";
 
 import {
-  AppRole,
   getPortalPathByRole,
-  getPortalPathForUser,
   normalizeRole,
   shouldChooseMembership,
   UserMembership,
@@ -150,7 +149,7 @@ function normalizeMembershipForLogin(value: any): UserMembership | null {
 
   return {
     ...value,
-    id: stringIdOrNull(value.id) || `membership-${role}-${Date.now()}`,
+    id: stringIdOrNull(value.id) || undefined,
     role,
     schoolId: stringIdOrNull(
       value.schoolId ||
@@ -188,7 +187,8 @@ function collectMemberships(res: LoginResponse): UserMembership[] {
 
   const normalized = raw
     .map((membership) => normalizeMembershipForLogin(membership))
-    .filter(Boolean) as UserMembership[];
+    .filter((membership): membership is UserMembership => Boolean(membership?.id && (!membership.accountId || String(membership.accountId) === res.user.accountId)))
+    .map(membership => ({ ...membership, accountId: res.user.accountId }));
 
   const unique = new Map<string, UserMembership>();
 
@@ -249,41 +249,6 @@ function saveLoginContext(res: LoginResponse, memberships: UserMembership[]) {
   if (normalizedRole) localStorage.setItem("activeRole", String(normalizedRole));
 }
 
-function chooseSingleMembershipForRole(
-  role: AppRole | undefined,
-  memberships: UserMembership[],
-) {
-  if (!memberships.length) return null;
-  if (!role) return memberships[0];
-  return memberships.find((membership) => membership.role === role) || memberships[0];
-}
-
-function createFallbackMembership(args: {
-  role?: AppRole;
-  user?: LoginUser;
-}): UserMembership | null {
-  if (!args.role) return null;
-
-  const branchId = stringIdOrNull(
-    args.user?.branchId ||
-      args.user?.schoolBranchId ||
-      args.user?.activeBranchId,
-  );
-
-  return {
-    id: `direct-${args.role}-${args.user?.id || Date.now()}`,
-    accountId: stringIdOrNull(args.user?.accountId),
-    role: args.role,
-    schoolId: stringIdOrNull(args.user?.schoolId || args.user?.activeSchoolId),
-    branchId,
-    schoolBranchId: branchId,
-    teacherId: stringIdOrNull(args.user?.teacherId),
-    studentId: stringIdOrNull(args.user?.studentId),
-    parentId: stringIdOrNull(args.user?.parentId),
-    active: true,
-  };
-}
-
 function openPath(router: ReturnType<typeof useRouter>, path: string) {
   if (typeof window !== "undefined") {
     window.location.replace(path);
@@ -324,11 +289,9 @@ export default function LoginPage() {
     try {
       setLoading(true);
 
-      // Prevent old teacher/student/parent context from leaking into the new login.
-      clearStoredActiveMembership();
-
       const res = await apiRequest<LoginResponse>("/auth/login", {
         method: "POST",
+        signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({
           email: form.email.trim().toLowerCase(),
           password: form.password,
@@ -350,13 +313,21 @@ export default function LoginPage() {
       const memberships = collectMemberships(res);
       const role = normalizeRole(res.user.role);
 
+      if (!memberships.length) throw new Error("No active membership was returned by the server. Contact your administrator.");
+      beginAuthenticatedSession();
+      clearStoredActiveMembership();
+      localStorage.removeItem("eleeveon_open_workspace");
+      sessionStorage.removeItem("eleeveon_open_workspace");
+      localStorage.removeItem("eleeveon_current_workspace_settings");
+      localStorage.removeItem("eleeveon_local_workspace_account");
+      clearCachedSyncPolicy();
       saveAuthToken(token);
       setAccountId(res.user.accountId);
       saveLoginContext(res, memberships);
       // Enroll a signed offline grant only after central authentication succeeds.
       // Enrollment failure must be visible; it must never be mistaken for offline readiness.
       try {
-        const offlineEnrollment = await enrollOfflineGrantAfterLogin({
+        const offlineEnrollment = role === "developer" || role === "platform_team" ? "not-independent" : await enrollOfflineGrantAfterLogin({
           userId: res.user.id,
           accountId: res.user.accountId,
           memberships,
@@ -367,7 +338,6 @@ export default function LoginPage() {
       } catch (offlineError) {
         console.warn("Offline access enrollment failed; online login is still available", offlineError);
       }
-      clearCachedSyncPolicy(res.user.accountId);
       if (role !== "developer" && role !== "platform_team") {
         const policy = await resolveSyncPolicy(res.user.accountId, { forceRefresh: true });
         if (policy.mode === "hybrid" || policy.mode === "offline") {
@@ -393,7 +363,7 @@ export default function LoginPage() {
         )
       ) {
         const ownerMembership = memberships.find(m => ["super_admin", "owner"].includes(String(m.role || ""))) ||
-          createFallbackMembership({role:"super_admin",user:res.user});
+          null;
         setStoredActiveMembership(ownerMembership);
         openPath(router, `/independent/start?planId=${encodeURIComponent(independentPlanId)}`);
         return;
@@ -403,18 +373,18 @@ export default function LoginPage() {
       // workspace is bootstrapped first; ordinary sync continues afterward.
 
       // Developer does not need school/branch membership.
-      if (role === "developer") {
+      if (role === "developer" && memberships.some(m => m.role === role)) {
         setStoredActiveMembership(
-          createFallbackMembership({ role, user: res.user })
+          memberships.find(membership => membership.role === role) || null
         );
         openPath(router, "/developer");
         return;
       }
 
       // Platform-team members do not need school/branch membership.
-      if (role === "platform_team") {
+      if (role === "platform_team" && memberships.some(m => m.role === role)) {
         setStoredActiveMembership(
-          createFallbackMembership({ role, user: res.user })
+          memberships.find(membership => membership.role === role) || null
         );
         openPath(router, "/platform-team");
         return;
@@ -425,10 +395,9 @@ export default function LoginPage() {
       // If the owner also has another active membership (for example branch admin
       // or teacher), do not skip role selection. Only a sole-role owner should
       // enter the owner portal directly.
-      if (role === "super_admin" && memberships.length <= 1) {
+      if (role === "super_admin" && memberships.length === 1 && memberships[0].role === role) {
         const ownerMembership =
-          chooseSingleMembershipForRole(role, memberships) ||
-          createFallbackMembership({ role, user: res.user });
+          memberships.find(membership => membership.role === role) || null;
 
         setStoredActiveMembership(ownerMembership);
         openPath(router, "/owner");
@@ -456,26 +425,6 @@ export default function LoginPage() {
         const membership = memberships[0];
         setStoredActiveMembership(membership);
         openPath(router, getPortalPathByRole(membership.role));
-        return;
-      }
-
-      // Direct-role fallback for users whose backend login response has role
-      // but does not yet return a membership object.
-      if (role) {
-        const fallbackMembership = createFallbackMembership({
-          role,
-          user: res.user,
-        });
-
-        setStoredActiveMembership(fallbackMembership);
-
-        openPath(
-          router,
-          getPortalPathForUser({
-            role,
-            memberships,
-          })
-        );
         return;
       }
 

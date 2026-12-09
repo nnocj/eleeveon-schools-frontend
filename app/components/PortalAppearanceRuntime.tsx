@@ -91,8 +91,10 @@ export default function PortalAppearanceRuntime({
 
   const requestRef = useRef(0);
   const lastReadyKeyRef = useRef<string | null>(null);
-  const synchronizingKeyRef = useRef<string | null>(null);
-  const pendingRefreshRef = useRef(false);
+  const appearanceFlight = useRef<{
+    key: string;
+    promise: Promise<AppliedAppearance | null>;
+  } | null>(null);
 
   const expectedFor = useMemo(
     () =>
@@ -123,36 +125,23 @@ export default function PortalAppearanceRuntime({
         }).key
       : "no-membership";
 
-    // Prevent overlapping applications for the same role/workspace.
-    // Queue another pass instead of discarding refreshes triggered by
-    // Branch Settings saves.
-    if (synchronizingKeyRef.current === synchronizationKey) {
-      pendingRefreshRef.current = true;
-      return null;
-    }
-
-    synchronizingKeyRef.current = synchronizationKey;
-    const request = ++requestRef.current;
-
-    if (!database.ready || !restored) {
-      setLoading(true);
-      setReady(false);
-      return null;
-    }
-
+    // The no-membership path must never reserve a flight: it is common on
+    // login and otherwise leaves the runtime locked after account changes.
     if (!activeMembership) {
+      requestRef.current += 1;
+      appearanceFlight.current = null;
       clearScopedAppearance();
       theme.resetAppearance();
-
-      if (request === requestRef.current) {
-        lastReadyKeyRef.current = null;
-        setError(undefined);
-        setLoading(false);
-        setReady(true);
-      }
-
+      lastReadyKeyRef.current = null;
+      setError(undefined);
+      setLoading(false);
+      setReady(true);
       return null;
     }
+    if (appearanceFlight.current?.key === synchronizationKey) {
+      return appearanceFlight.current.promise;
+    }
+    const request = ++requestRef.current;
 
     const expected = appearanceIdentityFor({
       role: activeMembership.role,
@@ -165,6 +154,7 @@ export default function PortalAppearanceRuntime({
     setReady(false);
     setError(undefined);
 
+    const promise = (async () => {
     try {
       // ThemeContext owns the actual document writes. It delegates settings
       // resolution to the role-aware SettingsContext before applying them.
@@ -209,18 +199,12 @@ export default function PortalAppearanceRuntime({
       }
 
       return null;
-    } finally {
-      if (synchronizingKeyRef.current === synchronizationKey) {
-        synchronizingKeyRef.current = null;
-      }
-
-      if (pendingRefreshRef.current) {
-        pendingRefreshRef.current = false;
-        queueMicrotask(() => {
-          void synchronizeAppearance();
-        });
-      }
     }
+    })().finally(() => {
+      if (appearanceFlight.current?.promise === promise) appearanceFlight.current = null;
+    });
+    appearanceFlight.current = { key: synchronizationKey, promise };
+    return promise;
   }, [
     database.ready,
     restored,
@@ -231,6 +215,14 @@ export default function PortalAppearanceRuntime({
     theme.applyForMembership,
     theme.resetAppearance,
   ]);
+
+  const latestSynchronize = useRef(synchronizeAppearance);
+  latestSynchronize.current = synchronizeAppearance;
+  const refreshAppearance = useCallback(async () => {
+    const previous = appearanceFlight.current;
+    if (previous) await previous.promise;
+    return latestSynchronize.current();
+  }, []);
 
   useEffect(() => {
     if (!transition.switching) {
@@ -280,7 +272,7 @@ export default function PortalAppearanceRuntime({
   }, [
     transition.switching,
     transition.target,
-    activeMembership,
+    expectedFor?.key,
     completeMembershipTransition,
     failMembershipTransition,
     synchronizeAppearance,
@@ -323,7 +315,7 @@ export default function PortalAppearanceRuntime({
         return;
       }
 
-      void synchronizeAppearance();
+      void refreshAppearance();
     };
 
     const onStorage = () => {
@@ -343,7 +335,7 @@ export default function PortalAppearanceRuntime({
       );
       window.removeEventListener("storage", onStorage);
     };
-  }, [activeMembership, synchronizeAppearance]);
+  }, [activeMembership, synchronizeAppearance, refreshAppearance]);
 
   // A SettingsContext refresh may complete after Dexie is populated by a
   // workspace bootstrap. Re-run only when its loaded identity changes.
@@ -413,7 +405,7 @@ export default function PortalAppearanceRuntime({
       expectedFor,
       appliedFor: theme.appliedFor,
       error,
-      refresh: synchronizeAppearance,
+      refresh: refreshAppearance,
     }),
     [
       ready,
@@ -423,7 +415,7 @@ export default function PortalAppearanceRuntime({
       theme.effectiveScope,
       theme.appliedFor,
       error,
-      synchronizeAppearance,
+      refreshAppearance,
     ],
   );
 

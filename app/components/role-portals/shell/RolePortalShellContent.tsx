@@ -96,7 +96,6 @@ import {
 import {
   collectUserMemberships,
   getPortalPathByRole,
-  membershipCanAccess,
 } from "../../../lib/auth/roleRedirect";
 
 import type {
@@ -124,8 +123,6 @@ import {
   protectedPortalCanAccess,
   readOpenWorkspaceSession,
   readStoredActiveMembership,
-  readStoredId,
-  readStoredMemberships,
   roleAllowed,
   safeSet,
   sameMembership,
@@ -329,12 +326,19 @@ function RolePortalShellContent({
   } = accountContext;
 
   const [startupPolicy, setStartupPolicy] = useState<EffectiveSyncPolicy | null>(null);
+  const [entryRetry, setEntryRetry] = useState(0);
+  const platformPortal = allowedRoles.every(role => appearanceScopeForRole(role) === "platform");
   useEffect(() => {
     let active = true;
-    if (accountId && authenticated) void resolveSyncPolicy(accountId, { forceRefresh: true }).then(policy => { if (active) setStartupPolicy(policy); });
+    setStartupPolicy(null);
+    if (accountId && authenticated && sessionVerified && !platformPortal) {
+      void resolveSyncPolicy(accountId, { forceRefresh: true }).then(policy => {
+        if (active) setStartupPolicy(policy);
+      });
+    }
     return () => { active = false; };
-  }, [accountId, authenticated, sessionVerified]);
-  const policyReady = startupPolicy?.accountId === accountId;
+  }, [accountId, authenticated, sessionVerified, entryRetry, platformPortal]);
+  const policyReady = Boolean(accountId && startupPolicy?.accountId === accountId);
   const verifiedOfflineLocal = Boolean(accountOffline && authenticated && !sessionVerified);
   const localPolicy = policyReady && (startupPolicy?.mode === "hybrid" || startupPolicy?.mode === "offline") && startupPolicy.allowLocalMutations;
   const independentWorkspace = Boolean(independentIdentity) || IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute() || Boolean(localPolicy) || verifiedOfflineLocal;
@@ -395,17 +399,11 @@ function RolePortalShellContent({
   }, [openedWorkspace]);
 
   const allMemberships = useMemo(() => {
-    const merged = independentWorkspace ? [
-      // Never import stored Cloud memberships into an offline authenticated role.
-      ...collectUserMemberships(user),
-    ] : [
-      ...collectUserMemberships(account),
-      ...collectUserMemberships(user),
-      ...readStoredMemberships(),
-      ...(storedActiveMembership
-        ? [storedActiveMembership]
-        : []),
-    ];
+    // Account-level caches and the stored selection are not authorization.
+    // /auth/me (or the signed Independent host) supplies the permitted list.
+    const merged = collectUserMemberships(user).filter(membership =>
+      Boolean(accountId && membership.id && (!membership.accountId || String(membership.accountId) === accountId)),
+    ).map(membership => ({ ...membership, accountId }));
 
     const unique = new Map<string, UserMembership>();
 
@@ -431,10 +429,8 @@ function RolePortalShellContent({
 
     return list;
   }, [
-    account,
+    accountId,
     user,
-    storedActiveMembership,
-    independentWorkspace,
   ]);
 
   const protectedProfilePortal = useMemo(
@@ -473,9 +469,10 @@ function RolePortalShellContent({
   ]);
 
   const selectedMembership = useMemo(() => {
-    const normalizedActive = independentWorkspace
-      ? normalizeMembership(activeMembership)
-      : (normalizeMembership(activeMembership) || storedActiveMembership);
+    const requested = normalizeMembership(activeMembership) || storedActiveMembership;
+    const normalizedActive = requested && matchingMemberships.find(candidate =>
+      sameMembership(candidate, requested) && (!requested.accountId || requested.accountId === accountId),
+    );
 
     if (
       normalizedActive &&
@@ -513,45 +510,22 @@ function RolePortalShellContent({
     activeBranchId,
     protectedProfilePortal,
     matchingMemberships,
-    independentWorkspace,
+    accountId,
   ]);
 
-  const effectiveSchoolId = useMemo(
-    () => independentWorkspace
-      ? (selectedMembership?.role === 'super_admin'
-        ? (toPermanentId(activeSchoolId) || toPermanentId(selectedMembership?.schoolId))
-        : toPermanentId(selectedMembership?.schoolId))
-      : (toPermanentId(activeSchoolId) ||
-        toPermanentId(selectedMembership?.schoolId) ||
-        toPermanentId(openedWorkspace?.schoolId) ||
-        readStoredId("activeSchoolId")),
-    [
-      activeSchoolId,
-      selectedMembership?.schoolId,
-      openedWorkspace,
-    ],
-  );
-
-  const effectiveBranchId = useMemo(
-    () => independentWorkspace
-      ? (selectedMembership?.role === 'super_admin'
-        ? (toPermanentId(activeBranchId) || toPermanentId(selectedMembership?.branchId))
-        : toPermanentId(selectedMembership?.branchId))
-      : (toPermanentId(activeBranchId) ||
-        toPermanentId(selectedMembership?.branchId) ||
-        toPermanentId(openedWorkspace?.branchId) ||
-        readStoredId("activeBranchId")),
-    [
-      activeBranchId,
-      selectedMembership?.branchId,
-      openedWorkspace,
-    ],
-  );
+  const selectedScope = appearanceScopeForRole(selectedMembership?.role);
+  const effectiveSchoolId = selectedScope === "platform" ? null :
+    selectedScope === "account" ? (toPermanentId(activeSchoolId) || toPermanentId(selectedMembership?.schoolId)) :
+      toPermanentId(selectedMembership?.schoolId);
+  const effectiveBranchId = selectedScope === "platform" ? null :
+    selectedScope === "account" || selectedScope === "school" ?
+      (toPermanentId(activeBranchId) || toPermanentId(selectedMembership?.branchId)) :
+      toPermanentId(selectedMembership?.branchId);
 
   const expectedAppearance = useMemo(() => {
     const role =
-      activeRole ||
       selectedMembership?.role ||
+      activeRole ||
       null;
 
     if (!role) {
@@ -575,8 +549,8 @@ function RolePortalShellContent({
   const expectedScope = useMemo(
     () =>
       appearanceScopeForRole(
-        activeRole ||
         selectedMembership?.role ||
+        activeRole ||
         "",
       ),
     [
@@ -703,13 +677,11 @@ function RolePortalShellContent({
       return;
     }
 
-    if (
-      activeMembership &&
-      sameMembership(
-        normalizeMembership(activeMembership),
-        selectedMembership,
-      )
-    ) {
+    const opened = readOpenWorkspaceSession();
+    if (activeMembership && sameMembership(normalizeMembership(activeMembership), selectedMembership)) {
+      if (!opened?.membership || !sameMembership(opened.membership, selectedMembership) || opened.membership.accountId !== accountId) {
+        writeWorkspaceSession(selectedMembership);
+      }
       return;
     }
 
@@ -743,42 +715,9 @@ function RolePortalShellContent({
     [allMemberships],
   );
 
-  const canAccess = useMemo(() => {
-    if (protectedProfilePortal) {
-      return protectedPortalCanAccess(
-        selectedMembership,
-        allowedRoles,
-      );
-    }
-
-    if (
-      selectedMembership &&
-      roleAllowed(
-        selectedMembership.role,
-        allowedRoles,
-      )
-    ) {
-      return true;
-    }
-
-    return membershipCanAccess({
-      role: account?.role || user?.role,
-      memberships: allMemberships,
-      selectedMembership,
-      allowedRoles,
-      schoolId: effectiveSchoolId,
-      branchId: effectiveBranchId,
-    });
-  }, [
-    account,
-    user,
-    allMemberships,
-    selectedMembership,
-    allowedRoles,
-    effectiveSchoolId,
-    effectiveBranchId,
-    protectedProfilePortal,
-  ]);
+  const canAccess = Boolean(selectedMembership && matchingMemberships.some(candidate =>
+    sameMembership(candidate, selectedMembership),
+  ) && (!protectedProfilePortal || protectedPortalCanAccess(selectedMembership, allowedRoles)));
 
   /**
    * ACCESS REDIRECTION
@@ -794,7 +733,7 @@ function RolePortalShellContent({
       accountRestoring ||
       accountLoading ||
       !membershipRestored ||
-      contextLoading
+      (!platformPortal && contextLoading)
     ) {
       return;
     }
@@ -957,7 +896,7 @@ function RolePortalShellContent({
    */
   useEffect(() => {
     if (
-      !policyReady || independentWorkspace ||
+      !policyReady || !startupPolicy?.allowWorkspaceBootstrap || independentWorkspace ||
       !authenticated ||
       !sessionVerified ||
       !accountId ||
@@ -1020,6 +959,7 @@ function RolePortalShellContent({
     appearanceMatchesRole,
     databaseContext.ready,
     switchingMembershipId,
+    policyReady, startupPolicy?.allowWorkspaceBootstrap, independentWorkspace,
   ]);
 
   const [isOnline, setIsOnline] = useState(true);
@@ -1091,7 +1031,7 @@ function RolePortalShellContent({
       !accountId ||
       !membershipRestored ||
       !canAccess ||
-      !policyReady || independentWorkspace ||
+      !policyReady || !startupPolicy?.allowWorkspaceBootstrap || independentWorkspace ||
       !appearanceMatchesRole ||
       !databaseContext.ready ||
       !isOnline ||
@@ -1169,6 +1109,7 @@ function RolePortalShellContent({
     activeModuleLabel,
     activeModuleTables,
     priorityRetry,
+    policyReady, startupPolicy?.allowWorkspaceBootstrap, independentWorkspace,
   ]);
 
   // Teachers now use precisely the same per-module download path as Branch
@@ -1176,12 +1117,12 @@ function RolePortalShellContent({
   // authorized workspace. Background role sync may continue independently.
 
   const retryCurrentModule = useCallback(() => {
-    if (!policyReady || independentWorkspace || !navigator.onLine || !selectedMembership || !activeModuleTables.length) return;
+    if (!policyReady || !startupPolicy?.allowWorkspaceBootstrap || independentWorkspace || !navigator.onLine || !selectedMembership || !activeModuleTables.length) return;
     // Retry the same module without refreshing the document or other modules.
     priorityAttemptedAt.current.clear();
     setPriorityError(null);
     setPriorityRetry(value => value + 1);
-  }, [selectedMembership, activeModuleTables, teacherWorkspace, priorityWorkspaceKey, policyReady, independentWorkspace]);
+  }, [selectedMembership, activeModuleTables, teacherWorkspace, priorityWorkspaceKey, policyReady, startupPolicy?.allowWorkspaceBootstrap, independentWorkspace]);
 
   const [hubUnreadCount, setHubUnreadCount] = useState(0);
   const [hubHasAttention, setHubHasAttention] = useState(false);
@@ -1552,7 +1493,6 @@ function RolePortalShellContent({
     error?: string;
   }>({ key: "", state: "checking" });
   const [entryProgress, setEntryProgress] = useState<WorkspaceBootstrapProgress | null>(null);
-  const [entryRetry, setEntryRetry] = useState(0);
   // Reject stalled requests rather than displaying an endless 0% spinner.
   const startupDeadline = useCallback(async <T,>(
     job: Promise<T>, taskName: string, durationMs = 30_000,
@@ -1573,20 +1513,28 @@ function RolePortalShellContent({
   }, []);
 
   useEffect(() => {
-    if (!policyReady && !independentIdentity && !verifiedOfflineLocal) return;
+    if (!platformPortal && !policyReady && !independentIdentity && !verifiedOfflineLocal) return;
     if (!entryIdentity || !selectedMembership || !authenticated ||
         !(sessionVerified || (accountOffline && authenticated)) || !membershipRestored || !canAccess ||
         accountRestoring || accountLoading ||
-        !databaseContext.ready || switchingMembershipId) return;
+        !databaseContext.ready || switchingMembershipId || !activeMembership ||
+        !sameMembership(normalizeMembership(activeMembership), selectedMembership)) return;
 
     let cancelled = false;
     const membership = selectedMembership;
     setEntryState({ key: entryIdentity, state: "checking" });
-    setEntryProgress({ stage: "checking-cache", title: "Preparing school identity…",
-      detail: "Checking school, branch and appearance records for this workspace.", percent: 5 });
+    setEntryProgress({ stage: "checking-cache", title: platformPortal ? "Preparing platform workspace…" : "Preparing school identity…",
+      detail: platformPortal ? "Checking authorized platform membership." : "Checking school, branch and appearance records for this workspace.", percent: 5 });
 
     const prepare = async () => {
       try {
+        if (platformPortal && selectedScope === "platform") {
+          if (!cancelled) {
+            setEntryState({ key: entryIdentity, state: "ready" });
+            setEntryProgress(null);
+          }
+          return;
+        }
         if (independentWorkspace) {
           // Verify the Independent host's licensed session and exact membership.
           // The build-time Independent runtime may also reach this branch;
@@ -1641,6 +1589,7 @@ function RolePortalShellContent({
         const ready = appearanceFoundationTables.length === 0 ||
           arePriorityWorkspaceTablesCached(membership, appearanceFoundationTables);
         if (!ready) {
+          if (!startupPolicy?.allowWorkspaceBootstrap) throw new Error(startupPolicy?.reason || "Cloud workspace access could not be verified. Retry after checking your connection.");
           if (accountOffline || !navigator.onLine) throw new Error("This workspace has not completed its first online school-identity download. Reconnect once to prepare it for offline use.");
           setEntryProgress({ stage: "requesting", title: "Downloading school appearance…",
             detail: "Getting the selected school, branch and settings before entry.", percent: 20 });
@@ -1673,10 +1622,7 @@ function RolePortalShellContent({
           if (cancelled) return;
           await startupDeadline(Promise.resolve(refreshSettings()), "School settings refresh");
           if (cancelled) return;
-          const applied = await startupDeadline(appearanceContext.refresh(), "School branding application");
-          if (!applied) {
-            throw new Error("The selected workspace appearance could not be applied. Retry workspace setup.");
-          }
+          await startupDeadline(appearanceContext.refresh(), "School branding application");
         }
         if (!cancelled) {
           setEntryState({ key: entryIdentity, state: "ready" });
@@ -1692,9 +1638,9 @@ function RolePortalShellContent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryIdentity, entryRetry, authenticated, sessionVerified,
       membershipRestored, canAccess, accountRestoring, accountLoading,
-      databaseContext.ready, switchingMembershipId, startupDeadline, accountOffline, allMemberships,
-      independentWorkspace, independentIdentity?.verified.grant.userId,
-      policyReady, localPolicy, verifiedOfflineLocal, router]);
+      databaseContext.ready, switchingMembershipId, startupDeadline, accountOffline,
+      activeMembership?.id, independentWorkspace, independentIdentity?.verified.grant.userId,
+      policyReady, localPolicy, verifiedOfflineLocal, platformPortal, selectedScope]);
 
   const firstDownloadReady = Boolean(entryIdentity &&
     entryState.key === entryIdentity && entryState.state === "ready");
@@ -1704,13 +1650,13 @@ function RolePortalShellContent({
   useEffect(() => {
     if (!entryIdentity || !authenticated || firstDownloadReady || firstDownloadFailed) return;
     const timer = window.setTimeout(() => {
-      setEntryState(current => current.state === "ready" || current.state === "failed"
+      setEntryState(current => current.key === entryIdentity && (current.state === "ready" || current.state === "failed")
         ? current
         : { key: entryIdentity, state: "failed",
             error: "Workspace startup did not complete. The session, local database or school identity may not have initialized. Retry or return to role selection." });
     }, 50_000);
     return () => window.clearTimeout(timer);
-  }, [entryIdentity, authenticated, firstDownloadReady, firstDownloadFailed]);
+  }, [entryIdentity, authenticated, firstDownloadReady, firstDownloadFailed, entryRetry]);
 
   const hasUsableWorkspace = Boolean(
     selectedMembership &&
@@ -1722,7 +1668,7 @@ function RolePortalShellContent({
       accountRestoring ||
       accountLoading ||
       !membershipRestored ||
-      contextLoading ||
+      (!platformPortal && contextLoading) ||
       !databaseContext.ready
     ) &&
     !hasUsableWorkspace;
@@ -1733,9 +1679,21 @@ function RolePortalShellContent({
     !appearanceMatchesRole,
   );
 
-  const checking =
-    accountOrWorkspaceChecking ||
-    firstAppearanceChecking;
+  const checking = accountOrWorkspaceChecking || firstAppearanceChecking;
+  const [appearanceTimedOut, setAppearanceTimedOut] = useState(false);
+  const [accountStartupTimedOut, setAccountStartupTimedOut] = useState(false);
+  useEffect(() => {
+    setAccountStartupTimedOut(false);
+    if (!accountOrWorkspaceChecking) return;
+    const timeout = window.setTimeout(() => setAccountStartupTimedOut(true), 35_000);
+    return () => window.clearTimeout(timeout);
+  }, [accountOrWorkspaceChecking, entryRetry]);
+  useEffect(() => {
+    setAppearanceTimedOut(false);
+    if (!firstAppearanceChecking || !firstDownloadReady) return;
+    const timeout = window.setTimeout(() => setAppearanceTimedOut(true), 30_000);
+    return () => window.clearTimeout(timeout);
+  }, [entryIdentity, entryRetry, firstAppearanceChecking, firstDownloadReady]);
 
   const portalRuntimeContext = useMemo<
     RolePortalRuntimeContext
@@ -2155,22 +2113,34 @@ function RolePortalShellContent({
     );
   }
 
-  if (checking && appearanceContext.error && firstAppearanceChecking) {
+  if (checking && (appearanceContext.error || appearanceTimedOut) && firstAppearanceChecking) {
     return (
       <WorkspaceBootstrapScreen
-        error={appearanceContext.error}
+        error={appearanceContext.error || "Workspace appearance did not initialize. Retry or choose a different role."}
         onRetry={() => {
-          void Promise.all([
-            Promise.resolve(refreshInstitution()),
-            Promise.resolve(refreshSettings()),
-            Promise.resolve(themeContext.refreshTheme()),
-          ]).then(() => setEntryRetry((value) => value + 1));
+          setEntryRetry(value => value + 1);
+          void startupDeadline((async () => {
+            await refreshInstitution();
+            await refreshSettings();
+            await appearanceContext.refresh();
+          })(), "Workspace appearance retry").catch(error => console.warn("[portal] Appearance retry failed", error));
         }}
         onCancel={() => router.push("/select-role")}
       />
     );
   }
 
+  if (accountOrWorkspaceChecking && accountStartupTimedOut) {
+    return <WorkspaceBootstrapScreen
+      error={databaseContext.error || "Account or local database startup did not complete. Retry or return to login."}
+      onRetry={() => {
+        setEntryRetry(value => value + 1);
+        void refreshAccount().catch(error => console.warn("[portal] Account retry failed", error));
+        if (!databaseContext.ready) void databaseContext.retry().catch(error => console.warn("[portal] Database retry failed", error));
+      }}
+      onCancel={() => router.replace("/login")}
+    />;
+  }
   if (checking) {
     const preparingAppearance =
       firstAppearanceChecking;
@@ -2184,8 +2154,9 @@ function RolePortalShellContent({
         }
         text={
           preparingAppearance
-            ? appearanceContext.error ||
-              "Applying the correct role, school, branch, colour, branding, and display settings."
+            ? appearanceContext.error || (platformPortal
+              ? "Applying the platform appearance and display settings."
+              : "Applying the correct role, school, branch, colour, branding, and display settings.")
             : "Checking your account and selected workspace."
         }
         spin={!appearanceContext.error}
@@ -2193,16 +2164,12 @@ function RolePortalShellContent({
     );
   }
 
-  if (
-    !authenticated ||
-    !accountId
-  ) {
-    return (
-      <CenterCard
-        title="Redirecting to login..."
-        text="You must sign in to continue."
-      />
-    );
+  if (!authenticated || !accountId) {
+    return <WorkspaceBootstrapScreen
+      error="Your session could not be verified. Check your connection, retry, or sign in again."
+      onRetry={() => { void refreshAccount().catch(error => console.warn("[portal] Account verification failed", error)); }}
+      onCancel={() => router.replace("/login")}
+    />;
   }
 
   if (!canAccess) {

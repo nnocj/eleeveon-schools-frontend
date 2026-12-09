@@ -4,7 +4,9 @@
  * Small auth-aware fetch client for sync.
  */
 
-import { getApiBaseUrl, getAuthToken } from "./syncConfig";
+import { getApiBaseUrl } from "./syncConfig";
+import { apiClient } from "../api/apiClient";
+import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortController } from "../auth/sessionGeneration";
 import { IS_INDEPENDENT_RUNTIME, isIndependentPwaRoute } from "../independent/runtimeMode";
 import { getAccountId } from "./syncConfig";
 import { resolveSyncPolicy } from "./resolveSyncPolicy";
@@ -13,10 +15,14 @@ type SyncHttpOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: any;
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 };
 
 export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {}): Promise<T> {
   if (IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute()) throw new Error(`Cloud sync endpoint ${endpoint} is prohibited in Independent mode`);
+  const generation = getSessionGeneration();
+  const initialAccount = getAccountId();
+  if (!isSessionGenerationCurrent(generation)) throw new Error("Session is changing. Sign in again.");
   // Enforce account-scoped transport permissions even if a caller bypasses runSync.
   // /sync/policy itself is exempt so that the policy resolver can fetch it.
   if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("Network synchronization is unavailable offline.");
@@ -30,7 +36,7 @@ export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       throw new Error("Cloud workspace bootstrap unavailable offline. Existing local records remain unchanged.");
     }
-    const policy = await resolveSyncPolicy(accountId, { forceRefresh: true, online: true });
+    const policy = await resolveSyncPolicy(accountId, { online: true });
     if (!policy.allowWorkspaceBootstrap || policy.mode === "hybrid" || policy.mode === "offline") {
       throw new Error("Cloud workspace bootstrap is unavailable for this account. Independent accounts use local school records. Local records remain unchanged.");
     }
@@ -44,36 +50,27 @@ export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {
       throw new Error(`Cloud ${route} blocked by account sync policy (${policy.mode}).`);
     }
   }
-  const baseUrl = getApiBaseUrl();
-  const token = getAuthToken();
-  const url = `${baseUrl}${endpoint}`;
-
-  const response = await fetch(url, {
-    method: options.method || "GET",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
-
-  const text = await response.text();
-  let data: any = null;
-
+  if (!isSessionGenerationCurrent(generation) || getAccountId() !== initialAccount) {
+    throw new Error("Session changed before synchronization.");
+  }
+  const controller = new AbortController();
+  const unregister = registerSessionAbortController(controller);
+  const abort = () => controller.abort(options.signal?.reason);
+  if (options.signal?.aborted) abort();
+  else options.signal?.addEventListener("abort", abort, { once: true });
+  const timeout = setTimeout(() => controller.abort(new Error(`Sync request timed out: ${route}`)), 25_000);
   try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = text;
+    const data = await apiClient<T>(`${getApiBaseUrl()}${endpoint}`, {
+      method: options.method, body: options.body, headers: options.headers,
+      signal: controller.signal,
+    });
+    if (!isSessionGenerationCurrent(generation) || getAccountId() !== initialAccount) {
+      throw new Error("Session changed during synchronization.");
+    }
+    return data;
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener("abort", abort);
+    unregister();
   }
-
-  if (!response.ok) {
-    const message =
-      data?.message ||
-      data?.error ||
-      `Sync request failed with status ${response.status}`;
-    throw new Error(Array.isArray(message) ? message.join(", ") : String(message));
-  }
-
-  return data as T;
 }

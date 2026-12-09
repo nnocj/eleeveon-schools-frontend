@@ -154,7 +154,7 @@ export function ActiveMembershipProvider({ children }: { children: React.ReactNo
     failMembershipTransition,
     setActiveMembership,
     clearActiveMembership,
-  }), [activeMembership, restored, transition, beginMembershipTransition, completeMembershipTransition, failMembershipTransition, setActiveMembership, clearActiveMembership]);
+  }), [activeMembership, authenticated, loading, restored, transition, beginMembershipTransition, completeMembershipTransition, failMembershipTransition, setActiveMembership, clearActiveMembership]);
 
   return <ActiveMembershipContext.Provider value={value}>{children}</ActiveMembershipContext.Provider>;
 }

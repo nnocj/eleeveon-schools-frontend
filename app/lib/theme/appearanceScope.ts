@@ -107,8 +107,8 @@ export function appearanceIdentityFor(input: {
   const role = normalizeAppearanceRole(input.role);
   const scope = appearanceScopeForRole(role);
   const accountId = String(input.accountId || "").trim() || null;
-  const schoolId = positiveNumber(input.schoolId);
-  const branchId = positiveNumber(input.branchId);
+  const schoolId = permanentId(input.schoolId);
+  const branchId = permanentId(input.branchId);
 
   return {
     scope,
@@ -140,7 +140,9 @@ export function appearanceIdentityMatches(
   return Boolean(left && right && left.key === right.key);
 }
 
-function positiveNumber(value: unknown) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+function permanentId(value: unknown): string | null {
+  if (typeof value === "number") return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  if (typeof value !== "string") return null;
+  const id = value.trim();
+  return id && id !== "0" && id !== "null" && id !== "undefined" && id !== "NaN" ? id : null;
 }

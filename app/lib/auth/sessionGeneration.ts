@@ -84,3 +84,9 @@ export function subscribeToSessionGeneration(listener: (generation: number) => v
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
+/** Called only after the server accepts a new online login. */
+export function beginAuthenticatedSession() {
+  abortSessionRequests("New authenticated session");
+  incrementSessionGeneration();
+  markLogoutInProgress(false);
+}

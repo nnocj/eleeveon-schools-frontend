@@ -35,6 +35,7 @@ import { useAccount } from "./account-context";
 import { subscribeToAtomicLogout } from "../lib/auth/logout";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../lib/auth/sessionGeneration";
 import { getStoredActiveMembership } from "../lib/auth/activeMembership";
+import { collectUserMemberships } from "../lib/auth/roleRedirect";
 import {
   appearanceScopeForRole,
   normalizeAppearanceRole,
@@ -133,11 +134,11 @@ function canPersistBranchSettings() {
 // ======================================================
 
 export function ActiveBranchProvider({ children }: { children: React.ReactNode }) {
-  const { accountId, loading: accountLoading } = useAccount();
+  const { accountId, user, loading: accountLoading } = useAccount();
   const { settings, updateSettings } = useSettings();
 
   const settingsRef = useRef<SettingsLike>({});
-  const refreshRunningRef = useRef(false);
+  const refreshRunningRef = useRef<Promise<void> | null>(null);
   const mountedRef = useRef(true);
 
   const initialSchoolId = readStorageId(SCHOOL_STORAGE_KEY);
@@ -224,10 +225,16 @@ export function ActiveBranchProvider({ children }: { children: React.ReactNode }
   // ======================================================
 
   const refreshInstitution = useCallback(async () => {
-    if (refreshRunningRef.current) return;
-
     const generation = getSessionGeneration();
-    refreshRunningRef.current = true;
+    // A post-bootstrap refresh must wait for the earlier empty-cache read,
+    // rather than silently return without reading newly committed rows.
+    while (refreshRunningRef.current) {
+      await refreshRunningRef.current;
+      if (!isSessionGenerationCurrent(generation)) return;
+    }
+    let finish!: () => void;
+    const flight = new Promise<void>(resolve => { finish = resolve; });
+    refreshRunningRef.current = flight;
 
     // Existing cached context remains usable while Dexie refreshes silently.
     if (!activeSchoolId && !activeBranchId) {
@@ -265,6 +272,24 @@ export function ActiveBranchProvider({ children }: { children: React.ReactNode }
       setSchoolsSafely(activeSchools);
       setBranchesSafely(activeBranches);
 
+      // Do not select a different branch merely because the signed-in
+      // membership's rows have not been downloaded yet.
+      const storedMembership = getStoredActiveMembership();
+      const authorized = storedMembership && collectUserMemberships(user).find(candidate =>
+        candidate.id === storedMembership.id && (!candidate.accountId || candidate.accountId === accountId),
+      );
+      if (authorized) {
+        const scope = appearanceScopeForRole(authorized.role);
+        if (scope === "branch" || scope === "school" || scope === "platform") {
+          const school = scope === "platform" ? null : cleanId(authorized.schoolId);
+          const branch = scope === "branch" ? cleanId(authorized.branchId) : null;
+          setSchoolIdSafely(school);
+          setBranchIdSafely(branch);
+          writeStorageId(SCHOOL_STORAGE_KEY, school);
+          writeStorageId(BRANCH_STORAGE_KEY, branch);
+          return;
+        }
+      }
       const storedSchoolId = readStorageId(SCHOOL_STORAGE_KEY);
       const settingsSchoolId = cleanId(settingsRef.current.schoolId);
 
@@ -331,11 +356,15 @@ export function ActiveBranchProvider({ children }: { children: React.ReactNode }
     } catch (error) {
       console.error("Failed to refresh active school/branch context:", error);
     } finally {
-      refreshRunningRef.current = false;
-      if (mountedRef.current) setLoading(false);
+      if (refreshRunningRef.current === flight) {
+        refreshRunningRef.current = null;
+        if (mountedRef.current && isSessionGenerationCurrent(generation)) setLoading(false);
+      }
+      finish();
     }
   }, [
     accountId,
+    user,
     accountLoading,
     activeSchoolId,
     activeBranchId,
@@ -348,7 +377,7 @@ export function ActiveBranchProvider({ children }: { children: React.ReactNode }
   ]);
 
   useEffect(() => subscribeToAtomicLogout(() => {
-    refreshRunningRef.current = false;
+    refreshRunningRef.current = null;
     setSchoolIdSafely(null);
     setBranchIdSafely(null);
     setSchoolsSafely([]);

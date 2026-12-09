@@ -17,6 +17,7 @@
  */
 
 import { db } from "../db";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 
 import {
   assertAccountId,
@@ -427,7 +428,9 @@ export function getWorkspaceTableAvailability(
 function assertWorkspaceUnchanged(
   accountId: string,
   membership: WorkspaceBootstrapMembership,
+  generation: number,
 ): void {
+  if (!isSessionGenerationCurrent(generation)) throw new Error("Session changed during workspace download.");
   if (getAccountId() !== accountId) {
     throw new Error("The active account changed during workspace download.");
   }
@@ -885,11 +888,12 @@ export function bootstrapSelectedWorkspace(
   },
 ): Promise<WorkspaceBootstrapResult> {
   const accountId = assertAccountId();
-  const key = workspaceIdentity(accountId, membership);
+  const generation = getSessionGeneration();
+  const key = `${generation}:${workspaceIdentity(accountId, membership)}`;
   const running = inFlight.get(key);
   if (running) return running;
 
-  const task = bootstrapWorkspacePages(accountId, membership, options);
+  const task = bootstrapWorkspacePages(accountId, membership, generation, options);
   inFlight.set(key, task);
   void task.finally(() => {
     if (inFlight.get(key) === task) inFlight.delete(key);
@@ -906,6 +910,7 @@ function isSnapshotChanged(error: unknown): boolean {
 async function bootstrapWorkspacePages(
   accountId: string,
   membership: WorkspaceBootstrapMembership,
+  generation: number,
   options?: {
     force?: boolean;
     allowCached?: boolean;
@@ -914,7 +919,7 @@ async function bootstrapWorkspacePages(
 ): Promise<WorkspaceBootstrapResult> {
   const deviceId = getDeviceId();
   const role = normalizeRole(membership.role);
-  assertWorkspaceUnchanged(accountId, membership);
+  assertWorkspaceUnchanged(accountId, membership, generation);
 
   options?.onProgress?.({
     stage: "checking-cache",
@@ -1040,7 +1045,7 @@ async function bootstrapWorkspacePages(
     saveState("downloading");
 
     for (let requestNumber = 0; requestNumber < MAX_NETWORK_PAGES;) {
-      assertWorkspaceUnchanged(accountId, membership);
+      assertWorkspaceUnchanged(accountId, membership, generation);
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         throw new Error("Internet connection was lost. Committed pages are saved for later resume.");
       }
@@ -1082,7 +1087,7 @@ async function bootstrapWorkspacePages(
         throw error;
       }
 
-      assertWorkspaceUnchanged(accountId, membership);
+      assertWorkspaceUnchanged(accountId, membership, generation);
       if (!response?.ok || response.accountId !== accountId) {
         throw new Error("The server returned data for a different account.");
       }
@@ -1198,7 +1203,7 @@ async function bootstrapWorkspacePages(
       const pageChanged = new Set<string>();
 
       for (let index = 0; index < items.length; index += BATCH_SIZE) {
-        assertWorkspaceUnchanged(accountId, membership);
+        assertWorkspaceUnchanged(accountId, membership, generation);
         const batch = items.slice(index, index + BATCH_SIZE);
         const result = await applyBatch(batch, accountId, deviceId);
         pageProcessed += batch.length;
@@ -1233,7 +1238,7 @@ async function bootstrapWorkspacePages(
         }
       }
 
-      assertWorkspaceUnchanged(accountId, membership);
+      assertWorkspaceUnchanged(accountId, membership, generation);
       // Only now is the entire network page committed. Its cursor is durable
       // in localStorage; if this write fails, replaying page is still safe.
       processed += pageProcessed;
@@ -1264,13 +1269,13 @@ async function bootstrapWorkspacePages(
         if (quarantined > 0) {
           throw new Error(`${quarantined} invalid records were quarantined; workspace not marked complete.`);
         }
-        assertWorkspaceUnchanged(accountId, membership);
+        assertWorkspaceUnchanged(accountId, membership, generation);
         if (!(await actualWorkspaceReady(accountId, membership))) {
           throw new Error("The downloaded workspace lacks required school, branch, or settings data.");
         }
         const summary = await readCommittedWorkspaceSummary(accountId, membership);
         const completedAt = Date.now();
-        assertWorkspaceUnchanged(accountId, membership);
+        assertWorkspaceUnchanged(accountId, membership, generation);
 
         // Preserve an older complete marker during forced refresh until this
         // entire new snapshot has been applied and checked.
@@ -1383,10 +1388,12 @@ export function bootstrapPriorityWorkspaceTables(
   const tables = [...new Set(requestedTableNames)].filter(isSyncTable).sort();
   if (!tables.length) return Promise.resolve();
   const key = priorityMarkerKey(accountId, membership, tables);
-  const running = priorityFlights.get(key);
+  const generation = getSessionGeneration();
+  const flightKey = `${generation}:${key}`;
+  const running = priorityFlights.get(flightKey);
   if (running) return running;
   const task = (async () => {
-    assertWorkspaceUnchanged(accountId, membership);
+    assertWorkspaceUnchanged(accountId, membership, generation);
     if (arePriorityWorkspaceTablesCached(membership, tables)) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
     const deviceId = getDeviceId();
@@ -1396,7 +1403,7 @@ export function bootstrapPriorityWorkspaceTables(
     let expectedTotal: number | null = null;
     let quarantined = 0;
     for (let pageNumber = 0; pageNumber < MAX_NETWORK_PAGES; pageNumber++) {
-      assertWorkspaceUnchanged(accountId, membership);
+      assertWorkspaceUnchanged(accountId, membership, generation);
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
       const response: WorkspaceBootstrapResponse = await syncHttp<WorkspaceBootstrapResponse>(ENDPOINT, {
         method: "POST",
@@ -1414,7 +1421,7 @@ export function bootstrapPriorityWorkspaceTables(
           ...(cursor ? { cursor } : {}),
         },
       });
-      assertWorkspaceUnchanged(accountId, membership);
+      assertWorkspaceUnchanged(accountId, membership, generation);
       if (!response?.ok || response.accountId !== accountId ||
           normalizeRole(response.role) !== normalizeRole(membership.role) ||
           response.bootstrapSchemaVersion !== WORKSPACE_BOOTSTRAP_SCHEMA_VERSION || response.truncated) {
@@ -1452,7 +1459,7 @@ export function bootstrapPriorityWorkspaceTables(
         ...(response.cacheRecords || []).map((value): BootstrapItem => ({kind:"cache",value})),
       ];
       for (let index = 0; index < items.length; index += BATCH_SIZE) {
-        assertWorkspaceUnchanged(accountId, membership);
+        assertWorkspaceUnchanged(accountId, membership, generation);
         const result = await applyBatch(items.slice(index, index + BATCH_SIZE), accountId, deviceId);
         quarantined += result.quarantined;
         if (result.changedTables.size) {
@@ -1468,7 +1475,7 @@ export function bootstrapPriorityWorkspaceTables(
           // totalRecords can include first-page platform cache; avoid treating any incomplete transfer as complete.
           throw new Error("Priority bootstrap did not complete safely.");
         }
-        assertWorkspaceUnchanged(accountId, membership);
+        assertWorkspaceUnchanged(accountId, membership, generation);
         writeJson(key, {
           accountId, identity: workspaceIdentity(accountId, membership),
           tables, schemaVersion: WORKSPACE_BOOTSTRAP_SCHEMA_VERSION,
@@ -1487,8 +1494,8 @@ export function bootstrapPriorityWorkspaceTables(
     }
     throw new Error("Priority bootstrap exceeded maximum pages.");
   })();
-  priorityFlights.set(key, task);
-  void task.finally(() => { if (priorityFlights.get(key) === task) priorityFlights.delete(key); }).catch(() => undefined);
+  priorityFlights.set(flightKey, task);
+  void task.finally(() => { if (priorityFlights.get(flightKey) === task) priorityFlights.delete(flightKey); }).catch(() => undefined);
   return task;
 }
 

@@ -546,13 +546,8 @@ export function SettingsProvider({
             membership.role,
           );
 
-        const identityKey = [
-          rawIdentity.scope,
-          role,
-          accountId ?? "",
-          schoolId ?? "",
-          branchId ?? "",
-        ].join(":");
+        // All appearance providers must publish the same canonical identity.
+        const identityKey = rawIdentity.key;
 
         setLoading(true);
         setEffectiveScope(
@@ -938,13 +933,7 @@ export function SettingsProvider({
         setEffectiveScope("branch");
         setEffectiveSettings(next);
 
-        const identityKey = [
-          "branch",
-          role,
-          accountId,
-          schoolId,
-          branchId,
-        ].join(":");
+        const identityKey = appearanceIdentityFor({ role, accountId, schoolId, branchId }).key;
 
         setLoadedFor({
           role,

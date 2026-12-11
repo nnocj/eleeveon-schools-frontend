@@ -17,6 +17,7 @@
  * Frontend filters are NOT a substitute for backend authorization.
  */
 
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 import { pullSync } from "./pullSync";
 import { isIndependentPwaRoute } from "../independent/runtimeMode";
 import { pushSync } from "./pushSync";
@@ -88,6 +89,7 @@ type RunOutcome = {
 };
 
 type SyncJob = {
+  generation: number;
   key: string;
   accountId: string;
   options: RunSyncOptions;
@@ -161,7 +163,7 @@ function priorityOf(options: RunSyncOptions): number {
 function workKey(accountId: string, options: RunSyncOptions): string {
   // Trigger and priority affect scheduling, not the sync's data semantics.
   return JSON.stringify({
-    accountId,
+    accountId, generation: getSessionGeneration(),
     tables: options.pullTableNames || [],
     cache: options.includePlatformCache === true,
     limit: options.pullLimit || 0,
@@ -175,6 +177,7 @@ function createJob(accountId: string, options: RunSyncOptions): SyncJob {
   const promise = new Promise<SyncResult>((settle) => { resolve = settle; });
   return {
     accountId,
+    generation: getSessionGeneration(),
     options,
     key: workKey(accountId, options),
     priority: priorityOf(options),
@@ -199,7 +202,7 @@ function enqueue(accountId: string, options: RunSyncOptions): Promise<SyncResult
 }
 
 function resumeInBackground(previous: SyncJob): void {
-  if (getAccountId() !== previous.accountId) return;
+  if (!isSessionGenerationCurrent(previous.generation) || getAccountId() !== previous.accountId) return;
   const options: RunSyncOptions = {
     ...previous.options,
     trigger: "timer",
@@ -222,19 +225,17 @@ function startNextJob(): void {
   const running = executeSync(job)
     .then((outcome) => {
       yielded = outcome.yielded;
-      lastResult = outcome.value;
+      if (isSessionGenerationCurrent(job.generation) && getAccountId() === job.accountId) lastResult = outcome.value;
       return outcome.value;
     })
     .catch((error) => {
       const message = error instanceof Error ? error.message : String(error);
       const value = report({ ok: false, startedAt: Date.now(), errors: [message] });
-      lastResult = value;
-      setLastSyncError(message);
+      if (isSessionGenerationCurrent(job.generation) && getAccountId() === job.accountId) { lastResult = value; setLastSyncError(message, job.accountId); }
       return value;
     });
 
-  activeSyncPromise = running.finally(() => {
-    job.resolve(lastResult!);
+  activeSyncPromise = running.then(value => { job.resolve(value); return value; }).finally(() => {
     activeSyncPromise = null;
     activeJob = null;
     activeAccountId = null;
@@ -309,7 +310,7 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
   const options = job.options;
   const filtered = Boolean(options.pullTableNames?.length);
 
-  if (getAccountId() !== accountId) {
+  if (!isSessionGenerationCurrent(job.generation) || getAccountId() !== accountId) {
     return {
       value: report({ ok: false, startedAt, errors: ["Account changed before queued sync began."] }),
       yielded: false,
@@ -331,6 +332,7 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     forceRefresh: options.refreshPolicy === true,
     online,
   });
+  assertAccountUnchanged(accountId, "after policy", job.generation);
   activeMode = policy.mode;
   emit();
   // Defense in depth: an inconsistent backend response must never enable
@@ -347,6 +349,7 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
       const cache = await refreshPlatformCache({ silent: true });
       errors = cache.errors;
     }
+    assertAccountUnchanged(accountId, "after platform-only refresh", job.generation);
     if (errors.length) setLastSyncError(errors.join("; "));
     else setLastSyncError(null);
     return { value: report({ ok: errors.length === 0, startedAt, errors }), yielded: false };
@@ -371,11 +374,18 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     };
   }
 
+  // Keep the existing best-effort cross-tab lease alive while a healthy
+  // request is slow. A suspended browser may still lose the lease.
+  const heartbeat = setInterval(() => {
+    if (isSessionGenerationCurrent(job.generation) && getAccountId() === accountId) {
+      refreshSyncLock({ accountId, owner: lockOwner });
+    }
+  }, 30_000);
   try {
     if (plan.shouldRegisterDevice && !filtered) {
       await registerSyncDevice({ silent: true }).catch(() => undefined);
     }
-    assertAccountUnchanged(accountId, "before sync");
+    assertAccountUnchanged(accountId, "before sync", job.generation);
 
     // Priority table reads should not wait for a full account-wide push.
     // Pending writes remain in Dexie; the resumed normal job pushes them.
@@ -385,24 +395,26 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
         console.warn("[sync] Some pending records could not be repaired", repair);
       }
     }
+    assertAccountUnchanged(accountId, "before push", job.generation);
     const push = plan.shouldPush && !filtered
       ? await pushSync({ accountId })
       : { pushed: 0, errors: [] as string[] };
 
+    assertAccountUnchanged(accountId, "after push", job.generation);
     // Track an actual successful API push, including one with zero changes.
     // Skipped/offline/failed pushes do not update the timestamp.
     if (plan.shouldPush && !filtered && (push.errors?.length ?? 0) === 0) {
       markSuccessfulSyncPhase(accountId, "push");
     }
 
-    assertAccountUnchanged(accountId, "before pull");
+    assertAccountUnchanged(accountId, "before pull", job.generation);
     const pull = plan.shouldPull
       ? await pullSync({
           accountId,
           limit: options.pullLimit,
           tableNames: options.pullTableNames,
           onPageApplied: () => {
-            assertAccountUnchanged(accountId, "during pull");
+            assertAccountUnchanged(accountId, "during pull", job.generation);
             if (!refreshSyncLock({ accountId, owner: lockOwner })) {
               throw new Error("Cross-tab synchronization lock was lost.");
             }
@@ -417,6 +429,7 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
           completed: true, yielded: false,
         };
 
+    assertAccountUnchanged(accountId, "after pull", job.generation);
     const yielded = pull.yielded === true;
     // Only a complete, successfully applied pull counts. An intentional
     // yield or a skipped network phase must not appear as a successful pull.
@@ -426,10 +439,11 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     }
     const cacheErrors: string[] = [];
     if (plan.shouldRefreshPlatformCache && !filtered && !yielded) {
-      assertAccountUnchanged(accountId, "before platform-cache refresh");
+      assertAccountUnchanged(accountId, "before platform-cache refresh", job.generation);
       const cache = await refreshPlatformCache({ silent: true });
       cacheErrors.push(...cache.errors);
     }
+    assertAccountUnchanged(accountId, "before publishing sync status", job.generation);
     const errors = [
       ...(push.errors || []),
       ...(pull.errors || []),
@@ -464,18 +478,19 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    setLastSyncError(message);
+    if (isSessionGenerationCurrent(job.generation) && getAccountId() === accountId) setLastSyncError(message, accountId);
     return {
       value: report({ ok: false, startedAt, errors: [message] }),
       yielded: false,
     };
   } finally {
+    clearInterval(heartbeat);
     releaseSyncLock(accountId, lockOwner);
   }
 }
 
-function assertAccountUnchanged(expectedAccountId: string, stage: string): void {
-  if (getAccountId() !== expectedAccountId) {
+function assertAccountUnchanged(expectedAccountId: string, stage: string, generation: number): void {
+  if (!isSessionGenerationCurrent(generation) || getAccountId() !== expectedAccountId) {
     throw new Error(`Account changed ${stage}; synchronization cancelled.`);
   }
 }

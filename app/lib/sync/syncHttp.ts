@@ -10,6 +10,7 @@ import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortC
 import { IS_INDEPENDENT_RUNTIME, isIndependentPwaRoute } from "../independent/runtimeMode";
 import { getAccountId } from "./syncConfig";
 import { resolveSyncPolicy } from "./resolveSyncPolicy";
+import { canRetrySyncRead, retrySyncRead } from "./syncRecovery";
 
 type SyncHttpOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -59,13 +60,20 @@ export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {
   if (options.signal?.aborted) abort();
   else options.signal?.addEventListener("abort", abort, { once: true });
   try {
-    const data = await apiClient<T>(`${getApiBaseUrl()}${endpoint}`, {
+    const request = () => apiClient<T>(`${getApiBaseUrl()}${endpoint}`, {
       method: options.method, body: options.body, headers: options.headers,
       signal: controller.signal, credentials: "omit",
     });
-    if (!isSessionGenerationCurrent(generation) || getAccountId() !== initialAccount) {
-      throw new Error("Session changed during synchronization.");
-    }
+    const assertCurrent = () => {
+      if (!isSessionGenerationCurrent(generation) || getAccountId() !== initialAccount || controller.signal.aborted) {
+        throw new Error("Session changed during synchronization.");
+      }
+    };
+    const data = canRetrySyncRead(route, options.method)
+      ? await retrySyncRead(request, { signal: controller.signal, assertCurrent,
+          online: () => typeof navigator === "undefined" || navigator.onLine })
+      : await request();
+    assertCurrent();
     return data;
   } finally {
     options.signal?.removeEventListener("abort", abort);

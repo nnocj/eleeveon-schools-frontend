@@ -25,6 +25,7 @@
  * - no teacher membership, teacher profile or class-teacher gate is required
  */
 
+import { staffDisplayImage } from "../../lib/independent/staffRecoveryImages";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSettings } from "../../context/settings-context";
@@ -181,7 +182,7 @@ function fallbackMediaValue(
   if (mediaIdField && hasOwn(row, mediaIdField) && !idOf(row[mediaIdField]))
     return "";
 
-  return safeRecordMediaValue(row[stringField]);
+  return staffDisplayImage(row, stringField) || safeRecordMediaValue(row[stringField]);
 }
 
 function idOf(value: unknown): string {

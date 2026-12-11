@@ -4,7 +4,10 @@ import { revalidateIndependentIdentity } from '../auth/revalidateIndependentIden
 
 export async function requireJournalOwner(accountId:string) {
  const identity=await restoreVerifiedIndependentIdentity();
- if(!identity || identity.accountId!==accountId || identity.membership.role!=='super_admin' || await revalidateIndependentIdentity(identity)!=='verified') throw new Error('Online Owner authorization required');
+ if(!identity || identity.accountId!==accountId || identity.membership.role!=='super_admin') throw new Error('Online Owner authorization required');
+ const result=await revalidateIndependentIdentity(identity);
+ if(result==='offline')throw Error('Online verification temporarily unavailable');
+ if(result!=='verified')throw Error('Online Owner authorization required');
 }
 /** Dedicated random 256-bit key. Never use a backup passphrase. */
 export function generateJournalKey():string {

@@ -197,6 +197,7 @@ export default function OwnerSubscriptionPage() {
       const requested=params.get("planId");
       if(requested && params.get("checkout")==="1"){
         const selected=active.find(p=>p.id===requested);
+        if(selected && mode(selected)==="subscription" && selected.metadata?.publicCommercialConfigured===true){window.location.assign("/");return;}
         if(selected && mode(selected)==="subscription" && pricing(selected).mode!=="fixed" && STUDENT_CHECKOUT_ENABLED) {
           const seats=Number(params.get("students"));
           if(Number.isSafeInteger(seats)&&seats>0)setCount(seats);
@@ -440,6 +441,7 @@ export default function OwnerSubscriptionPage() {
   const trialEndingSoon = windowStatus.trial && windowStatus.known && !windowStatus.expired && windowStatus.days !== null && windowStatus.days <= 7;
   const paidOptions = allPlans.filter(canPayForPlan);
   function canPayForPlan(p:Plan) {
+    if(mode(p)==="subscription"&&p.metadata?.publicCommercialConfigured===true)return false;
     return !privatePlan(p) && (mode(p)==="perpetual" ||
       (mode(p)==="subscription" && (pricing(p).mode==="fixed" ? fixedPrice(p,cycle)>0 : STUDENT_CHECKOUT_ENABLED)));
   }
@@ -494,6 +496,7 @@ export default function OwnerSubscriptionPage() {
   return (
     <main className="ba-page subscription-page">
       <style>{css}</style>
+      <section className="ba-search-card" aria-label="Configured subscriptions"><a href="/" className="ba-add-inline">Configure or renew a subscription</a><a href="/commercial/subscribe" className="ba-add-inline">Recover configured checkout</a><a href="/commercial/purchase" className="ba-add-inline">Recover permanent purchase</a><a href="/commercial/flex" className="ba-add-inline">Manage Flex purchase</a></section>
       <section className="ba-search-card" aria-label="Package search and actions">
         <label className="ba-search"><span>⌕</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search packages..." aria-label="Search packages"/></label>
         <button type="button" className="ba-add-inline" onClick={()=>setCycle(v=>v==="monthly"?"termly":v==="termly"?"yearly":"monthly")} title="Change fixed subscription billing period">{cycle==="monthly"?"Month":cycle==="termly"?"Term":"Year"}</button>
@@ -544,6 +547,7 @@ export default function OwnerSubscriptionPage() {
       {!loading&&!allPlans.length?<section className="ba-empty"><h3>No packages found</h3><p>Try adjusting your search.</p></section>:null}
       <section id="owner-commercial-packages" className="plans-grid" aria-label="Commercial packages">
         {allPlans.map(p=>{
+          if(mode(p)==="subscription"&&p.metadata?.publicCommercialConfigured===true)return <article key={p.id} className="plan"><div><span className="badge">{p.code} · {kind(p)}</span><h2>{p.name}</h2><p>{p.description||"Configure your Cloud subscription."}</p></div><p>Published capacity-based commercial rules apply.</p><a className="ba-add-inline" href="/">View current configurations</a></article>;
           const q=quote(p,count,cycle);
           const isCurrent=!!currentId&&currentId===p.id&&active;
           const waiting=!!currentId&&currentId===p.id&&pending;

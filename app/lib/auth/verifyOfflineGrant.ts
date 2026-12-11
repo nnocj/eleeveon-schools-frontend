@@ -4,7 +4,7 @@ export type OfflineGrant = {
   membershipId: string; role: 'owner' | 'branch_admin' | 'teacher';
   schoolId: string | null; branchId: string | null; teacherId: string | null;
   licenseId: string; edition: 'independent_essentials' | 'independent_multi_device' | 'cloud';
-  installationId: string; permissionsRevision: string; issuedAt: string;
+  installationId: string; permissionsRevision: string; issuedAt: string; expiresAt?: string; renewable?: { subscriptionId: string; periodId: string };
 };
 export type OfflineGrantBinding = { accountId: string; licenseId: string; installationId: string; userId: string };
 function decode64url(value: string): Uint8Array {
@@ -22,6 +22,7 @@ export async function verifyOfflineGrant(
   token: string,
   binding: OfflineGrantBinding,
   publicKeys: Readonly<Record<string, JsonWebKey>>,
+  allowRenewable = false,
 ): Promise<OfflineGrant> {
   const parts = token.split('.');
   if (parts.length !== 3 || parts.some(p => !p)) throw Error('Malformed offline authorization');
@@ -41,6 +42,15 @@ export async function verifyOfflineGrant(
   if (!['independent_essentials', 'independent_multi_device', 'cloud'].includes(String(payload.edition))) throw Error('Unsupported edition');
   if (payload.role === 'teacher' && (payload.edition === 'independent_essentials' || typeof payload.teacherId !== 'string' || !payload.teacherId)) throw Error('Teacher permission not available');
   if (!Number.isFinite(Date.parse(String(payload.issuedAt))) || Date.parse(String(payload.issuedAt)) > Date.now() + 300000) throw Error('Offline authorization issued in the future or invalid');
+  if (payload.edition === 'cloud' || payload.expiresAt !== undefined) {
+    const issued = Date.parse(String(payload.issuedAt));
+    const expiry = Date.parse(String(payload.expiresAt));
+    if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry <= issued || expiry - issued > 30 * 86400000) throw Error('Offline authorization expired or invalid');
+  }
+  if(payload.renewable!==undefined){
+    const r=payload.renewable;
+    if(!allowRenewable||!isRecord(r)||typeof r.subscriptionId!=='string'||!r.subscriptionId||typeof r.periodId!=='string'||!r.periodId||payload.edition==='cloud'||typeof payload.expiresAt!=='string'||Date.parse(payload.expiresAt)-Date.parse(String(payload.issuedAt))>7*86400000)throw Error('Renewable membership requires dedicated verification');
+  }
   for (const keyName of ['schoolId', 'branchId', 'teacherId']) if (payload[keyName] !== null && typeof payload[keyName] !== 'string') throw Error('Invalid membership scope');
   if (payload.role !== 'owner' && (!payload.schoolId || !payload.branchId)) throw Error('Branch-scoped offline authorization is incomplete');
   return payload as OfflineGrant;

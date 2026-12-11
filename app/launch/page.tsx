@@ -1,8 +1,7 @@
 "use client";
 
-/** Installed PWA: immediately restore portal. Browser visit: show install action. */
+/** Offline browser and installed PWA: restore the authorized portal. */
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useAccount } from "../context/account-context";
 import { useActiveMembership } from "../context/active-membership-context";
 import { resolveSavedLaunch } from "../lib/offline/launchResolver";
@@ -17,8 +16,7 @@ function isStandalone(): boolean {
 }
 
 export default function LaunchPage() {
-  const router = useRouter();
-  const { accountId, user, account, loading, restoring, authenticated } = useAccount();
+  const { accountId, user, account, loading, restoring, authenticated, offline } = useAccount();
   const { restored: membershipRestored } = useActiveMembership();
   const launched = useRef(false);
   const [detail, setDetail] = useState("Restoring your saved workspace…");
@@ -32,32 +30,36 @@ export default function LaunchPage() {
     if (loading || restoring || !membershipRestored || standalone === null) return;
     let next = "/login";
     if (authenticated && user && accountId) {
-      const choice = resolveSavedLaunch({ accountId, user, account });
-      if (choice) next = choice.route;
+      const choice = resolveSavedLaunch({ accountId, user, account, verifiedOffline: offline });
+      next = choice?.route || "/select-role";
     }
     setDestination(next);
     setReady(true);
-    setDetail(next === "/login" ? "No saved authorized workspace. Sign in to continue." : "Your previous workspace is available.");
-    // Browser visitors can see the install button; installed app goes straight to role.
-    if (standalone && !launched.current) {
+    setDetail(next === "/login" ? (offline ? "No valid offline session is available. Connect to the internet to sign in." : "No saved authorized workspace. Sign in to continue.") : "Your previous workspace is available.");
+    // A document navigation needs only the precached HTML/JS/CSS. Next router
+    // transitions can otherwise request an uncached React Server Component.
+    if ((standalone || offline || !navigator.onLine) && !launched.current && next !== "/login") {
       launched.current = true;
-      router.replace(next);
+      window.location.replace(next);
+    } else if (standalone && !offline && navigator.onLine && !launched.current) {
+      launched.current = true;
+      window.location.replace(next);
     }
-  }, [loading, restoring, membershipRestored, authenticated, accountId, user, account, standalone, router]);
+  }, [loading, restoring, membershipRestored, authenticated, accountId, user, account, standalone, offline]);
 
   return (
     <OfflineLaunchScreen
-      loading={!ready || Boolean(standalone && launched.current)}
-      title={ready && !standalone ? "Welcome to Eleeveon Schools" : "Opening your workspace…"}
+      loading={!ready || launched.current}
+      title={ready && !launched.current ? "Welcome to Eleeveon Schools" : "Opening your workspace…"}
       detail={detail}
     >
-      {ready && !standalone && (
+      {ready && !launched.current && (
         <button
           type="button"
-          onClick={() => router.replace(destination)}
+          onClick={() => window.location.replace(destination)}
           style={{ border: "1px solid #cbd5e1", background: "var(--surface,#fff)", color: "var(--text,#0f172a)", borderRadius: 12, padding: "12px 18px", minHeight: 44, font: "inherit", fontWeight: 700, cursor: "pointer", width: "100%", maxWidth: 320 }}
         >
-          {destination === "/login" ? "Continue to sign in" : "Open saved workspace"}
+          {destination === "/login" ? "Continue to sign in" : destination === "/select-role" ? "Choose workspace" : "Open saved workspace"}
         </button>
       )}
     </OfflineLaunchScreen>

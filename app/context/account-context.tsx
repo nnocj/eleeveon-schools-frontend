@@ -39,9 +39,10 @@ import {
   getAccountId,
   setAccountId,
 } from "../lib/sync/syncConfig";
-import { clearStoredActiveMembership } from "../lib/auth/activeMembership";
+import { clearStoredActiveMembership, getStoredActiveMembership } from "../lib/auth/activeMembership";
 import { performAtomicLogout, subscribeToAtomicLogout } from "../lib/auth/logout";
 import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortController } from "../lib/auth/sessionGeneration";
+import { forgetCloudOfflineSession, refreshCloudOfflineSession, restoreCloudOfflineSession } from "../lib/auth/cloudOfflineSession";
 import { trustedOfflineGrantKeys } from "../lib/auth/trustedOfflineGrantKeys";
 import { restoreIndependentStartupAuthorization } from "../lib/auth/restoreIndependentStartupAuthorization";
 import { AccountSubscriptionDTO } from "../lib/billing/subscriptionAccess";
@@ -118,6 +119,7 @@ type AccountContextType = {
   verifying: boolean;
   sessionVerified: boolean;
   offline: boolean;
+  offlineDeployment?: "cloud" | "independent";
 
   authenticated: boolean;
   refreshAccount: (options?: RefreshAccountOptions) => Promise<void>;
@@ -152,10 +154,11 @@ async function verifiedIndependentOfflineUser(user: AccountUser | null, accountI
       role: grant.role === "owner" ? "super_admin" : grant.role, schoolId: grant.schoolId, branchId: grant.branchId,
       schoolBranchId: grant.branchId, teacherId: grant.teacherId, active: true,
     };
-    // Remove all alternate cached membership aliases. Offline role switching is
+    // Replace all alternate cached membership aliases. Offline role switching is
     // impossible without another separately verified grant.
     return {
-      ...user, role: authorizedMembership.role,
+      ...user, role: authorizedMembership.role, offlineGrantEdition: "independent",
+      offlineGrantExpiresAt: grant.expiresAt ? Date.parse(grant.expiresAt) : undefined,
       memberships: [authorizedMembership],
       userMemberships: [authorizedMembership],
       accountMemberships: [authorizedMembership],
@@ -164,6 +167,25 @@ async function verifiedIndependentOfflineUser(user: AccountUser | null, accountI
       membership: authorizedMembership,
     };
   } catch { return null; }
+}
+/** Cloud and Independent grants are verified independently; neither can authorize the other. */
+async function verifiedOfflineUser(user: AccountUser | null, accountId: string | null): Promise<AccountUser | null> {
+  if (!user?.id || !accountId || user.accountId !== accountId || getAccountId() !== accountId) return null;
+  const cloud = await restoreCloudOfflineSession(user);
+  if (cloud) return {
+    id: user.id, accountId, email: user.email, fullName: user.fullName, name: user.name,
+    role: (cloud.memberships.find(m => m.id === getStoredActiveMembership()?.id) || cloud.memberships[0]).role,
+    memberships: cloud.memberships,
+    offlineGrantEdition: "cloud", offlineGrantExpiresAt: cloud.expiresAt,
+  };
+  return verifiedIndependentOfflineUser(user, accountId);
+}
+function offlineAccountInfo(accountId: string): AccountInfo {
+  const cached = readStoredAccountInfo();
+  // Cached account metadata may describe the account, never add memberships or roles.
+  if (cached?.id !== accountId) return {id: accountId, name: "School account"};
+  const {id, name, email, phone, country, currency, status, subscription} = cached;
+  return {id, name, email, phone, country, currency, status, subscription};
 }
 const STORED_USER_MEMBERSHIPS_KEY = "eleeveon_user_memberships";
 // This is a UX fallback, not cryptographic proof of offline authorization.
@@ -441,11 +463,12 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       // An expired cached session must not be silently renewed offline.
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         const cached = readStoredUserWithFallback(storedAccountId);
-        const authorized = await verifiedIndependentOfflineUser(cached, cached?.accountId || storedAccountId);
+        const authorized = await verifiedOfflineUser(cached, storedAccountId);
         if (!isSessionGenerationCurrent(generation)) return;
         if (authorized) {
           setUser(authorized);
-          setAccount(normalizeAccountInfo(readStoredAccountInfo(), cached?.accountId || storedAccountId));
+          setAccount(offlineAccountInfo(authorized.accountId));
+          setFallbackAccountId(authorized.accountId);
           setSessionVerified(false);
           setOffline(true);
         } else {
@@ -471,6 +494,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         resolvedAccountId
       );
 
+      const previous = readStoredUserWithFallback(storedAccountId);
+      if (previous && (previous.id !== res.user.id || previous.accountId !== res.user.accountId ||
+          previous.membershipRevision !== res.user.membershipRevision || previous.permissionsRevision !== res.user.permissionsRevision)) {
+        forgetCloudOfflineSession();
+      }
       const nextUser = mergeUserWithMembershipFallback({
         incomingUser: res.user,
         incomingAccount: normalizedAccount,
@@ -488,6 +516,12 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       if (resolvedAccountId && nextUser.id) writeOfflineSessionMeta(nextUser, resolvedAccountId);
       setSessionVerified(true);
       setOffline(false);
+      // A separate authenticated enrollment must never delay the working online portal.
+      if (collectUserMemberships(nextUser).some(m => ["super_admin", "branch_admin", "teacher"].includes(m.role))) {
+        void refreshCloudOfflineSession(nextUser).catch(error => {
+          if (Number(error?.status) !== 403) console.warn("Cloud offline enrollment unavailable; online portal remains available", error);
+        });
+      }
     } catch (error: any) {
       if (!isSessionGenerationCurrent(generation)) return;
 
@@ -505,6 +539,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         setSessionVerified(true);
         setOffline(false);
 
+        forgetCloudOfflineSession();
         clearAuthToken();
         clearAccountId();
         clearStoredAccountSessionCache();
@@ -512,17 +547,19 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      if (networkFailure) {
+      if (networkFailure || [502, 503, 504].includes(status)) {
         // Preserve only a recent, identity-bound cached session during outages.
         const cached = readStoredUserWithFallback(getAccountId());
-        const authorized = await verifiedIndependentOfflineUser(cached, cached?.accountId || getAccountId());
+        const authorized = await verifiedOfflineUser(cached, getAccountId());
         if (!isSessionGenerationCurrent(generation)) return;
         if (authorized) {
           setUser(authorized);
-          setAccount(normalizeAccountInfo(readStoredAccountInfo(), cached?.accountId || getAccountId()));
+          setAccount(offlineAccountInfo(authorized.accountId));
+          setFallbackAccountId(authorized.accountId);
         } else {
           setUser(null);
         }
+        setSessionVerified(false);
         setOffline(true);
         console.warn(
           `[account] ${options.reason || "background"} verification unavailable; using cached session.`,
@@ -576,6 +613,25 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => subscribeToAtomicLogout(clearAccountReactState), [clearAccountReactState]);
 
+  // Lock any authenticated browser session when another tab changes the
+  // authentication generation or active account. Cloud leases also expire locally.
+  useEffect(() => {
+    if (!user || !(sessionVerified || offline)) return;
+    const generation = getSessionGeneration();
+    const check = () => {
+      if (!isSessionGenerationCurrent(generation) || getAccountId() !== user.accountId ||
+          (offline && (user.offlineGrantEdition === "cloud" || user.offlineGrantExpiresAt !== undefined) &&
+            (!Number.isFinite(user.offlineGrantExpiresAt) || Date.now() >= Number(user.offlineGrantExpiresAt)))) {
+        clearAccountReactState();
+      }
+    };
+    check();
+    const timer = window.setInterval(check, 1000);
+    window.addEventListener("storage", check);
+    document.addEventListener("visibilitychange", check);
+    return () => { window.clearInterval(timer); window.removeEventListener("storage", check); document.removeEventListener("visibilitychange", check); };
+  }, [offline, sessionVerified, user, clearAccountReactState]);
+
   const logout = useCallback(async () => {
     await performAtomicLogout({ clearReactState: clearAccountReactState, redirectTo: "/login" });
   }, [clearAccountReactState]);
@@ -591,6 +647,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       verifying,
       sessionVerified,
       offline,
+      offlineDeployment: offline && !sessionVerified ? user?.offlineGrantEdition : undefined,
       authenticated: !!user && (sessionVerified || offline),
       refreshAccount,
       logout,

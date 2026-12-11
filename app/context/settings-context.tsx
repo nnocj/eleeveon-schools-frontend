@@ -401,19 +401,26 @@ async function findExactBranchSettings(input: {
     ),
   );
 
+  // A bootstrap envelope with settings:null means that no settings row was
+  // downloaded. It is not a legacy flat row and must not manufacture one.
   const cachedSettings: Record<string, unknown> | null =
-    cached?.settings && typeof cached.settings === "object"
-      ? cached.settings
-      : cached && typeof cached === "object"
-        ? (cached as Record<string, unknown>)
-        : null;
+    cached && typeof cached === "object"
+      ? Object.prototype.hasOwnProperty.call(cached, "settings")
+        ? cached.settings && typeof cached.settings === "object"
+          ? cached.settings
+          : null
+        : cached as Record<string, unknown>
+      : null;
 
   if (
     cachedSettings &&
-    String(
-      cachedSettings.accountId ??
-      input.accountId,
-    ) === input.accountId &&
+    cleanId(cachedSettings.id) &&
+    cachedSettings.isDeleted !== true &&
+    String(cachedSettings.accountId ?? "") === input.accountId &&
+    !rows.some(row => row.isDeleted && String(row.id) === String(cachedSettings.id)
+      && String(row.accountId || "") === input.accountId
+      && cleanId(row.schoolId) === input.schoolId
+      && cleanId(row.branchId) === input.branchId) &&
     cleanId(cachedSettings.schoolId) ===
       input.schoolId &&
     cleanId(cachedSettings.branchId) ===
@@ -555,6 +562,7 @@ export function SettingsProvider({
         );
 
         try {
+          let hasStoredBranchSettings = false;
           let resolved:
             | SettingsValue
             | ScopedAppearanceSettings
@@ -596,17 +604,11 @@ export function SettingsProvider({
               return resolved;
             }
 
-            const branchResolved:
-              SettingsValue =
-              (await findExactBranchSettings(
-                {
-                  accountId,
-                  schoolId,
-                  branchId,
-                  preferred:
-                    preferredSettings,
-                },
-              )) ??
+            const storedBranchSettings = await findExactBranchSettings({
+              accountId, schoolId, branchId, preferred: preferredSettings,
+            });
+            hasStoredBranchSettings = storedBranchSettings !== null;
+            const branchResolved: SettingsValue = storedBranchSettings ??
               defaultBranchSettings(
                 accountId,
                 schoolId,
@@ -704,7 +706,9 @@ export function SettingsProvider({
               role,
               appearanceScope:
                 rawIdentity.scope,
-              settings: resolved,
+              // Keep the fallback in memory only; caching a synthetic pending
+              // row makes a later restore mistake it for persisted school data.
+              settings: hasStoredBranchSettings ? resolved : null,
               cachedAt: Date.now(),
             };
 

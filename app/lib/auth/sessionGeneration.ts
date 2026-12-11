@@ -15,12 +15,9 @@ const listeners = new Set<(generation: number) => void>();
 function readStoredGeneration() {
   if (typeof window === "undefined") return memoryGeneration;
   try {
-    const value = Number(
-      window.sessionStorage.getItem(STORAGE_KEY) ||
-      window.localStorage.getItem(STORAGE_KEY) ||
-      0,
-    );
-    return Number.isFinite(value) && value >= 0 ? value : memoryGeneration;
+    const values = [window.sessionStorage.getItem(STORAGE_KEY), window.localStorage.getItem(STORAGE_KEY)]
+      .map(value => Number(value || 0)).filter(value => Number.isFinite(value) && value >= 0);
+    return Math.max(memoryGeneration, ...values);
   } catch {
     return memoryGeneration;
   }

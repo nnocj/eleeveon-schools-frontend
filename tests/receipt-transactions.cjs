@@ -11,7 +11,7 @@ const locks = new Map();
 Object.defineProperty(globalThis, 'navigator', {configurable:true,value:{locks:{request(name, fn){const p=(locks.get(name)||Promise.resolve()).catch(()=>{}).then(fn);locks.set(name,p);return p;}}}});
 let generation=1;
 const cache = new Map();
-const stubs = {'../api/apiClient':{apiClient:async()=>{throw Error('Network forbidden in tests');}}, './journalAudit':{requireJournalOwner:async a=>assert.equal(a,account)}, './driveOutbox':{pendingJournals:async()=>[]}, './journalWriter':{claimJournalWriter:async()=>{},writerGeneration:()=>generation,writerCredential:()=>{throw Error('Writer network forbidden');}}, './mediaIntegrity':{}, './databaseSnapshot':{}, './driveIsolation':{}};
+const stubs = {'../auth/sessionGeneration':{getSessionGeneration:()=>0,isSessionGenerationCurrent:g=>g===0},'../sync/syncMutationPolicy':{featureForLocalWrite:()=>null,assertLocalMutationAllowed:()=>{throw Error('Unexpected feature check for student row')}}, '../sync/localAccountGuard':{captureLocalAccountScope:()=>{throw Error('Unexpected mapped scope for student row')},assertLocalAccountScope:()=>{}}, '../api/apiClient':{apiClient:async()=>{throw Error('Network forbidden in tests');}}, './journalAudit':{requireJournalOwner:async a=>assert.equal(a,account)}, './driveOutbox':{pendingJournals:async()=>[]}, './journalWriter':{claimJournalWriter:async()=>{},writerGeneration:()=>generation,writerCredential:()=>{throw Error('Writer network forbidden');}}, './mediaIntegrity':{}, './databaseSnapshot':{}, './driveIsolation':{}};
 function load(name){
  if(cache.has(name))return cache.get(name).exports;
  const m={exports:{}};cache.set(name,m);

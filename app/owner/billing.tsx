@@ -34,6 +34,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useRouter } from "next/navigation";
+import LicenseUpgrades from "./components/LicenseUpgrades";
+import LicensedDevices from "./components/LicensedDevices";
 import TrialAccountSummary from "./components/TrialAccountSummary";
 import { useEffectiveAccountPlan, effectivePlanDisplay } from "../lib/subscription/useEffectiveAccountPlan";
 
@@ -96,7 +98,7 @@ type Payment = {
   createdAt?: string;
 };
 
-type ViewMode = "overview" | "packages" | "invoices" | "payments" | "features";
+type ViewMode = "overview" | "packages" | "invoices" | "payments" | "features" | "devices" | "upgrades";
 
 type CommercialPlan = {
   name?: string;
@@ -389,7 +391,7 @@ export default function BillingPage() {
     ["API Access", plan?.apiAccess],
   ];
 
-  const activeCount = viewMode === "packages" ? publicPlans.length : viewMode === "invoices" ? filteredInvoices.length : viewMode === "payments" ? filteredPayments.length : viewMode === "features" ? features.length : 4;
+  const activeCount = viewMode === "packages" ? publicPlans.length : viewMode === "invoices" ? filteredInvoices.length : viewMode === "payments" ? filteredPayments.length : viewMode === "features" ? features.length : (viewMode === "devices" || viewMode === "upgrades") ? 0 : 4;
   const assignedKind = effectiveDisplay?.kind || commercialKind(plan, subscription?.status);
   const shownPlanName = effectiveDisplay?.name || (effective.loading || effective.error ? "Verifying current licence" : plan?.name || "No package assigned");
   const shownStatus = effectiveDisplay?.status || (effective.loading || effective.error ? "unverified" : subscription?.status);
@@ -437,7 +439,7 @@ export default function BillingPage() {
           aria-label="Open billing views"
           title="Views"
         >
-          {activeCount}
+          {viewMode === "devices" ? "▣" : activeCount}
         </button>
 
         <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options">
@@ -499,7 +501,12 @@ export default function BillingPage() {
         <button type="button" className={viewMode === "features" ? "active" : ""} onClick={() => setViewMode("features")}>
           Features
         </button>
+        <button type="button" className={viewMode === "devices" ? "active" : ""} onClick={() => setViewMode("devices")}>Licensed devices</button>
+        <button type="button" className={viewMode === "upgrades" ? "active" : ""} onClick={() => setViewMode("upgrades")}>License upgrades</button>
       </section>
+
+      {viewMode === "upgrades" && accountId && <LicenseUpgrades key={accountId} accountId={accountId} />}
+      {viewMode === "devices" && accountId && <LicensedDevices key={accountId} accountId={accountId} />}
 
       {viewMode === "overview" && (
         <>
@@ -729,6 +736,8 @@ function MoreSheet({
     { key: "invoices", icon: "🧾", label: "Invoices", note: `${summary.invoices} invoice record(s)` },
     { key: "payments", icon: "💰", label: "Payments", note: `${summary.payments} payment record(s)` },
     { key: "features", icon: "✓", label: "Features", note: "Enabled plan modules" },
+    { key: "devices", icon: "▣", label: "Licensed devices", note: "Independent installation slots" },
+    { key: "upgrades", icon: "↑", label: "License upgrades", note: "Developer-issued quotations" },
   ];
 
   return (

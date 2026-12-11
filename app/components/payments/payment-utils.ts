@@ -1,3 +1,4 @@
+import { readSharedAccessToken } from "../../lib/auth/sharedAccessToken";
 import type {
   MomoNetwork,
   PaymentChannel,
@@ -15,12 +16,7 @@ export function getApiBase() {
 export function getAuthToken() {
   if (typeof window === "undefined") return null;
 
-  return (
-    localStorage.getItem("token") ||
-    localStorage.getItem("accessToken") ||
-    localStorage.getItem("authToken") ||
-    localStorage.getItem("eleeveon_token")
-  );
+  return readSharedAccessToken();
 }
 
 export function authHeaders(extra?: HeadersInit): HeadersInit {

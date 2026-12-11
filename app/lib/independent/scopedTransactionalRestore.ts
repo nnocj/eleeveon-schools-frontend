@@ -8,7 +8,7 @@ import { assertDriveSnapshotIsolation } from './driveIsolation';
 import { previewAccountScopedDriveRestore } from './scopedRestorePreview';
 
 import { decodeIDB } from './restoreCodec';
-import { SCHOOL_STORES } from './accountScopedSnapshot';
+import { SNAPSHOT_SCHOOL_STORES } from './accountScopedSnapshot';
 import { inspectMedia } from './mediaIntegrity';
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -62,7 +62,7 @@ export async function restoreAccountScopedIntoEmptyStores(args: {
   validateAccountBoundSnapshot(archive, args.databaseName, args.verifiedAccountId);
   assertDriveSnapshotIsolation(archive, args.verifiedAccountId);
   // Decode before starting an IndexedDB transaction; async work would otherwise auto-close it.
-  if(archive.tables.some(t=>!SCHOOL_STORES.has(t.name))||(await inspectMedia(archive)).corrupted) throw new Error("Unsafe recovery archive");
+  if(archive.tables.some(t=>!SNAPSHOT_SCHOOL_STORES.has(t.name))||(await inspectMedia(archive)).corrupted) throw new Error("Unsafe recovery archive");
   const prepared = await Promise.all(archive.tables.map(async table => ({
     name: table.name,
     keyPath: table.keyPath,

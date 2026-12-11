@@ -47,6 +47,7 @@
  *   database rows yet, so preview/rendering still works immediately
  */
 
+import { staffDisplayImage } from "../../lib/independent/staffRecoveryImages";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -292,7 +293,7 @@ function fallbackMediaValue(
   if (mediaIdField && hasOwn(row, mediaIdField) && !idOf(row[mediaIdField]))
     return "";
 
-  return safeRecordMediaValue(row[stringField]);
+  return staffDisplayImage(row, stringField) || safeRecordMediaValue(row[stringField]);
 }
 
 function firstMediaText(...values: unknown[]) {

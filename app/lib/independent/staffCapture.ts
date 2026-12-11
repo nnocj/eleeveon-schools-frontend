@@ -8,6 +8,8 @@ export async function captureStaffMutation(scope:string, proposal:StaffProposal)
   if(!proposal.subjectId||!proposal.assessmentId||!Number.isFinite(proposal.score)||proposal.score<0)throw Error('Invalid score');
  }else if(proposal.kind==='student_name'){
   if(proposal.baseRevision==='missing'||!proposal.fullName.trim()||proposal.fullName.length>300)throw Error('Invalid name');
+ }else if(proposal.kind==='attendance'){
+  if(!proposal.academicStructureId||!proposal.academicPeriodId||!/^\d{4}-\d{2}-\d{2}$/.test(proposal.date)||!['present','absent','late'].includes(proposal.status))throw Error('Invalid daily attendance');
  }else throw Error('Unsupported mutation');
  return enqueueStaffProposal(scope,proposal);
 }

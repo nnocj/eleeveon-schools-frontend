@@ -5,6 +5,8 @@
  * A cached HTML response alone cannot guarantee all dynamic JS chunks are available;
  * full cold-start verification is part of the release hardening phase.
  */
+import { isOfflineShellRoute } from "./offlineShellRoutes";
+
 const IDENTITY_KEYS = [
   "eleeveon_open_workspace", "activeMembership", "activeMembershipId",
   "activeRole", "activeSchoolId", "activeBranchId",
@@ -49,11 +51,27 @@ export async function assertSwitchTargetAvailable(targetPath: string): Promise<v
   if (!("caches" in window)) {
     throw new Error("Offline role switching is unavailable in this browser. Keep your current workspace open.");
   }
-  const url = new URL(targetPath, window.location.origin).href;
+  const destination = new URL(targetPath, window.location.origin);
+  if (!isOfflineShellRoute(destination.pathname)) {
+    throw new Error("This portal is not supported for offline role switching. Connect first.");
+  }
+  if (!("serviceWorker" in navigator) || !navigator.serviceWorker.controller) {
+    throw new Error("Offline application resources are not active in this browser. Connect once and reopen the app.");
+  }
+  const url = destination.href;
   try {
-    // Workbox may store the navigation as a full URL. Check both variants.
-    const cached = await window.caches.match(url, { ignoreSearch: true }) ||
-      await window.caches.match(targetPath, { ignoreSearch: true });
+    // Check only Workbox precache entries, not the older general runtime
+    // caches (which might hold stale RSC or another deployment's documents).
+    const names = await window.caches.keys();
+    let cached: Response | undefined;
+    for (const name of names.filter(n => n.startsWith("workbox-precache-"))) {
+      const cache = await window.caches.open(name);
+      const candidate = await cache.match(url, { ignoreSearch: true });
+      if (candidate?.ok && (candidate.headers.get("content-type") || "").includes("text/html")) {
+        cached = candidate;
+        break;
+      }
+    }
     if (!cached || !cached.ok ||
         !(cached.headers.get("content-type") || "").includes("text/html")) {
       throw new Error(

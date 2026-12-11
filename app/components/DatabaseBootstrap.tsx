@@ -16,6 +16,7 @@
  * after this component has completed successfully.
  */
 
+import ManagedRecoveryGate from "./independent/ManagedRecoveryGate";
 import React, {
   useCallback,
   useEffect,
@@ -333,7 +334,7 @@ export default function DatabaseBootstrap({
   return (
     <DatabaseProvider value={value}>
       {value.ready ? (
-        children
+        <ManagedRecoveryGate>{children}</ManagedRecoveryGate>
       ) : (
         <DatabaseStartupScreen state={value} />
       )}

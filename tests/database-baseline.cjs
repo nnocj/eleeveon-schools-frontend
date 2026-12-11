@@ -11,7 +11,7 @@ function load(path, deps={}, globals={}) {
 }
 const root='app/lib/';
 const registry=load(root+'db/core/registry.ts');
-function metadata(independent){const values=independent?{eleeveon_account_id:'test',eleeveon_local_workspace_account:'test'}:{};return load(root+'db/db-version.ts',{}, {window:{location:{pathname:'/owner'}},localStorage:{getItem:k=>values[k]??null}});}
+function metadata(independent){const values=independent?{eleeveon_account_id:'test',eleeveon_local_workspace_account:'test'}:{};return load(root+'db/db-version.ts',{'../independent/staffRecoveryScope':{staffRecoveryEnabled:()=>false}}, {window:{location:{pathname:'/owner'}},localStorage:{getItem:k=>values[k]??null}});}
 for(const independent of [false,true])test(`database scope ${independent?'Independent':'Cloud'}`,()=>{
  const meta=metadata(independent); assert.equal(meta.APP_DB_VERSION,independent?1:3); assert.equal(meta.APP_DB_NAME,independent?'EleeveonIndependentDB_account_test_baseline_v1':'EleeveonDB');
  const names=registry.registeredTablesForDatabase(independent).filter(n=>registry.tableKind(n)!=='backend_only');

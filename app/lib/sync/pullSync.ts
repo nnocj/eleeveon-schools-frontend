@@ -29,6 +29,8 @@
  */
 
 import { db } from "../db";
+import { assertLocalRecordAccount } from "./localAccountGuard";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 
 import {
   assertAccountId,
@@ -406,6 +408,7 @@ async function applyPulledRecord(input: {
   }
 
   try {
+    return await db.transaction("rw", table, async () => {
     const payload =
       record.tableName === "mediaAssets"
         ? normalizeIncomingMediaPayload(
@@ -429,6 +432,12 @@ async function applyPulledRecord(input: {
           accountId,
         },
       );
+
+    if (existing) assertLocalRecordAccount(existing, accountId);
+    // Also protect the primary key when media matching falls back to another ID.
+    const primaryId = String(record.localId || payload.id || "").trim();
+    const primary = primaryId ? await table.get(primaryId) : null;
+    if (primary) assertLocalRecordAccount(primary, accountId);
 
     const existingId =
       existing?.id ??
@@ -534,6 +543,7 @@ async function applyPulledRecord(input: {
       cacheUpdated: 0,
       errors,
     };
+    });
   } catch (error: any) {
     return {
       pulled: 0,
@@ -729,6 +739,7 @@ export type PullSyncOptions = {
 
 export async function pullSync(options: PullSyncOptions = {}): Promise<PullSyncResult> {
   const accountId = assertAccountId();
+  const generation = getSessionGeneration();
   if (options.accountId && options.accountId !== accountId) {
     throw new Error("Refusing to pull a different account into this session.");
   }
@@ -754,7 +765,7 @@ export async function pullSync(options: PullSyncOptions = {}): Promise<PullSyncR
 
   try {
     while (pages < MAX_PULL_PAGES_PER_RUN) {
-      if (getAccountId() !== accountId) {
+      if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) {
         throw new Error("Account changed during pull; page traversal cancelled.");
       }
       assertSelectedPullMembership(membership, accountId);
@@ -771,7 +782,7 @@ export async function pullSync(options: PullSyncOptions = {}): Promise<PullSyncR
       const response = await syncHttp<PullResponse>(SYNC_ENDPOINTS.PULL, {
         method: "POST", body,
       });
-      if (getAccountId() !== accountId) {
+      if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) {
         throw new Error("Account changed while receiving the pull response.");
       }
       assertSelectedPullMembership(membership, accountId);
@@ -796,7 +807,7 @@ export async function pullSync(options: PullSyncOptions = {}): Promise<PullSyncR
         skipped++;
       }
       for (const record of response.records || []) {
-        if (getAccountId() !== accountId) {
+        if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) {
           throw new Error("Account changed while applying pull records.");
         }
         assertSelectedPullMembership(membership, accountId);
@@ -832,7 +843,7 @@ export async function pullSync(options: PullSyncOptions = {}): Promise<PullSyncR
       }
       await options.onPageApplied?.();
       assertSelectedPullMembership(membership, accountId);
-      if (getAccountId() !== accountId) {
+      if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) {
         throw new Error("Account changed after applying a pull page.");
       }
       if (nextCursor) {
@@ -869,7 +880,7 @@ export async function pullSync(options: PullSyncOptions = {}): Promise<PullSyncR
   return {
     pulled, skipped, errors, cacheUpdated, accountId,
     cursorBefore,
-    cursorAfter: errors.length ? cursorBefore : workingCursor,
+    cursorAfter: workingCursor,
     legacySinceBefore, pages,
     completed: completed && errors.length === 0,
     yielded: yielded && errors.length === 0,

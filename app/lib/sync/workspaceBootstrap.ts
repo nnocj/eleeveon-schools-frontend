@@ -554,7 +554,7 @@ async function applyLocalFirstRecord(
   const permanentId = clean(
     existing?.id || record.localId || record.entityId || record.payload?.id || record.id,
   );
-  if (existing?.accountId && String(existing.accountId) !== accountId) {
+  if (existing && existing.accountId !== accountId) {
     throw new Error("A matching local record belongs to another account.");
   }
   if (!permanentId) {

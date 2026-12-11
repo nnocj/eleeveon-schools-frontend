@@ -13,7 +13,13 @@ export async function applyExistingStaffScore(db:Dexie, deviceId:string,key:Cryp
  if(!student||student.accountId!==context.accountId||student.schoolId!==context.schoolId||student.branchId!==context.branchId||student.currentClassId!==p.classId||student.isDeleted===true)throw Error('Student scope mismatch');
  const entries=await db.table('assessmentEntries').where('studentId').equals(p.studentId).toArray();
  const row=resolveStaffScore(p,context,subject,applicability,item,entries);
- if(!row||typeof row.id!=='string')throw Error('Only existing score updates supported');
+ if(row&&typeof row.id!=='string'||!row&&p.baseRevision!=='missing')throw Error('Score record unavailable');
+ if(row&&p.baseRevision==='missing')throw Error('Score already exists; reconcile');
+ const creating=!row;
+ if(creating&&(process.env.NEXT_PUBLIC_ELEEVEON_STAFF_NEW_SCORE_TEST_ACCOUNT!==context.accountId||subject.locked===true||typeof subject.academicStructureId!=='string'||!subject.academicStructureId))throw Error('New score pilot unavailable');
+ const enrollmentMatches=async()=> (await db.table('studentEnrollments').where('studentId').equals(p.studentId).toArray()).filter(r=>r.accountId===context.accountId&&r.schoolId===context.schoolId&&r.branchId===context.branchId&&r.classId===p.classId&&r.academicPeriodId===p.academicPeriodId&&r.academicStructureId===subject.academicStructureId&&r.status==='active'&&r.active!==false&&r.isDeleted!==true);
+ const enrollments=creating?await enrollmentMatches():[];
+ if(creating&&enrollments.length!==1)throw Error('Current period enrollment unavailable or ambiguous');
  const revision=await recordRevision(row);
  validateStaffMutationPlan(p,{...context,currentRevision:revision,assessment:{id:p.assessmentId,subjectId:p.subjectId,maximum:item.maxScore as number,editable:true}});
  const fingerprint=await recordRevision({tag,p});
@@ -27,14 +33,19 @@ export async function applyExistingStaffScore(db:Dexie, deviceId:string,key:Cryp
   if(typeof id!=='string'||!id)throw Error('Missing authoritative dependency ID');
   return {table,id,revision:await recordRevision(value)};
  }));
- const guard = {tables:[...new Set([...snapshots.map(s=>s.table),'assessmentEntries'])],check:async()=>{
+ const guard = {tables:[...new Set([...snapshots.map(s=>s.table),'assessmentEntries',...(creating?['studentEnrollments']:[])])],check:async()=>{
   for(const s of snapshots){
    const current=await db.table(s.table).get(s.id);
    if(await Dexie.waitFor(recordRevision(current))!==s.revision)throw Error('Assessment context changed; retry validation');
   }
   const currentEntries=await db.table('assessmentEntries').where('studentId').equals(p.studentId).toArray();
   const current=resolveStaffScore(p,context,subject,applicability,item,currentEntries);
-  if(!current||current.id!==row.id||await Dexie.waitFor(recordRevision(current))!==revision)throw Error('Assessment entry changed; retry validation');
+  if(current?.id!==row?.id||await Dexie.waitFor(recordRevision(current))!==revision)throw Error('Assessment entry changed; retry validation');
+  if(creating){const latest=await enrollmentMatches();if(latest.length!==1||await Dexie.waitFor(recordRevision(latest[0]))!==await Dexie.waitFor(recordRevision(enrollments[0])))throw Error('Enrollment changed; retry validation');}
  }};
- return commitJournalChanges(db,context.accountId,deviceId,key,[{table:'assessmentEntries',key:row.id,operation:'put',baseRevision:revision,value:{...row,score:p.score,updatedAt:new Date().toISOString()}}],{tag,fingerprint,guard});
+ const now=Date.now();
+ const id=row?String(row.id):p.id;
+ if(!row&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw Error('Invalid new score ID');
+ const value=row?{...row,score:p.score,updatedAt:new Date().toISOString()}:{id,accountId:context.accountId,schoolId:context.schoolId,branchId:context.branchId,studentId:p.studentId,classId:p.classId,subjectId:p.subjectId,classSubjectId:p.classSubjectId,academicPeriodId:p.academicPeriodId,academicStructureId:subject.academicStructureId,assessmentStructureId:item.assessmentStructureId,assessmentStructureItemId:p.assessmentId,...(typeof applicability.organizationId==='string'?{organizationId:applicability.organizationId}:{}),...(typeof applicability.gradingStructureId==='string'?{gradingStructureId:applicability.gradingStructureId}:{}),score:p.score,entrySource:'direct',active:true,locked:false,published:false,isDeleted:false,createdAt:now,updatedAt:now,version:1,deviceId,createdByDeviceId:deviceId,updatedByDeviceId:deviceId,synced:0};
+ return commitJournalChanges(db,context.accountId,deviceId,key,[{table:'assessmentEntries',key:id,operation:'put',baseRevision:revision,value}],{tag,fingerprint,guard});
 }

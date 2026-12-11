@@ -8,6 +8,7 @@ import {listAtomicJournalEntries} from './atomicJournalQueue';
 import type Dexie from 'dexie';
 import {apiClient} from '../api/apiClient';
 import {applyStaffStudentName} from './applyStaffProposal';
+import {applyStaffAttendance} from './applyStaffAttendance';
 import {applyExistingStaffScore} from './applyExistingStaffScore';
 import {recordRevision} from './recordRevision';
 import type {StaffProposal} from './staffProposal';
@@ -34,7 +35,7 @@ export async function processStaffProposals(db:Dexie,accountId:string,deviceId:s
     if(entry.permissionStatus!=='verified'||!Array.isArray(scope)||scope.length!==6||scope[0]!==accountId||! /^[a-f0-9]{64}$/.test(tag))throw Error('Permission or scope unavailable');
     const age=Date.now()-Date.parse(entry.permissionCheckedAt);
     if(!Number.isFinite(age)||age< -5000||age>30000)throw Error('Permission verification stale');
-    const [,membership,role,schoolId,branchId]=scope;
+    const [,membership,role,schoolId,branchId,teacherId]=scope;
     if(![membership,schoolId,branchId].every(v=>typeof v==='string'&&v.length>0)||typeof schoolId!=='string'||typeof branchId!=='string'||typeof role!=='string')throw Error('Invalid scope');
     if(!p||!p.baseRevision||!p.studentId||!p.classId)throw Error('Invalid mutation');
     const fingerprint=await recordRevision({tag,p});
@@ -46,7 +47,7 @@ export async function processStaffProposals(db:Dexie,accountId:string,deviceId:s
      await claimJournalWriter(accountId,signal);
      signal.throwIfAborted();
     };
-    const context:Context={accountId,schoolId,branchId,role,studentId:p.studentId,classId:p.classId,currentRevision:p.baseRevision,authorized:true};
+    const context:Context={accountId,schoolId,branchId,role,...(typeof teacherId==='string'?{teacherId}:{}),studentId:p.studentId,classId:p.classId,currentRevision:p.baseRevision,authorized:true};
     signal.throwIfAborted();
     if(p.kind==='student_name'&&role==='branch_admin'){await verify();await applyStaffStudentName(db,accountId,deviceId,key,tag,p,context);}
     else if(p.kind==='score'&&role==='teacher'){
@@ -58,7 +59,8 @@ export async function processStaffProposals(db:Dexie,accountId:string,deviceId:s
      if(Date.now()-Date.parse(entry.permissionCheckedAt)>30000)throw Error('Permission verification stale');
      await verify();
      await applyExistingStaffScore(db,deviceId,key,tag,{...p,baseRevision:p.baseRevision},context,subject,matches[0],item);
-    }else throw Error('Unsupported mutation');
+    }else if(p.kind==='attendance'&&role==='teacher'){await verify();await applyStaffAttendance(db,deviceId,key,tag,{...p,baseRevision:p.baseRevision},context);}
+    else throw Error('Unsupported mutation');
     await flushAtomicJournalQueue(db,accountId,signal);
     if((await listAtomicJournalEntries(db,accountId)).length)throw Error('Authoritative publication pending');
     await clearSyncFailure(db,accountId,'proposal',tag);

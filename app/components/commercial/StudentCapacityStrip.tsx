@@ -33,7 +33,7 @@ export default function StudentCapacityStrip({ accountId, onRequestUpgrade }: Pr
     capacity.verified && capacity.limit !== null
       ? `${capacity.effectiveUsed} of ${capacity.limit} student places used · ${capacity.remaining} remaining`
       : capacity.verified ? `${capacity.effectiveUsed} students · no fixed cap` :
-        `${capacity.usedLocal} local students · capacity awaiting verification`;
+        `${capacity.usedLocal} local students · ${capacity.independentAuthorizationRequired ? capacity.reason : "capacity awaiting verification"}`;
   const requestText = `Eleeveon Schools: Our student allowance has reached ${capacity?.limit ?? "its"} places. Please open the Owner subscription workspace to purchase additional student capacity. Our existing term's remaining value should be credited in the server-verified upgrade quotation.`;
   async function copyRequest() {
     try { await navigator.clipboard.writeText(requestText); setMessage("Request copied. Share it with the account Owner."); }

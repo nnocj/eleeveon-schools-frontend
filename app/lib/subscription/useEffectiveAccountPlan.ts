@@ -27,11 +27,13 @@ export function useEffectiveAccountPlan(accountId: string | null | undefined) {
 
 export function effectivePlanDisplay(snapshot: EffectiveAccessSnapshot | null) {
   if (!snapshot) return null;
-  const independent = snapshot.licenseModel === "perpetual" || snapshot.source === "perpetual_license";
   const details = snapshot.sourceDetails || {};
+  const trial = details.independentTrial === true && snapshot.licenseModel === "trial";
+  const independent = trial || snapshot.licenseModel === "perpetual" || snapshot.source === "perpetual_license";
+  const conditional = details.conditionalFlex === true;
   const edition = String(details.edition || details.licenseEdition || snapshot.metadata?.edition || "").toLowerCase();
   const name = independent
     ? edition.includes("multi") ? "Independent Multi-Device" : edition.includes("essential") ? "Independent Essentials" : "Independent (perpetual licence)"
     : snapshot.licenseModel === "trial" ? "Free Trial" : "Cloud subscription";
-  return { independent, name, status: snapshot.status, kind: independent ? "Independent licence" : snapshot.licenseModel === "trial" ? "Free trial" : "Cloud subscription", description: independent ? "One-time perpetual licence · school records stored independently" : snapshot.licenseModel === "trial" ? "Trial access" : "Subscription access" };
+  return { independent, name, status: snapshot.status, kind: trial ? "Independent free trial" : conditional ? "Flex conditional access" : independent ? "Independent licence" : snapshot.licenseModel === "trial" ? "Free trial" : "Cloud subscription", description: trial ? "Time-limited Independent evaluation; permanent ownership not included" : conditional ? "Time-limited test access during repayment; permanent ownership pending" : independent ? "One-time perpetual licence · school records stored independently" : snapshot.licenseModel === "trial" ? "Trial access" : "Subscription access" };
 }

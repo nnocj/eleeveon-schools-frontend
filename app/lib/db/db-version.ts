@@ -1,3 +1,4 @@
+import {staffRecoveryEnabled,staffRecoverySuffix} from "../independent/staffRecoveryScope";
 /** Eleeveon Schools Platform V2 database metadata. */
 export function resolveNormalDatabaseName(): string {
   if (typeof window === "undefined") return "EleeveonDB";
@@ -20,14 +21,15 @@ export function resolveNormalDatabaseName(): string {
 }
 
 // Separate Independent and Cloud Dexie databases on the same PWA origin.
-const SELECTED_DB_NAME = (typeof window !== "undefined" &&
+function resolveSelectedDatabaseName(): string { return (typeof window !== "undefined" &&
   window.location.pathname.startsWith("/independent/workspace")
   ? (() => { const selector = new URLSearchParams(window.location.search).get('license');
       if (!selector) return "EleeveonIndependentDB";
       try {const old=localStorage.getItem('eleeveon_independent_browser_license_v1'); if(old){const payload=JSON.parse(JSON.parse(old).envelope.payload);if(String(payload.licenseId||payload.id)===selector)return "EleeveonIndependentDB";}}catch{}
       if (!/^[a-zA-Z0-9_-]{1,128}$/.test(selector)) throw new Error('Invalid Independent licence selector');
       return `EleeveonIndependentDB_${selector}`;
-    })() : resolveNormalDatabaseName());
+    })() : resolveNormalDatabaseName()); }
+const SELECTED_DB_NAME=resolveSelectedDatabaseName();
 
 /**
  * Version 3 activates the assessment hierarchy runtime migration.
@@ -39,7 +41,14 @@ export function isIndependentDatabaseName(name: string): boolean {
 }
 export const IS_INDEPENDENT_DATABASE = isIndependentDatabaseName(SELECTED_DB_NAME);
 // New baseline namespace; retain the old test database untouched.
-export const APP_DB_NAME = IS_INDEPENDENT_DATABASE ? `${SELECTED_DB_NAME}_baseline_v1` : SELECTED_DB_NAME;
+export function resolveRuntimeDatabaseName():string {
+ const name=resolveSelectedDatabaseName(); if(!isIndependentDatabaseName(name))return name;
+ const base=`${name}_baseline_v1`;
+ if(typeof window==='undefined'||!staffRecoveryEnabled(localStorage.getItem('eleeveon_account_id')??''))return base;
+ try {const m=JSON.parse(localStorage.getItem('activeMembership')||'null');if(m&&m.accountId===localStorage.getItem('eleeveon_account_id')&&['teacher','branch_admin'].includes(m.role))return base+staffRecoverySuffix(m);}catch{/* invalid hint; verified host fails closed */}
+ return base;
+}
+export const APP_DB_NAME = resolveRuntimeDatabaseName();
 export const APP_DB_VERSION = IS_INDEPENDENT_DATABASE ? 1 : 3;
 export const APP_DB_PREVIOUS_VERSION = IS_INDEPENDENT_DATABASE ? 0 : 2;
 

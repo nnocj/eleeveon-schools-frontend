@@ -12,6 +12,9 @@
  * - never start a competing synchronization operation.
  */
 
+import { getAccountId } from "./syncConfig";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
+
 import type {
   RunSyncOptions,
   SyncTrigger,
@@ -27,6 +30,9 @@ export type ScheduleSyncOptions = {
 };
 
 type PendingSchedule = {
+  accountId: string;
+  generation: number;
+  full: boolean;
   trigger: SyncTrigger;
   includePlatformCache: boolean;
   pullTableNames: Set<string>;
@@ -54,8 +60,13 @@ function normalizeTables(
 function mergeSchedule(
   options: ScheduleSyncOptions,
 ) {
-  if (!pending) {
+  const accountId = getAccountId();
+  const generation = getSessionGeneration();
+  if (!accountId || !isSessionGenerationCurrent(generation)) return;
+  const full = options.trigger === "local-write" || !normalizeTables(options.pullTableNames).length;
+  if (!pending || pending.accountId !== accountId || pending.generation !== generation) {
     pending = {
+      accountId, generation, full,
       trigger: options.trigger || "unknown",
       includePlatformCache:
         options.includePlatformCache === true,
@@ -67,6 +78,8 @@ function mergeSchedule(
 
     return;
   }
+
+  pending.full = pending.full || full;
 
   // A more explicit later trigger may replace an unknown/local-write trigger.
   if (
@@ -109,7 +122,7 @@ async function executePendingSync() {
   const scheduled = pending;
   pending = null;
 
-  if (!scheduled) return null;
+  if (!scheduled || !isSessionGenerationCurrent(scheduled.generation) || getAccountId() !== scheduled.accountId) return null;
 
   /**
    * Dynamic import avoids a static circular dependency:
@@ -117,13 +130,14 @@ async function executePendingSync() {
    */
   const { runSync } = await import("./runSync");
 
+  if (!isSessionGenerationCurrent(scheduled.generation) || getAccountId() !== scheduled.accountId) return null;
   const options: RunSyncOptions = {
     trigger: scheduled.trigger,
     includePlatformCache:
       scheduled.includePlatformCache,
     pullLimit: scheduled.pullLimit,
     pullTableNames:
-      scheduled.pullTableNames.size > 0
+      !scheduled.full && scheduled.pullTableNames.size > 0
         ? [...scheduled.pullTableNames]
         : undefined,
   };

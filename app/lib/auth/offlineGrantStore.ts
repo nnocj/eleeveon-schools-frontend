@@ -1,3 +1,4 @@
+import { getSessionGeneration, isSessionGenerationCurrent } from "./sessionGeneration";
 import { verifyOfflineGrant, type OfflineGrant, type OfflineGrantBinding } from './verifyOfflineGrant';
 
 /** Offline grant persistence. A stored token is NEVER itself evidence of authorization:
@@ -8,7 +9,12 @@ const DATABASE = 'EleeveonOfflineAuthorization';
 const STORE = 'grants';
 const VERSION = 1;
 
-type StoredGrant = { key: string; token: string };
+type StoredGrant = { key: string; token: string; generation?: number };
+const GENERATION_REQUIRED_KEY = 'eleeveon_independent_grant_generation_required';
+/** An explicit online login must not reuse an older, unbound offline grant. */
+export function requireCurrentIndependentGrantGeneration(): void {
+  if (typeof window !== 'undefined') localStorage.setItem(GENERATION_REQUIRED_KEY, '1');
+}
 
 function openStore(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -29,7 +35,8 @@ function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, d
     tx.oncomplete = () => { db.close(); resolve(value); };
     tx.onerror = () => { db.close(); reject(tx.error ?? new Error('Offline authorization transaction failed')); };
     tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Offline authorization transaction aborted')); };
-    run(tx.objectStore(STORE), result => { value = result; });
+    try { run(tx.objectStore(STORE), result => { value = result; }); }
+    catch (error) { tx.abort(); reject(error); }
   }));
 }
 function keyFor(binding: OfflineGrantBinding): string {
@@ -39,28 +46,34 @@ function keyFor(binding: OfflineGrantBinding): string {
   return JSON.stringify([binding.accountId, binding.licenseId, binding.installationId, binding.userId]);
 }
 /** Only persist grants that validate under the pinned signing keys. */
-export async function saveVerifiedOfflineGrant(token: string, binding: OfflineGrantBinding, publicKeys: Readonly<Record<string, JsonWebKey>>): Promise<OfflineGrant> {
+export async function saveVerifiedOfflineGrant(token: string, binding: OfflineGrantBinding, publicKeys: Readonly<Record<string, JsonWebKey>>, generation = getSessionGeneration()): Promise<OfflineGrant> {
+  if (!isSessionGenerationCurrent(generation)) throw Error('Offline enrollment session changed');
   const verified = await verifyOfflineGrant(token, binding, publicKeys);
   const key = keyFor(binding);
   await transaction<void>('readwrite', (store, done) => {
-    const req = store.put({ key, token } satisfies StoredGrant);
+    if (!isSessionGenerationCurrent(generation)) throw Error('Offline enrollment session changed');
+    const req = store.put({ key, token, generation } satisfies StoredGrant);
     req.onsuccess = () => done(undefined);
   });
   return verified;
 }
 /** Never trust the IndexedDB value without signature verification on EVERY restoration. */
 export async function restoreVerifiedOfflineGrant(binding: OfflineGrantBinding, publicKeys: Readonly<Record<string, JsonWebKey>>): Promise<OfflineGrant | null> {
+  const generation = getSessionGeneration();
   const key = keyFor(binding);
   const saved = await transaction<StoredGrant | undefined>('readonly', (store, done) => {
     const req = store.get(key);
     req.onsuccess = () => done(req.result as StoredGrant | undefined);
   });
   if (!saved) return null;
+  if (!isSessionGenerationCurrent(generation) ||
+      (saved.generation !== undefined && saved.generation !== generation) ||
+      (saved.generation === undefined && typeof window !== 'undefined' && localStorage.getItem(GENERATION_REQUIRED_KEY) === '1')) return null;
   try {
-    return await verifyOfflineGrant(saved.token, binding, publicKeys);
+    const verified = await verifyOfflineGrant(saved.token, binding, publicKeys);
+    return isSessionGenerationCurrent(generation) ? verified : null;
   } catch {
-    // Invalid or superseded authorization must not be reused.
-    await forgetOfflineGrant(binding);
+    // Fail closed without deleting a potentially newer replacement.
     return null;
   }
 }

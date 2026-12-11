@@ -51,6 +51,7 @@ import { db } from "../../../lib/db/db";
 import { IS_INDEPENDENT_RUNTIME, isIndependentPwaRoute } from "../../../lib/independent/runtimeMode";
 import { useIndependentPortalIdentity } from "../../../lib/independent/independentPortalContext";
 import { resolveSyncPolicy } from "../../../lib/sync/resolveSyncPolicy";
+import { isTransientSyncFailure } from "../../../lib/sync/syncRecovery";
 import type { EffectiveSyncPolicy } from "../../../lib/sync/syncPolicy";
 import {
   bootstrapPriorityWorkspaceTables,
@@ -323,6 +324,7 @@ function RolePortalShellContent({
     sessionVerified,
     authenticated,
     offline: accountOffline,
+    offlineDeployment,
   } = accountContext;
 
   const [startupPolicy, setStartupPolicy] = useState<EffectiveSyncPolicy | null>(null);
@@ -340,8 +342,9 @@ function RolePortalShellContent({
   }, [accountId, authenticated, sessionVerified, entryRetry, platformPortal]);
   const policyReady = Boolean(accountId && startupPolicy?.accountId === accountId);
   const verifiedOfflineLocal = Boolean(accountOffline && authenticated && !sessionVerified);
+  const verifiedOfflineCloud = verifiedOfflineLocal && offlineDeployment === "cloud";
   const localPolicy = policyReady && (startupPolicy?.mode === "hybrid" || startupPolicy?.mode === "offline") && startupPolicy.allowLocalMutations;
-  const independentWorkspace = Boolean(independentIdentity) || IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute() || Boolean(localPolicy) || verifiedOfflineLocal;
+  const independentWorkspace = !verifiedOfflineCloud && (Boolean(independentIdentity) || IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute() || Boolean(localPolicy) || verifiedOfflineLocal);
 
   const {
     activeMembership,
@@ -741,31 +744,34 @@ function RolePortalShellContent({
     if (independentIdentity) return;
 
     if (
-      sessionVerified &&
+      (sessionVerified || accountOffline) &&
       (!authenticated || !accountId)
     ) {
-      router.replace("/login");
+      if (!navigator.onLine || accountOffline) window.location.replace("/login");
+      else router.replace("/login");
       return;
     }
 
     if (
-      sessionVerified &&
+      (sessionVerified || accountOffline) &&
       authenticated &&
       !canAccess
     ) {
-      router.replace("/select-role");
+      if (!navigator.onLine || accountOffline) window.location.replace("/select-role");
+      else router.replace("/select-role");
       return;
     }
 
     if (
-      sessionVerified &&
+      (sessionVerified || accountOffline) &&
       authenticated &&
       (
         (requireSchool && !effectiveSchoolId) ||
         (requireBranch && !effectiveBranchId)
       )
     ) {
-      router.replace("/select-role");
+      if (!navigator.onLine || accountOffline) window.location.replace("/select-role");
+      else router.replace("/select-role");
     }
   }, [
     accountRestoring,
@@ -773,6 +779,7 @@ function RolePortalShellContent({
     membershipRestored,
     contextLoading,
     sessionVerified,
+    accountOffline,
     authenticated,
     accountId,
     canAccess,
@@ -934,20 +941,17 @@ function RolePortalShellContent({
       900,
     );
 
-    window.addEventListener(
-      "online",
-      start,
-    );
+    window.addEventListener("online", start);
+    const recoveryTimer = window.setInterval(() => {
+      if (navigator.onLine && document.visibilityState === "visible") start();
+    }, 60_000);
 
     return () => {
       disposed = true;
 
       window.clearTimeout(timer);
-
-      window.removeEventListener(
-        "online",
-        start,
-      );
+      window.clearInterval(recoveryTimer);
+      window.removeEventListener("online", start);
     };
   }, [
     authenticated,
@@ -1054,6 +1058,7 @@ function RolePortalShellContent({
     // ordinary page navigation uses the short recent-attempt throttle.
     if (Date.now() - lastAttempt < 30_000 && priorityRetry === 0) return;
 
+    let retryTimer: number | undefined;
     const timer = window.setTimeout(() => {
       if (disposed || !navigator.onLine || !selectedMembership) return;
       if (arePriorityWorkspaceTablesCached(selectedMembership, activeModuleTables)) return;
@@ -1080,6 +1085,12 @@ function RolePortalShellContent({
         priorityAttemptedAt.current.delete(requestKey);
         setPriorityError(error instanceof Error ? error.message : String(error));
         console.warn("[portal] Active-module priority sync failed:", error);
+        if (isTransientSyncFailure(error)) {
+          // Backoff between attempts, never a deadline for a live request.
+          retryTimer = window.setTimeout(() => {
+            if (!disposed && navigator.onLine) setPriorityRetry(value => value + 1);
+          }, 60_000);
+        }
       }).finally(() => {
         if (!disposed) {
           setPriorityPreparing(null);
@@ -1091,6 +1102,7 @@ function RolePortalShellContent({
     return () => {
       disposed = true;
       window.clearTimeout(timer);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       setPriorityPreparing(null);
     };
   }, [
@@ -1593,8 +1605,7 @@ function RolePortalShellContent({
           if (accountOffline || !navigator.onLine) throw new Error("This workspace has not completed its first online school-identity download. Reconnect once to prepare it for offline use.");
           setEntryProgress({ stage: "requesting", title: "Downloading school appearance…",
             detail: "Getting the selected school, branch and settings before entry.", percent: 20 });
-          await startupDeadline(
-            bootstrapPriorityWorkspaceTables(membership, appearanceFoundationTables, {
+          await bootstrapPriorityWorkspaceTables(membership, appearanceFoundationTables, {
               onProgress: (done, total) => {
                 if (cancelled) return;
                 setEntryProgress({ stage: "applying", title: "Saving workspace identity…",
@@ -1602,9 +1613,7 @@ function RolePortalShellContent({
                   percent: total > 0 ? Math.min(90, 20 + Math.round(70 * done / total)) : 75,
                   current: done, total });
               },
-            }),
-            "Workspace identity download",
-          );
+            });
         }
         if (cancelled) return;
         if (appearanceFoundationTables.length &&
@@ -1681,13 +1690,9 @@ function RolePortalShellContent({
 
   const checking = accountOrWorkspaceChecking || firstAppearanceChecking;
   const [appearanceTimedOut, setAppearanceTimedOut] = useState(false);
-  const [accountStartupTimedOut, setAccountStartupTimedOut] = useState(false);
-  useEffect(() => {
-    setAccountStartupTimedOut(false);
-    if (!accountOrWorkspaceChecking) return;
-    const timeout = window.setTimeout(() => setAccountStartupTimedOut(true), 35_000);
-    return () => window.clearTimeout(timeout);
-  }, [accountOrWorkspaceChecking, entryRetry]);
+  // A slow or sleeping API is not a failed session. Keep the recovery UI
+  // for an actual database error, rather than a wall-clock deadline.
+  const accountStartupTimedOut = Boolean(databaseContext.error);
   useEffect(() => {
     setAppearanceTimedOut(false);
     if (!firstAppearanceChecking || !firstDownloadReady) return;
@@ -2138,7 +2143,7 @@ function RolePortalShellContent({
         void refreshAccount().catch(error => console.warn("[portal] Account retry failed", error));
         if (!databaseContext.ready) void databaseContext.retry().catch(error => console.warn("[portal] Database retry failed", error));
       }}
-      onCancel={() => router.replace("/login")}
+      onCancel={() => { if (!navigator.onLine || accountOffline) window.location.replace("/login"); else router.replace("/login"); }}
     />;
   }
   if (checking) {
@@ -2168,7 +2173,7 @@ function RolePortalShellContent({
     return <WorkspaceBootstrapScreen
       error="Your session could not be verified. Check your connection, retry, or sign in again."
       onRetry={() => { void refreshAccount().catch(error => console.warn("[portal] Account verification failed", error)); }}
-      onCancel={() => router.replace("/login")}
+      onCancel={() => { if (!navigator.onLine || accountOffline) window.location.replace("/login"); else router.replace("/login"); }}
     />;
   }
 

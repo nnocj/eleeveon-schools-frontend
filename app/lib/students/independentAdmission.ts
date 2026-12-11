@@ -1,6 +1,7 @@
 /** Independent-only atomic admission allocation. Cloud continues to use its existing server-authoritative path. */
 import { db, type Student } from "../db/db";
 import { createLocal } from "../sync/syncUtils";
+import { assertLocalStudentCapacity } from "../commercial/studentCapacity";
 import { resolveSyncPolicy } from "../sync/resolveSyncPolicy";
 import { formatAdmissionNumber, readAdmissionConfiguration } from "./admissionNumbers";
 
@@ -18,7 +19,16 @@ export async function isIndependentAdmissionAccount(accountId: string): Promise<
 export async function createIndependentStudentWithAdmission(args: {
   accountId: string; schoolId: string; branchId: string; supplied?: string; student: Partial<Student>;
 }) {
+  // Verify signatures before the IndexedDB transaction; re-count inside it to
+  // serialize admissions made concurrently by two tabs of this installation.
+  const capacity = await assertLocalStudentCapacity(args.accountId, 1);
+  if (!capacity.verified || capacity.source !== "independent-certificate") throw new Error("Verify the Independent student allowance before admission.");
   return db.transaction("rw", db.students, db.schoolBranchSettings, async () => {
+    if (capacity.limit !== null) {
+      const active = await db.students.where("accountId").equals(args.accountId).toArray();
+      const used = new Set(active.filter(s => !s.isDeleted && s.accountId === args.accountId).map(s => s.id)).size;
+      if (used >= capacity.limit) throw new Error(`Student limit of ${capacity.limit} reached.`);
+    }
     const cfg = await readAdmissionConfiguration(args.schoolId, args.branchId, args.accountId);
     const rows = await db.students.where("branchId").equals(args.branchId).toArray();
     const occupied = new Set(rows.filter((s: any) => s.schoolId === args.schoolId &&

@@ -1,3 +1,5 @@
+import { assertLocalMutationAllowed } from "../sync/syncMutationPolicy";
+import { captureLocalAccountScope, assertLocalAccountScope, type LocalAccountScope } from "../sync/localAccountGuard";
 import {
   db,
   type Attendance,
@@ -17,6 +19,7 @@ export async function findStudentAttendance(
   studentId: string,
   date: string,
   academicPeriodId?: string,
+  scope?: {accountId:string;schoolId:string;branchId?:string|null},
 ): Promise<Attendance | undefined> {
   const records = await db.attendance
     .where("studentId")
@@ -26,21 +29,34 @@ export async function findStudentAttendance(
   return records.find(
     (item) =>
       !item.isDeleted &&
+      (!scope || (item.accountId===scope.accountId && item.schoolId===scope.schoolId && item.branchId===(scope.branchId??""))) &&
       item.date === date &&
       (!academicPeriodId ||
         item.academicPeriodId === academicPeriodId),
   );
 }
 
+async function authorizeAttendance(context:IdentityMutationContext):Promise<LocalAccountScope> {
+  const scope=captureLocalAccountScope();
+  if(scope.accountId!==context.accountId)throw Error('Attendance account mismatch');
+  await assertLocalMutationAllowed(scope.accountId,'attendance');
+  assertLocalAccountScope(scope);
+  return scope;
+}
 export async function upsertStudentAttendance(
   context: IdentityMutationContext,
   input: AttendanceRecordInput,
 ): Promise<Attendance> {
+  return upsertAuthorizedAttendance(context,input,await authorizeAttendance(context));
+}
+async function upsertAuthorizedAttendance(context:IdentityMutationContext,input:AttendanceRecordInput,scope:LocalAccountScope):Promise<Attendance> {
   const current = await findStudentAttendance(
     input.studentId,
     input.date,
     input.academicPeriodId,
+    context,
   );
+  assertLocalAccountScope(scope);
 
   const note = normalizeAttendanceNote(input.note);
 
@@ -124,6 +140,7 @@ export async function bulkUpsertStudentAttendance(
   context: IdentityMutationContext,
   input: BulkAttendanceInput,
 ): Promise<Attendance[]> {
+  const scope=await authorizeAttendance(context);
   const results: Attendance[] = [];
 
   await db.transaction(
@@ -131,7 +148,8 @@ export async function bulkUpsertStudentAttendance(
     db.attendance,
     async () => {
       for (const item of input.records) {
-        const record = await upsertStudentAttendance(context, {
+        assertLocalAccountScope(scope);
+        const record = await upsertAuthorizedAttendance(context, {
           studentId: item.studentId,
           classId: input.classId,
           academicStructureId: input.academicStructureId,
@@ -146,7 +164,7 @@ export async function bulkUpsertStudentAttendance(
           verifiedAt: context.now ?? Date.now(),
           verifiedByUserId: context.userId ?? null,
           note: item.note,
-        });
+        },scope);
 
         results.push(record);
       }

@@ -6,7 +6,7 @@ import { decryptSchoolArchive, type EncryptedArchive, type SchoolArchive } from 
 import { validateAccountBoundSnapshot } from './backupVerification';
 import { assertDriveSnapshotIsolation } from './driveIsolation';
 
-import { SCHOOL_STORES } from './accountScopedSnapshot';
+import { SNAPSHOT_SCHOOL_STORES } from './accountScopedSnapshot';
 import { inspectMedia } from './mediaIntegrity';
 export type ScopedRestorePreview = {
   accountId: string;
@@ -68,7 +68,7 @@ export async function previewAccountScopedDriveRestore(args: {
   const archive: SchoolArchive = await decryptSchoolArchive(envelope, args.passphrase);
   validateAccountBoundSnapshot(archive, args.databaseName, args.verifiedAccountId);
   assertDriveSnapshotIsolation(archive, args.verifiedAccountId);
-  if(archive.tables.some(t=>!SCHOOL_STORES.has(t.name))) throw new Error('Backup contains non-school stores; inspection only');
+  if(archive.tables.some(t=>!SNAPSHOT_SCHOOL_STORES.has(t.name))) throw new Error('Backup contains non-school stores; inspection only');
   const media=await inspectMedia(archive);
   if(media.corrupted) throw new Error('Recovery blocked: corrupted media');
   const local = await inspectExistingDatabase(args.databaseName);

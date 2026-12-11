@@ -8,6 +8,8 @@
  */
 
 import React, { useState } from "react";
+import { commercialCheckoutPath, parseCommercialSelection, parseCommercialTrialSelection } from "../lib/commercial/publicCatalogue";
+import { beginAuthenticatedSession } from "../lib/auth/sessionGeneration";
 import { useRouter } from "next/navigation";
 
 import { apiRequest, extractToken, saveAuthToken } from "../lib/platformApi";
@@ -73,6 +75,11 @@ export default function RegisterPage() {
     try {
       setLoading(true);
 
+      const params=new URLSearchParams(window.location.search);
+      const selectedCommercial = parseCommercialSelection(params.get("commercialCheckout"));
+      const trialIntent=params.get("commercialTrial");
+      const selectedTrial=parseCommercialTrialSelection(trialIntent);
+      if(trialIntent!==null && (!selectedTrial || params.has("commercialCheckout"))) throw Error("Invalid trial selection. Return to the purchase configurator.");
       const res = await apiRequest<{
         token: string;
         user: {
@@ -96,6 +103,8 @@ export default function RegisterPage() {
         email: form.email.trim().toLowerCase(),
         password: form.password,
         accountName: form.accountName.trim(),
+        ...(selectedCommercial?{selectedPlanId:selectedCommercial.planId}:{}),
+        ...(selectedTrial?{selectedPlanId:selectedTrial.planId,commercialTrial:selectedTrial}:{}),
       }),
       });
 
@@ -108,6 +117,7 @@ export default function RegisterPage() {
         throw new Error("Account created but no login token was returned.");
       }
 
+      beginAuthenticatedSession();
       clearStoredActiveMembership();
       saveAuthToken(token);
       setAccountId(res.user.accountId);
@@ -227,6 +237,9 @@ export default function RegisterPage() {
 
       // Keep Independent selection when registering a new Owner account.
       // This is navigation only; registering does not issue a paid licence.
+      const commercialSelection=parseCommercialSelection(new URLSearchParams(window.location.search).get("commercialCheckout"));
+      if(selectedTrial){window.location.replace("/login");return;}
+      if(commercialSelection){window.location.replace(commercialCheckoutPath(commercialSelection));return;}
       const independentPlanId = new URLSearchParams(window.location.search).get("independentPlanId");
       window.location.replace(independentPlanId && /^[a-zA-Z0-9_-]{1,80}$/.test(independentPlanId)
         ? `/independent/start?planId=${encodeURIComponent(independentPlanId)}` : "/owner");

@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState,type ReactNode} from 'react';
-import StaffSyncReadiness from './StaffSyncReadiness';
+import RenewablePortalPreflight from './RenewablePortalPreflight';
 import IndependentOriginalPortalHost from './IndependentOriginalPortalHost';
 import IndependentBrowserActivation from './IndependentBrowserActivation';
 import {readVerifiedBrowserLicense,independentWorkspaceUrl,listVerifiedBrowserLicenses} from '../../lib/independent/browserLicense';
@@ -15,9 +15,10 @@ import {revalidateIndependentIdentity} from '../../lib/auth/revalidateIndependen
 export default function IndependentRuntimeShell({children}:{children?:ReactNode}) {
  const [license,setLicense]=useState<OfflineLicenseClaims|null>(null);
  const [identity,setIdentity]=useState<VerifiedIndependentIdentity|null>(null);
- const [state,setState]=useState<'loading'|'activate'|'ready'|'signin'|'blocked'>('loading');
+ const [state,setState]=useState<'loading'|'activate'|'ready'|'signin'|'blocked'|'renewable'>('loading');
  const [error,setError]=useState('');
  useEffect(()=>{let alive=true;(async()=>{try {
+   if(new URLSearchParams(window.location.search).get('renewable')==='1'){if(alive)setState('renewable');return;}
    if(new URLSearchParams(window.location.search).get('activate')==='1'){if(alive)setState('activate');return;}
    const verified=await readVerifiedBrowserLicense();
    if(!alive)return;
@@ -32,10 +33,11 @@ export default function IndependentRuntimeShell({children}:{children?:ReactNode}
    if(validation==='signin-required' && navigator.onLine){setState('signin');return;}
    setIdentity(restored);setState('ready');
  }catch(e){if(alive){setError(e instanceof Error?e.message:'Authorization unavailable');setState('blocked');}}})();return()=>{alive=false;};},[]);
+ if(state==='renewable')return <RenewablePortalPreflight/>;
  if(state==='loading')return <main className="min-h-dvh grid place-items-center p-6">Verifying Independent authorization…</main>;
  if(state==='blocked')return <main role="alert" className="p-6"><h1 className="text-xl font-semibold">Independent authorization unavailable</h1><p>{error}</p><p>School records have not been modified.</p></main>;
  if(state==='activate')return <IndependentBrowserActivation onActivated={async claims=>{const all=await listVerifiedBrowserLicenses();const found=all.find(x=>x.claims.accountId===claims.accountId && String(x.claims.licenseId)===String(claims.licenseId));if(!found)throw new Error('Activated licence not found');window.location.replace(independentWorkspaceUrl(found.selector));}}/>;
  if(state==='signin')return <main className="mx-auto max-w-lg p-6"><h1 className="text-xl font-semibold">Central sign-in required</h1><p className="my-3">Sign in once with your Eleeveon email and password while online to enroll this installation for offline access. No additional Independent password is required.</p><a className="underline" href="/login">Continue to Eleeveon sign-in</a></main>;
  if(!license||!identity)return null;
- return <><StaffSyncReadiness key={identity.grant.membershipId} identity={identity}/><IndependentOriginalPortalHost identity={identity} license={license} onLogout={()=>void performAtomicLogout({redirectTo:'/login'})}/></>;
+ return <IndependentOriginalPortalHost identity={identity} license={license} onLogout={()=>void performAtomicLogout({redirectTo:'/login'})}/>;
 }

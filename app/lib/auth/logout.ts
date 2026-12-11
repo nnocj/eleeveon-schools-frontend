@@ -14,6 +14,7 @@ import { clearAccountId } from "../sync/syncConfig";
 import { stopSynchronizationForLogout } from "../sync/syncEngine";
 import { disconnectRealtime } from "../realtime/realtimeClient";
 import { lockLocalSession } from "../independent/localStaffAuth";
+import { forgetCloudOfflineSession } from "./cloudOfflineSession";
 import { forgetAllOfflineGrants } from "./offlineGrantStore";
 import { clearSharedAccessToken } from "./sharedAccessToken";
 import { clearCachedSyncPolicy } from "../sync/syncPolicyCache";
@@ -22,6 +23,7 @@ export const LOGOUT_EVENT_NAME = "eleeveon:atomic-logout";
 let activeLogoutPromise: Promise<void> | null = null;
 
 const AUTH_SESSION_KEYS = [
+  "eleeveon-renewable-session-v1",
   "eleeveon_local_workspace_account", "eleeveon_offline_session_meta_v1", "eleeveon_auth_token", "eleeveon_access_token", "accessToken", "token", "authToken",
   "eleeveon_auth_user", "eleeveon_auth_account", "eleeveon_account_user",
   "eleeveon_account_info", "eleeveon_user_memberships", "eleeveon_open_workspace",
@@ -60,6 +62,7 @@ export function performAtomicLogout(options: AtomicLogoutOptions = {}) {
   activeLogoutPromise = (async () => {
     if (!isLogoutInProgress()) markLogoutInProgress(true);
     incrementSessionGeneration();
+    forgetCloudOfflineSession();
     stopSynchronizationForLogout();
     // Best-effort server refresh-session revocation; local logout must work offline.
     if (typeof navigator !== "undefined" && navigator.onLine) {

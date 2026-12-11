@@ -14,6 +14,7 @@ import {
 } from "./lib/auth/activeMembership";
 import type { UserMembership } from "./lib/auth/roleRedirect";
 import { calculateStudentPrice, type StudentPricing } from "./lib/commercial/studentPricing";
+import PublicPurchaseConfigurator from "./components/commercial/PublicPurchaseConfigurator";
 
 type Capability = {
   icon: string;
@@ -467,10 +468,14 @@ function ThemeToggle({
 }
 
 export default function Home() {
+  useEffect(() => {
+    if (navigator.onLine === false) window.location.replace("/launch");
+  }, []);
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [themeReady, setThemeReady] = useState(false);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [hasPublishedConfigurations,setHasPublishedConfigurations]=useState(false);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState("");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("termly");
@@ -583,7 +588,8 @@ export default function Home() {
           });
 
         if (!cancelled) {
-          setPlans(activePlans);
+          setHasPublishedConfigurations(activePlans.some(plan=>plan.metadata?.publicCommercialConfigured===true));
+          setPlans(activePlans.filter(plan=>plan.metadata?.publicCommercialConfigured!==true));
         }
       } catch (error) {
         if (!cancelled) {
@@ -1168,7 +1174,7 @@ export default function Home() {
           </div>
 
           <div className="mt-10 rounded-3xl border border-white/15 bg-white/7 p-5 text-sm leading-6 text-white/70 dark:border-zinc-200 dark:bg-zinc-50 dark:text-zinc-600">
-            Select an Independent licence from the pricing cards to review its
+            Select an Independent licence in the available purchase options to review its
             one-time package and sign in or register. Cloud subscriptions retain
             the existing payment flow. Independent licence payments remain
             unavailable until verified perpetual checkout and installer delivery are ready.
@@ -1195,7 +1201,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="inline-flex w-full rounded-full border border-zinc-200 bg-white p-1 shadow-sm sm:w-auto dark:border-white/10 dark:bg-zinc-900">
+            {(!hasPublishedConfigurations||plans.length>0)&&<div className="inline-flex w-full rounded-full border border-zinc-200 bg-white p-1 shadow-sm sm:w-auto dark:border-white/10 dark:bg-zinc-900">
               {(["termly", "monthly", "yearly"] as BillingCycle[]).map((cycle) => (
                 <button
                   key={cycle}
@@ -1210,10 +1216,11 @@ export default function Home() {
                   {cycle === "termly" ? "Termly · 4 months" : cycle}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
-
-          <div className="mt-8 grid gap-5 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start dark:border-white/10 dark:bg-zinc-900">
+          <PublicPurchaseConfigurator apiBase={API_BASE_URL}/>
+          {hasPublishedConfigurations&&plans.length>0&&<h3 className="mt-10 text-xl font-semibold">Existing packages and checkout</h3>}
+          {(!hasPublishedConfigurations||plans.length>0)&&<div className="mt-8 grid gap-5 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start dark:border-white/10 dark:bg-zinc-900">
             <div>
               <label htmlFor="school-student-count" className="block text-sm font-semibold">How many student places would you like to prepay?</label>
               <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">Choose the student capacity you want to purchase, even before enrolling your first student. The server confirms the final amount at checkout.</p>
@@ -1249,7 +1256,7 @@ export default function Home() {
               )}
               <a href="#published-packages" className="mt-4 inline-flex text-sm font-semibold text-[#2f6fed] hover:underline">Compare all package benefits ↓</a>
             </div>
-          </div>
+          </div>}
 
           <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {PLATFORM_BENEFITS.map((benefit, index) => (
@@ -1570,7 +1577,7 @@ export default function Home() {
                     : "Three packages are shown at a time."}
               </p>
             </div>
-          ) : (
+          ) : hasPublishedConfigurations ? null : (
             <div className="mt-12 rounded-3xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-white/15 dark:bg-zinc-900">
               <h3 className="font-semibold">
                 Packages are being prepared

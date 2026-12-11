@@ -19,6 +19,7 @@
  *   Authorization MUST also be checked in backend & synchronization endpoints.
  */
 
+import { staffDisplayImage } from "../../lib/independent/staffRecoveryImages";
 import BranchViewportPortal from "../../components/role-portals/shell/BranchViewportPortal";
 import BranchReportPreview from "../../components/role-portals/shell/BranchReportPreview";
 import React, { useEffect, useMemo, useState } from "react";
@@ -174,7 +175,7 @@ function fallbackMediaValue(
   if (mediaIdField && hasOwn(row, mediaIdField) && !idOf(row[mediaIdField]))
     return "";
 
-  return safeRecordMediaValue(row[stringField]);
+  return staffDisplayImage(row, stringField) || safeRecordMediaValue(row[stringField]);
 }
 
 function idOf(value: unknown): string {

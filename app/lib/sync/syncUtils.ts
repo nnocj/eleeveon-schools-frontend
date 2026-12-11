@@ -22,7 +22,6 @@
 import { journalPortalWrite } from "../independent/portalJournalWrite";
 import { db } from "../db/db";
 import {
-  assertAccountId,
   createFallbackUuid,
   getAccountId,
   getDeviceId,
@@ -32,6 +31,8 @@ import {
 import { isSyncTable, SyncTableName } from "./syncTables";
 import { scheduleLocalWriteSync } from "./syncScheduler";
 import { publishLocalWrite } from "./syncEvents";
+import { assertLocalMutationAllowed } from "./syncMutationPolicy";
+import { captureLocalAccountScope, assertLocalAccountScope, assertLocalRecordAccount, assertImmutableLocalIdentity, belongsToLocalAccount, localAccountScopeCurrent } from "./localAccountGuard";
 
 export type SyncableRecord = Record<string, any> & {
   /**
@@ -445,10 +446,12 @@ export async function createLocal<T extends SyncableRecord>(
   tableName: SyncTableName | string,
   data: T,
 ) {
-  assertAccountId();
-
+  const scope = captureLocalAccountScope();
+  await assertLocalMutationAllowed(scope.accountId, String(tableName));
+  assertLocalAccountScope(scope);
   const table = getSyncTable(tableName);
   const prepared = prepareSyncData(data);
+  assertLocalRecordAccount(prepared, scope.accountId);
 
   /**
    * All current local-first tables use `id` as their stable primary key.
@@ -466,7 +469,12 @@ export async function createLocal<T extends SyncableRecord>(
 
   prepared.id = id;
 
-  if (!await journalPortalWrite(String(tableName), String(prepared.accountId), id, undefined, prepared)) await table.add(prepared);
+  assertLocalAccountScope(scope);
+  if (!await journalPortalWrite(String(tableName), scope.accountId, id, undefined, prepared)) {
+    assertLocalAccountScope(scope);
+    await table.add(prepared);
+  }
+  if (!localAccountScopeCurrent(scope)) return undefined;
 
   publishLocalWrite({
     accountId: prepared.accountId,
@@ -477,17 +485,37 @@ export async function createLocal<T extends SyncableRecord>(
     String(tableName),
   );
 
-  return table.get(id);
+  const saved = await table.get(id);
+  return localAccountScopeCurrent(scope) && belongsToLocalAccount(saved, scope.accountId) ? saved : undefined;
 }
 
 export async function updateLocal<T extends SyncableRecord>(tableName: SyncTableName | string, id: string, patch: Partial<T>) {
-  assertAccountId();
+  const scope = captureLocalAccountScope();
+  await assertLocalMutationAllowed(scope.accountId, String(tableName));
+  assertLocalAccountScope(scope);
   const table = getSyncTable(tableName);
   const existing = await table.get(id);
+  assertLocalAccountScope(scope);
   if (!existing) throw new Error(`${tableName} record #${id} was not found.`);
+  assertLocalRecordAccount(existing, scope.accountId);
 
+  assertImmutableLocalIdentity(existing, patch);
   const prepared = prepareSyncData({ ...existing, ...patch } as T, existing);
-  if (!await journalPortalWrite(String(tableName), String(prepared.accountId), id, existing, prepared)) await table.update(id, prepared);
+  assertLocalRecordAccount(prepared, scope.accountId);
+  if (!await journalPortalWrite(String(tableName), scope.accountId, id, existing, prepared)) {
+    assertLocalAccountScope(scope);
+    await db.transaction("rw", table, async () => {
+      const current = await table.get(id);
+      assertLocalAccountScope(scope);
+      assertLocalRecordAccount(current, scope.accountId);
+      // Refuse stale writes instead of overwriting an edit committed by another tab.
+      if (current.version !== existing.version || current.updatedAt !== existing.updatedAt || current.isDeleted !== existing.isDeleted) {
+        throw new Error("This record changed while it was being edited. Reload it and try again.");
+      }
+      await table.update(id, prepared);
+    });
+  }
+  if (!localAccountScopeCurrent(scope)) return undefined;
 
   publishLocalWrite({
     accountId: prepared.accountId,
@@ -498,17 +526,35 @@ export async function updateLocal<T extends SyncableRecord>(tableName: SyncTable
     String(tableName),
   );
 
-  return table.get(id);
+  const saved = await table.get(id);
+  return localAccountScopeCurrent(scope) && belongsToLocalAccount(saved, scope.accountId) ? saved : undefined;
 }
 
 export async function softDeleteLocal(tableName: SyncTableName | string, id: string) {
-  assertAccountId();
+  const scope = captureLocalAccountScope();
+  assertLocalMutationAllowed(scope.accountId);
   const table = getSyncTable(tableName);
   const existing = await table.get(id);
+  assertLocalAccountScope(scope);
   if (!existing) throw new Error(`${tableName} record #${id} was not found.`);
+  assertLocalRecordAccount(existing, scope.accountId);
 
   const prepared = prepareSoftDelete(existing);
-  if (!await journalPortalWrite(String(tableName), String(prepared.accountId), id, existing, prepared)) await table.update(id, prepared);
+  assertLocalRecordAccount(prepared, scope.accountId);
+  if (!await journalPortalWrite(String(tableName), scope.accountId, id, existing, prepared)) {
+    assertLocalAccountScope(scope);
+    await db.transaction("rw", table, async () => {
+      const current = await table.get(id);
+      assertLocalAccountScope(scope);
+      assertLocalRecordAccount(current, scope.accountId);
+      // Refuse stale writes instead of overwriting an edit committed by another tab.
+      if (current.version !== existing.version || current.updatedAt !== existing.updatedAt || current.isDeleted !== existing.isDeleted) {
+        throw new Error("This record changed while it was being edited. Reload it and try again.");
+      }
+      await table.update(id, prepared);
+    });
+  }
+  if (!localAccountScopeCurrent(scope)) return undefined;
 
   publishLocalWrite({
     accountId: prepared.accountId,
@@ -519,7 +565,8 @@ export async function softDeleteLocal(tableName: SyncTableName | string, id: str
     String(tableName),
   );
 
-  return table.get(id);
+  const saved = await table.get(id);
+  return localAccountScopeCurrent(scope) && belongsToLocalAccount(saved, scope.accountId) ? saved : undefined;
 }
 
 export async function restoreLocal(tableName: SyncTableName | string, id: string) {
@@ -527,9 +574,12 @@ export async function restoreLocal(tableName: SyncTableName | string, id: string
 }
 
 export async function listActiveLocal<T = any>(tableName: SyncTableName | string, filter?: Partial<Record<keyof T, any>>) {
+  let scope;
+  try { scope = captureLocalAccountScope(); } catch { return []; }
   const table = getSyncTable(tableName);
   let rows = await table.toArray();
-  rows = rows.filter(isActiveRecord);
+  if (!localAccountScopeCurrent(scope)) return [];
+  rows = rows.filter((row: any) => belongsToLocalAccount(row, scope.accountId) && isActiveRecord(row));
 
   if (filter) {
     rows = rows.filter((row: any) =>
@@ -541,6 +591,8 @@ export async function listActiveLocal<T = any>(tableName: SyncTableName | string
 }
 
 export async function countPendingSync() {
+  let scope;
+  try { scope = captureLocalAccountScope(); } catch { return 0; }
   let count = 0;
 
   const { SYNC_TABLES } = await import("./syncTables");
@@ -552,7 +604,8 @@ export async function countPendingSync() {
     const table = (db as any)[tableName];
     if (!table) continue;
     const rows = await table.toArray();
-    count += rows.filter((row: any) => shouldPush(row, tableName)).length;
+    if (!localAccountScopeCurrent(scope)) return 0;
+    count += rows.filter((row: any) => belongsToLocalAccount(row, scope.accountId) && shouldPush(row, tableName)).length;
   }
 
   return count;

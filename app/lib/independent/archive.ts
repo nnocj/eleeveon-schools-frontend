@@ -11,6 +11,8 @@ export type SchoolArchive = {
   indexedDBVersion: number;
   tables: TableArchive[];
   notes: string[];
+  /** Managed recovery only: committed receipt evidence captured with school records. */
+  journalBaseline?: import("./snapshotJournalBaseline").SnapshotJournalBaseline;
 };
 export type EncryptedArchive = {
   format: "eleeveon-independent-encrypted";

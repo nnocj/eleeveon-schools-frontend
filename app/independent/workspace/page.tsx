@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import IndependentOriginalPortalHost from "../../components/independent/IndependentOriginalPortalHost";
 import { restoreVerifiedIndependentIdentity, type VerifiedIndependentIdentity } from "../../lib/auth/independentVerifiedIdentity";
 import { readVerifiedBrowserLicense, type VerifiedBrowserLicense } from "../../lib/independent/browserLicense";
@@ -10,7 +9,6 @@ import { setAccountId } from "../../lib/sync/syncConfig";
 
 /** Shared portal host: no separate Independent business pages or local passwords. */
 export default function IndependentWorkspacePage() {
-  const router = useRouter();
   const [state, setState] = useState<{identity: VerifiedIndependentIdentity; license: VerifiedBrowserLicense} | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
@@ -39,11 +37,11 @@ export default function IndependentWorkspacePage() {
   if (error || !state) return <main role="alert" style={{padding:24, maxWidth:640, margin:"auto"}}>
     <h2>Workspace needs attention</h2><p>{error || "Authorization unavailable."}</p>
     <p>Local school records have not been changed.</p>
-    <button onClick={() => router.replace("/login")}>Sign in to renew access</button>
+    <button onClick={() => window.location.replace("/login")}>Sign in to renew access</button>
   </main>;
   return <IndependentOriginalPortalHost
     identity={state.identity}
     license={state.license.claims}
-    onLogout={() => { clearStoredActiveMembership(); router.replace("/login"); }}
+    onLogout={() => { clearStoredActiveMembership(); window.location.replace("/login"); }}
   />;
 }

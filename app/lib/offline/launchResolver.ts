@@ -1,6 +1,8 @@
 /** Local launch resolution. Stored preferences are NEVER a grant of access. */
 import { collectUserMemberships, getPortalPathByRole, normalizeMemberships, type UserMembership } from "../auth/roleRedirect";
 
+import { getStoredActiveMembership } from "../auth/activeMembership";
+
 export type LaunchCandidate = {
   accountId: string;
   membership: UserMembership;
@@ -27,6 +29,7 @@ export function resolveSavedLaunch(args: {
   accountId: string | null | undefined;
   user: unknown;
   account: unknown;
+  verifiedOffline?: boolean;
 }): LaunchCandidate | null {
   if (typeof window === "undefined") return null;
   const accountId = clean(args.accountId);
@@ -35,7 +38,13 @@ export function resolveSavedLaunch(args: {
   try {
     const raw = localStorage.getItem("eleeveon_open_workspace");
     if (raw) opened = JSON.parse(raw);
-  } catch { return null; }
+  } catch { /* a damaged navigation preference does not invalidate a signed session */ }
+  // A sole-role login may have saved the active membership before the shell
+  // wrote its full workspace preference. Both are only lookup hints.
+  if (!opened?.membership || !opened.membershipId) {
+    const stored = getStoredActiveMembership();
+    if (stored) opened = { membership: stored, membershipId: identity(stored) };
+  }
   if (!opened?.membership || !opened.membershipId) return null;
   if (clean(opened.membership.accountId) && clean(opened.membership.accountId) !== accountId) return null;
 
@@ -43,10 +52,11 @@ export function resolveSavedLaunch(args: {
   // Do NOT infer authorization from the saved workspace itself.
   const authorized = normalizeMemberships([
     ...collectUserMemberships(args.user),
-    ...collectUserMemberships(args.account),
+    ...(args.verifiedOffline ? [] : collectUserMemberships(args.account)),
   ]).filter(usable);
   const match = authorized.find((membership) => {
-    if (clean(membership.accountId) && clean(membership.accountId) !== accountId) return false;
+    if (args.verifiedOffline ? clean(membership.accountId) !== accountId :
+        (clean(membership.accountId) && clean(membership.accountId) !== accountId)) return false;
     if (identity(membership) !== clean(opened?.membershipId)) {
       // Old persisted membership IDs are usually the raw UUID.
       if (!membership.id || clean(membership.id) !== clean(opened?.membershipId)) return false;

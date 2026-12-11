@@ -1322,6 +1322,7 @@ export default function AssessmentEntries() {
       let savedCount = 0;
       let clearedCount = 0;
       let lockedCount = 0;
+      let unsupportedNewScores = 0;
 
       for (const row of studentScoreRows) {
         const studentId = idOf((row.student as any).id);
@@ -1374,9 +1375,9 @@ export default function AssessmentEntries() {
           } as Partial<AssessmentEntry>;
 
           if (staffScope) {
-            if (!existing?.id) continue; // New scores are not supported by the application adapter yet.
-            if (Number(existing.score) === Number(value)) continue;
-            await queuePortalScore(staffScope, existing, {
+            if (!existing?.id && process.env.NEXT_PUBLIC_ELEEVEON_STAFF_NEW_SCORE_TEST_ACCOUNT !== accountId) { unsupportedNewScores += 1; continue; }
+            if (existing?.id && Number(existing.score) === Number(value)) continue;
+            await queuePortalScore(staffScope, existing?.id ? existing : undefined, {
               studentId, classId: idOf((currentClassSubject as any).classId),
               subjectId: idOf((currentClassSubject as any).subjectId), assessmentId: itemId,
               academicPeriodId, classSubjectId: idOf((currentClassSubject as any).id), score: Number(value),
@@ -1397,7 +1398,7 @@ export default function AssessmentEntries() {
       }
 
       if (staffScope) {
-        showToast("success", `Queued ${savedCount} existing score changes; not yet applied. New scores and deletions are unsupported.`);
+        showToast("success", `Queued ${savedCount} score changes; not yet applied.${unsupportedNewScores ? ` ${unsupportedNewScores} new scores skipped (pilot disabled).` : ""} Deletions are unsupported.`);
         return;
       }
       await load();

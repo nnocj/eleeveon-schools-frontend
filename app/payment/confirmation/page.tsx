@@ -39,7 +39,7 @@ export default function PaymentConfirmationPage(){
           if(!settle.ok)throw new Error(String(payload?.message||"Activation requires review. No further charge was made."));
           if(payload.applied===true && payload.status==="applied"){
             try{sessionStorage.removeItem(QUOTE_KEY)}catch{}
-            setResult({stage:"active",message:"Payment verified and your Standard subscription is activated.",quoteId,reference});return;
+            setResult({stage:"active",message:"Payment verified and your subscription is activated.",quoteId,reference});return;
           }
         }
       }
@@ -76,6 +76,7 @@ export default function PaymentConfirmationPage(){
       {result.quoteId?<p style={{fontSize:12,overflowWrap:"anywhere",opacity:.75}}>Quotation: {result.quoteId}</p>:null}
       {result.reference?<p style={{fontSize:12,overflowWrap:"anywhere",opacity:.75}}>Paystack reference: {result.reference}</p>:null}
       <div style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:24}}>
+        <Link href="/commercial/subscribe" style={{textDecoration:"underline",alignSelf:"center"}}>Recover configured checkout</Link>
         <Link href="/owner" style={{background:"#1d4ed8",color:"#fff",padding:"12px 16px",borderRadius:12,fontWeight:700,textDecoration:"none"}}>Open Owner portal</Link>
         <button type="button" disabled={busy} onClick={()=>void verify()} style={{border:"1px solid #64748b",borderRadius:12,padding:"12px 16px",background:"transparent",color:"inherit",fontWeight:700,cursor:"pointer"}}>{busy?"Verifying…":"Check again"}</button>
       </div>

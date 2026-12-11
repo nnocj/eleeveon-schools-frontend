@@ -30,6 +30,7 @@ import {
 import { apiClient } from "../../lib/api/apiClient";
 import { useAccount } from "../../context/account-context";
 import { useSettings } from "../../context/settings-context";
+import CommercialRulesEditor from "./CommercialRulesEditor";
 
 type Props = {
   navigate?: (key: string) => void;
@@ -151,6 +152,7 @@ type SubscriptionRow = {
 
 type PlanFormState = {
   id?: string;
+  savedUpdatedAt?: string;
   name: string;
   code: string;
   description: string;
@@ -476,6 +478,7 @@ const normalizePlan = (value: any): PlanRow | null => {
 
 const planToForm = (plan: PlanRow): PlanFormState => ({
   id: plan.id,
+  savedUpdatedAt: plan.updatedAt,
   name: plan.name || "",
   code: plan.code || "",
   description: plan.description || "",
@@ -983,6 +986,18 @@ export default function DeveloperPlans({ navigate }: Props) {
     } finally {
       setSaving(false);
     }
+  };
+
+  const setPublication = async (publish: boolean) => {
+    if (!form.id || !form.savedUpdatedAt || saving) return;
+    if (!window.confirm(publish ? "Publish the last saved public rules as quotation-only options? Unsaved changes will not be published. Save first if you have edited this package." : "Withdraw the published configuration? Existing subscriptions and licenses will not be changed.")) return;
+    try {
+      setSaving(true); setMessage(null);
+      await apiClient(`/billing/plans/${form.id}/commercial-publication`, {method:"POST",body:{publish,expectedUpdatedAt:form.savedUpdatedAt}});
+      await load(true); setFormOpen(false);
+      setMessage({tone:"success",text:publish?"Saved public rules published for quotations.":"Published commercial configuration withdrawn."});
+    } catch(error) { setMessage({tone:"error",text:error instanceof Error?error.message:"Unable to change publication."}); }
+    finally {setSaving(false);}
   };
 
   const togglePlan = async (plan: PlanRow) => {
@@ -1793,6 +1808,12 @@ export default function DeveloperPlans({ navigate }: Props) {
                   <option value="public">Publish for public visitors</option><option value="private">Private — developer only</option>
                 </select></label>
                 <p style={{opacity:.7,fontSize:12,marginTop:8}}>Complimentary/pilot and private-hosted plans are never listed publicly. Student-priced checkout remains disabled until verified enrollment billing is connected.</p>
+              </section>
+              <CommercialRulesEditor value={form.originalMetadata.commercialRulesV1} context={{deploymentMode:form.deploymentMode,licenseModel:form.licenseModel,maxStudents:numberOrNull(form.maxStudents),currency:form.currency.trim().toUpperCase()||"GHS"}} onChange={rules=>setForm(s=>({...s,originalMetadata:{...s.originalMetadata,commercialRulesV1:rules}}))}/>
+              <section className="dp-form-section">
+                <div className="dp-section-title"><h3>Public commercial catalogue</h3><p>Save the package first, then reopen it to publish the saved public rules. Draft rule changes never replace a published snapshot automatically. Publishing captures the saved package feature flags. Feature changes require republishing before new configured purchases. Checkout availability depends on the configured environment.</p></div>
+                <p style={{fontSize:12}}> {form.originalMetadata.commercialPublishedV1 ? `Last published: ${String(form.originalMetadata.commercialPublishedV1.publishedAt || "Unknown")}. Availability also depends on current package status, visibility, limits and published feature configuration.` : "No published configuration."}</p>
+                <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}}><button type="button" className="dp-secondary-button" disabled={!form.id||!form.savedUpdatedAt||saving} onClick={()=>void setPublication(true)}>Publish saved public rules</button><button type="button" className="dp-secondary-button" disabled={!form.id||!form.savedUpdatedAt||saving||!form.originalMetadata.commercialPublishedV1} onClick={()=>void setPublication(false)}>Withdraw configuration</button></div>
               </section>
               <section className="dp-form-section">
                 <div className="dp-section-title">

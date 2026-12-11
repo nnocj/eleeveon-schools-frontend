@@ -3,7 +3,7 @@ import { apiClient } from '../api/apiClient';
 import { requireJournalOwner } from './journalAudit';
 import { writerCredential } from './journalWriter';
 import { captureSchoolDatabase } from './databaseSnapshot';
-import { SCHOOL_STORES } from './accountScopedSnapshot';
+import { SNAPSHOT_SCHOOL_STORES } from './accountScopedSnapshot';
 import { assertDriveSnapshotIsolation } from './driveIsolation';
 import { recordRevision } from './recordRevision';
 import { ATOMIC_QUEUE_STORE } from './atomicJournalQueue';
@@ -24,8 +24,8 @@ export async function captureWriterRecoveryEvidence(db:Dexie,accountId:string,si
   return navigator.locks.request('eleeveon-authoritative-commit:'+accountId,{signal},async()=>navigator.locks.request('eleeveon-drive-outbox:'+accountId,{signal},async()=>{
     signal?.throwIfAborted();
     const before=await readWriterRecoveryStatus(accountId,signal);
-    const snapshot=await captureSchoolDatabase(db.name,accountId);
-    const tables=snapshot.tables.filter(t=>SCHOOL_STORES.has(t.name)).sort((a,b)=>a.name.localeCompare(b.name));
+    const snapshot=await captureSchoolDatabase(db.name,accountId,{selection:SNAPSHOT_SCHOOL_STORES,excludedPopulated:[]});
+    const tables=snapshot.tables.filter(t=>SNAPSHOT_SCHOOL_STORES.has(t.name)).sort((a,b)=>a.name.localeCompare(b.name));
     if(!tables.length)throw Error('No school tables');
     assertDriveSnapshotIsolation({...snapshot,tables},accountId);
     const fingerprint=await recordRevision({accountId,tables});

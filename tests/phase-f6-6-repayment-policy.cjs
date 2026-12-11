@@ -1,0 +1,7 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');const root=path.resolve(__dirname,'..');
+const out=ts.transpileModule(fs.readFileSync(path.join(root,'app/lib/commercial/publicCatalogue.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS},reportDiagnostics:true});assert.equal(out.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);const m={exports:{}};new Function('module','exports','require',out.outputText)(m,m.exports,require);const {parseCommercialSelection,commercialCheckoutPath,quoteMatches}=m.exports;const q={planId:'p',version:'v1',acquisition:'installments',period:'once',students:null};let n=0;function test(name,fn){fn();n++;console.log('PASS',name);}
+const label=m.exports.flexRepaymentPolicyLabel;
+test('all repayment options have distinct accurate customer descriptions',()=>{assert.match(label('through_grace'),/grace deadline/);assert.match(label('until_due'),/due date/);assert.match(label('after_settlement'),/full verified settlement/);});
+test('older quotes display legacy policy and invalid policy is not presented as valid',()=>{assert.equal(label(undefined),label('through_grace'));assert.match(label(null),/unavailable/);assert.match(label('unknown'),/unavailable/);});
+test('repayment policy cannot be submitted through the customer URL',()=>assert.equal(parseCommercialSelection(JSON.stringify({...q,repaymentPolicy:'through_grace'})),null));
+console.log(`Phase F6.6 frontend: ${n} isolated groups passed.`);

@@ -395,6 +395,7 @@ function CloudSelectRolePage() {
     verifying,
     sessionVerified,
     authenticated,
+    offline,
   } = useAccount() as any;
 
   const {
@@ -413,14 +414,12 @@ function CloudSelectRolePage() {
     useState<string | null>(null);
 
   const memberships = useMemo(() => {
-    // Never union arbitrary persisted roles with an available account identity.
-    // Cached roles are a navigation fallback only when the account payload is thin.
-    const accountRoles = [
-      ...collectUserMemberships(account),
-      ...collectUserMemberships(user),
-    ];
-    const merged = accountRoles.length ? accountRoles :
-      (authenticated && user ? collectStoredMemberships() : []);
+    // Only the verified user's memberships authorize role navigation.
+    // Account-level membership lists or cached backups may contain other users' roles.
+    const verifiedAccount = user?.accountId;
+    const merged = authenticated && verifiedAccount ? collectUserMemberships(user)
+      .filter(m => m.id && (!m.accountId || m.accountId === verifiedAccount))
+      .map(m => ({ ...m, accountId: verifiedAccount })) : [];
 
     const unique = uniqueMemberships(merged);
 
@@ -432,7 +431,7 @@ function CloudSelectRolePage() {
     }
 
     return unique;
-  }, [account, user, authenticated]);
+  }, [account, user, authenticated, offline]);
 
   const workspaceNames =
     useWorkspaceDisplayNames(memberships);
@@ -465,10 +464,11 @@ function CloudSelectRolePage() {
     }
 
     if (
-      sessionVerified &&
+      (sessionVerified || offline || !navigator.onLine) &&
       (!authenticated || !user)
     ) {
-      router.replace("/login");
+      if (offline || !navigator.onLine) window.location.replace("/login");
+      else router.replace("/login");
     }
   }, [
     restoring,
@@ -476,6 +476,7 @@ function CloudSelectRolePage() {
     verifying,
     sessionVerified,
     authenticated,
+    offline,
     user,
     router,
   ]);

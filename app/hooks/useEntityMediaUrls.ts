@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { staffDisplayImage } from "../lib/independent/staffRecoveryImages";
 import { resolveOwnerMediaUrl } from "../lib/media/mediaAssetUtils";
 
 export type EntityMediaField = {
@@ -101,7 +102,7 @@ export function useEntityMediaUrls<T extends Record<string, any>>(input: {
               }).catch(() => "");
 
               fieldUrls[field.fieldKey] =
-                resolved || safeLegacyUrl(row[fallbackKey]);
+                resolved || staffDisplayImage(row, fallbackKey) || safeLegacyUrl(row[fallbackKey]);
             }),
           );
 

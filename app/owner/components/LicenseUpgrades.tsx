@@ -1,0 +1,35 @@
+"use client";
+import { useEffect, useRef, useState } from 'react';
+import { apiRequest } from '../../lib/platformApi';
+import { provisionBrowserLicense } from '../../lib/independent/browserLicense';
+import { getSessionGeneration, isSessionGenerationCurrent, subscribeToSessionGeneration } from '../../lib/auth/sessionGeneration';
+
+type Quote={id:string;licenseId:string;packageName:string;type:string;versionRange?:{majorVersion:number;minimumAppVersion:string;maximumAppVersion:string};fromVersion:string|null;toVersion:string|null;newLimits:Record<string,unknown>|null;amount:number;currency:string;status:string;expiresAt:string;paymentId:string|null;canStart:boolean;canResume:boolean;canRecover:boolean};
+type Catalogue={accountId:string;enabled:boolean;offers:Quote[]};
+function checkoutUrl(value:unknown){try{const u=new URL(String(value));return u.protocol==='https:'&&u.hostname==='checkout.paystack.com'&&!u.username&&!u.password&&!u.port?u.href:null;}catch{return null;}}
+export default function LicenseUpgrades({accountId}:{accountId:string}){
+  const [catalogue,setCatalogue]=useState<Catalogue|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[invalid,setInvalid]=useState(false),[renewId,setRenewId]=useState<string|null>(null);
+  const generation=useRef<number|null>(null), sequence=useRef(0), working=useRef(false);
+  useEffect(()=>{generation.current=getSessionGeneration();const invalidate=()=>{sequence.current++;setCatalogue(null);setInvalid(true);setRenewId(null);setBusy(false);setError('');setNotice('');};const unsubscribe=subscribeToSessionGeneration(invalidate);const storage=()=>{if(generation.current!==null&&!isSessionGenerationCurrent(generation.current))invalidate();};window.addEventListener('storage',storage);return()=>{sequence.current++;generation.current=null;unsubscribe();window.removeEventListener('storage',storage);};},[]);
+  async function run(action:'load'|'checkout'|'verify'|'renew',q?:Quote){
+    const g=generation.current;if(working.current||invalid||g===null||!isSessionGenerationCurrent(g))return;
+    if(action!=='load'&&action!=='renew'&&(!q||!catalogue?.enabled))return;
+    if(action==='renew'&&!renewId)return;
+    if(action==='checkout'&&!(q?.canStart||q?.canResume))return;
+    if(action==='verify'&&!q?.canRecover)return;
+    if(action==='checkout'&&!window.confirm(`Start TEST checkout for ${q!.currency} ${q!.amount.toLocaleString()}? Use test payment credentials only. If interrupted, recover the same quotation from this view.`))return;
+    const seq=++sequence.current;const current=()=>seq===sequence.current&&isSessionGenerationCurrent(g);working.current=true;setBusy(true);setError('');setNotice('');
+    try{
+      if(action==='checkout'&&q){const r=await apiRequest<{accountId:string;paymentId:string;authorizationUrl:string|null;recoveryRequired:boolean}>(`/licenses/owned-upgrades/${encodeURIComponent(q.id)}/checkout`,{method:'POST'});if(!current())return;if(r.accountId!==accountId)throw Error('Account mismatch.');const url=checkoutUrl(r.authorizationUrl);if(url){window.location.assign(url);return;}setNotice(`Payment ${r.paymentId} requires recovery. Do not start another payment.`);}
+      if(action==='verify'&&q){const r=await apiRequest<{accountId:string;offerId:string;licenseId:string;status:string;paymentId:string}>(`/licenses/owned-upgrades/${encodeURIComponent(q.id)}/verify`,{method:'POST'});if(!current())return;if(r.accountId!==accountId||r.offerId!==q.id||r.licenseId!==q.licenseId||r.status!=='applied'||r.paymentId!==q.paymentId)throw Error('Upgrade could not be confirmed. Recover the existing payment.');setRenewId(r.licenseId);setNotice('Upgrade applied. Renew the signed browser certificate before relying on the new rights offline.');}
+      if(action==='renew'&&renewId){const result=await provisionBrowserLicense(accountId,renewId);if(!current())return;if(!result)throw Error('Certificate renewal unavailable. Keep your original records and retry online.');setRenewId(null);setNotice('Signed certificate renewed. Reopen your authorized workspace online to refresh its authorization.');}
+      const data=await apiRequest<Catalogue>('/licenses/owned-upgrades',{cache:'no-store'});if(!current())return;if(data.accountId!==accountId||!Array.isArray(data.offers))throw Error('Upgrade catalogue account mismatch.');setCatalogue(data);
+    }catch(e){if(current()){setCatalogue(null);setError(e instanceof Error?e.message:'Request failed. Reload quotations before continuing.');}}
+    finally{working.current=false;if(current())setBusy(false);}
+  }
+  return <section className="ba-list" aria-label="License upgrades"><div className="ba-slim-notice"><h3>License upgrades</h3><p>Review Developer-issued upgrade quotations. Payment is available only in the explicitly enabled test environment. After returning from Paystack, open Owner → Billing → License upgrades, load quotations and verify the same payment.</p><button type="button" className="billing-package-action" disabled={busy||invalid} onClick={()=>void run('load')}>{busy?'Contacting services…':'Load quotations'}</button>{invalid&&<p role="alert">Session changed. Reopen this view.</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{renewId&&<button type="button" className="billing-package-action" disabled={busy||invalid} onClick={()=>void run('renew')}>Renew this browser certificate</button>}</div>
+  {catalogue&&!catalogue.enabled&&<p className="ba-slim-notice">Self-service upgrade payments are disabled. Contact Eleeveon for commercial assistance.</p>}
+  {catalogue?.offers.length===0&&<p className="ba-slim-notice">No upgrade quotations found.</p>}
+  {catalogue?.offers.map(q=><article className="billing-row" key={q.id}><span className="billing-row-main"><strong>{q.packageName} · {q.type.replace(/_/g,' ')}</strong><small>{q.fromVersion??'Current version'}{q.toVersion?` → ${q.toVersion}`:''} · {q.status.replace(/_/g,' ')}</small><small>{q.currency} {q.amount.toLocaleString()} · Expires {new Date(q.expiresAt).toLocaleString()}</small>{q.versionRange&&<small>Purchased version range: {q.versionRange.minimumAppVersion} – {q.versionRange.maximumAppVersion}. Test entitlement only; separate hosted releases are not included.</small>}{q.newLimits&&Object.entries(q.newLimits).map(([k,v])=><small key={k}>{k}: {v===null?'Unlimited':String(v)}</small>)}{q.paymentId&&<small style={{overflowWrap:'anywhere'}}>Payment: {q.paymentId}</small>}{(q.canStart||q.canResume)&&<button type="button" className="billing-package-action" disabled={busy||invalid} onClick={()=>void run('checkout',q)}>{q.canResume?"Resume test checkout":"Start test checkout"}</button>}{q.canRecover&&<button type="button" className="billing-package-action" disabled={busy||invalid} onClick={()=>void run('verify',q)}>Verify / recover payment</button>}{!q.canStart&&!q.canRecover&&q.status==='quoted'&&<small>Not eligible for this self-service pilot. Contact Eleeveon.</small>}</span></article>)}
+  </section>;
+}

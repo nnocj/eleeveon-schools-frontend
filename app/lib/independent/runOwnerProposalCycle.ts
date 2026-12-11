@@ -1,3 +1,4 @@
+import {getSessionGeneration,isSessionGenerationCurrent} from '../auth/sessionGeneration';
 import {claimJournalWriter} from './journalWriter';
 import type Dexie from 'dexie';
 import {runJournalCycle} from './runJournalCycle';
@@ -9,30 +10,29 @@ import {flushAtomicJournalQueue} from './flushAtomicJournalQueue';
 
 /** Experimental single authoritative Owner browser only. */
 export async function runOwnerProposalCycle(db:Dexie,accountId:string,signal:AbortSignal){
- if(!navigator.locks)throw Error('Web Locks required');
+ const generation=getSessionGeneration();const guard=()=>{signal.throwIfAborted();if(!isSessionGenerationCurrent(generation))throw Error('Owner session changed');};
+ guard();if(db.name.includes('_staff_recovery_v1_')||!navigator.locks)throw Error('Owner workspace and Web Locks required');
  return navigator.locks.request('eleeveon-owner-proposal-cycle:'+accountId,{signal},async()=>{
-  await requireJournalOwner(accountId);
-  await claimJournalWriter(accountId,signal);
-  const identity=await restoreVerifiedIndependentIdentity();
+  guard();await requireJournalOwner(accountId);guard();
+  await claimJournalWriter(accountId,signal);guard();
+  const identity=await restoreVerifiedIndependentIdentity();guard();
   if(!identity||identity.accountId!==accountId||identity.grant.role!=='owner'||!identity.grant.installationId)throw Error('Verified Owner installation required');
-  const initial=await runJournalCycle(db,accountId,signal);
-  const key=await loadJournalKey(accountId);
+  const initial=await runJournalCycle(db,accountId,signal);guard();
+  const key=await loadJournalKey(accountId);guard();
   if(!key)throw Error('Journal key unavailable');
   let page:string|undefined, applied=0, blocked=0, duplicates=0, uploaded=0;
   const seen=new Set<string>();
   do{
-   signal.throwIfAborted();
-   await requireJournalOwner(accountId);
-   const current=await restoreVerifiedIndependentIdentity();
+   guard();await requireJournalOwner(accountId);guard();
+   const current=await restoreVerifiedIndependentIdentity();guard();
    if(!current||current.accountId!==accountId||current.grant.role!=='owner'||current.grant.installationId!==identity.grant.installationId)throw Error('Owner session changed');
-   const result=await processStaffProposals(db,accountId,identity.grant.installationId,key,signal,page);
+   const result=await processStaffProposals(db,accountId,identity.grant.installationId,key,signal,page);guard();
    for(const row of result.results){if(row.status==='applied')applied++;else if(row.status==='blocked')blocked++;else duplicates++;}
-   signal.throwIfAborted();
-   await requireJournalOwner(accountId);
-   uploaded+=await flushAtomicJournalQueue(db,accountId,signal);
+   guard();await requireJournalOwner(accountId);guard();
+   uploaded+=await flushAtomicJournalQueue(db,accountId,signal);guard();
    page=result.nextPageToken||undefined;
    if(page){if(seen.has(page)||seen.size>=100)throw Error('Proposal pagination limit');seen.add(page);}
   }while(page);
-  return {initial,applied,blocked,duplicates,uploaded};
+  guard();return {initial,applied,blocked,duplicates,uploaded};
  });
 }

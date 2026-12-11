@@ -17,9 +17,13 @@
  */
 
 import React, { useEffect, useState } from "react";
+import {parseRenewableLoginIntent} from "../lib/commercial/renewableCheckout";
+import { commercialCheckoutPath, parseCommercialSelection } from "../lib/commercial/publicCatalogue";
 
 import { useRouter } from "next/navigation";
 import { resolveSyncPolicy } from "../lib/sync/resolveSyncPolicy";
+import { requireCurrentIndependentGrantGeneration } from "../lib/auth/offlineGrantStore";
+import { forgetCloudOfflineSession } from "../lib/auth/cloudOfflineSession";
 import { beginAuthenticatedSession } from "../lib/auth/sessionGeneration";
 import { clearCachedSyncPolicy } from "../lib/sync/syncPolicyCache";
 import { enrollOfflineGrantAfterLogin } from "../lib/auth/enrollOfflineGrantAfterLogin";
@@ -263,17 +267,18 @@ function openPath(router: ReturnType<typeof useRouter>, path: string) {
 // ======================================================
 
 import { useAccount } from "../context/account-context";
+import { resolveSavedLaunch } from "../lib/offline/launchResolver";
 
 export default function LoginPage() {
   const router = useRouter();
   const restoredAccount = useAccount();
   useEffect(() => {
     if (!restoredAccount.authenticated || !restoredAccount.offline || !restoredAccount.user) return;
-    const role = restoredAccount.user.role;
-    if (role === "super_admin" || role === "branch_admin" || role === "teacher") {
-      router.replace(getPortalPathByRole(role));
-    }
-  }, [restoredAccount.authenticated, restoredAccount.offline, restoredAccount.user, router]);
+    const saved = resolveSavedLaunch({ accountId: restoredAccount.accountId,
+      user: restoredAccount.user, account: restoredAccount.account, verifiedOffline: true });
+    window.location.replace(saved?.route || "/select-role");
+  }, [restoredAccount.authenticated, restoredAccount.offline, restoredAccount.user,
+      restoredAccount.accountId, restoredAccount.account]);
   const [form, setForm] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -283,6 +288,7 @@ export default function LoginPage() {
 
   const submit = async () => {
     if (loading) return;
+    if (!navigator.onLine) return alert("Connect to the internet to sign in. A previously authorized workspace can be reopened without signing in again.");
     if (!form.email.trim()) return alert("Enter your email address");
     if (!form.password.trim()) return alert("Enter your password");
 
@@ -314,6 +320,8 @@ export default function LoginPage() {
 
       if (!memberships.length) throw new Error("No active membership was returned by the server. Contact your administrator.");
       beginAuthenticatedSession();
+      forgetCloudOfflineSession();
+      requireCurrentIndependentGrantGeneration();
       clearStoredActiveMembership();
       localStorage.removeItem("eleeveon_open_workspace");
       sessionStorage.removeItem("eleeveon_open_workspace");
@@ -323,6 +331,20 @@ export default function LoginPage() {
       saveAuthToken(token);
       setAccountId(res.user.accountId);
       saveLoginContext(res, memberships);
+      // Pilot-only routing discovery before legacy grant enrollment. A routing
+      // hint never grants access. Purchase handoffs remain unchanged.
+      const query = new URLSearchParams(window.location.search);
+      const renewablePilot = process.env.NEXT_PUBLIC_ELEEVEON_MANAGED_RECOVERY_TEST_ACCOUNT === res.user.accountId;
+      if (renewablePilot && !query.has("commercialCheckout") && !query.has("renewableCheckout") && !query.has("independentPlanId") && role !== "developer" && role !== "platform_team") {
+        const entry = await apiRequest<{available:boolean;accountId?:string;userId?:string}>("/auth/renewable-entry", {cache:"no-store"});
+        if (entry?.available === true) {
+          if (entry.accountId !== res.user.accountId || entry.userId !== res.user.id) throw new Error("Renewable account discovery mismatch");
+          openPath(router, "/commercial/renewable-session?auto=1");
+          return;
+        }
+        if (entry?.available !== false) throw new Error("Renewable account discovery unavailable");
+      }
+
       // Enroll a signed offline grant only after central authentication succeeds.
       // Enrollment failure must be visible; it must never be mistaken for offline readiness.
       try {
@@ -346,6 +368,16 @@ export default function LoginPage() {
         }
       }
 
+      // Commercial handoff carries configuration only, never price or arbitrary return URL.
+      const commercialIntent=new URLSearchParams(window.location.search).get("commercialCheckout");
+      const commercialSelection=parseCommercialSelection(commercialIntent);
+      const commercialOwner=memberships.find(m=>["super_admin","owner"].includes(String(m.role??""))&&m.active!==false);
+      const renewableIntent=parseRenewableLoginIntent(query.get("renewableCheckout"));
+      if(renewableIntent && commercialOwner){setStoredActiveMembership(commercialOwner);openPath(router,renewableIntent);return;}
+      if(commercialIntent && commercialOwner && (commercialSelection||commercialIntent==="recover"||commercialIntent==="recover-purchase"||commercialIntent==="recover-flex")){
+        setStoredActiveMembership(commercialOwner);
+        openPath(router,commercialIntent==="recover-flex"?"/commercial/flex":commercialIntent==="recover-purchase"?"/commercial/purchase":commercialCheckoutPath(commercialSelection??undefined));return;
+      }
       // Explicit public Independent-plan handoff. Only a selected plan ID is accepted;
       // never accept a caller-supplied return URL or bypass membership authorization.
       const independentPlanId = new URLSearchParams(window.location.search).get("independentPlanId");

@@ -26,6 +26,7 @@
  * - NestJS and synchronization must independently enforce the same restrictions.
  */
 
+import {queuePortalAttendance} from "../../lib/independent/queuePortalAttendance";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {useTeacherWorkspaceAccess,verifyTeacherClassAssignment} from "../../hooks/useTeacherWorkspaceAccess";
 import { useRouter } from "next/navigation";
@@ -1211,11 +1212,16 @@ export default function StudentAttendance() {
   };
 
   const saveDaily = async () => {
+    const managed=db.name.includes("_staff_recovery_v1_");
+    if(managed&&process.env.NEXT_PUBLIC_ELEEVEON_STAFF_ATTENDANCE_TEST_ACCOUNT!==accountId)throw Error("Managed attendance synchronization is not enabled.");
+    if(managed&&studentViews.some(item=>!dailyDrafts[item.id]&&attendanceByStudent.get(item.id)?.id))throw Error("Attendance deletion is not supported by managed synchronization.");
+    let queued=0;
     for (const item of studentViews) {
       const status = dailyDrafts[item.id];
       const existing = attendanceByStudent.get(item.id) as any;
 
       if (!status) {
+        if(managed){if(existing?.id)throw Error("Attendance deletion is not supported by managed synchronization.");continue;}
         if (existing?.id) {
           await softDeleteLocal(
             "attendance",
@@ -1228,6 +1234,10 @@ export default function StudentAttendance() {
       // Do not rewrite unchanged marks: each updateLocal creates sync work.
       if (existing?.id && existing.status === status) continue;
 
+      if(managed){
+        if(status!=="present"&&status!=="absent"&&status!=="late")throw Error("Only present, absent and late marks are supported by managed synchronization.");
+        await queuePortalAttendance(String(accountId),schoolId,branchId,{studentId:item.id,classId,academicStructureId:structureId,academicPeriodId:periodId,date,status});queued++;continue;
+      }
       const payload: Partial<Attendance> = {
         accountId: accountId ?? undefined,
         schoolId,
@@ -1254,9 +1264,11 @@ export default function StudentAttendance() {
         );
       }
     }
+    return managed?queued:null;
   };
 
   const saveTerm = async () => {
+    if(db.name.includes("_staff_recovery_v1_"))throw Error("Managed term attendance totals are not supported yet.");
     for (const item of studentViews) {
       const draft =
         termDrafts[item.id] || normalizeTermDraft();
@@ -1372,7 +1384,8 @@ export default function StudentAttendance() {
       setSaving(true);
 
       if (entryMode === "daily") {
-        await saveDaily();
+        const queued=await saveDaily();
+        if(queued!==null){notify("success",`${queued} daily attendance changes queued; awaiting authoritative publication.`);return;}
       } else {
         await saveTerm();
       }
@@ -1718,6 +1731,7 @@ export default function StudentAttendance() {
 
     try {
       setExcelBusy(true);
+      if(db.name.includes("_staff_recovery_v1_"))throw Error("Managed attendance Excel import is not supported yet.");
 
       const context = attendanceExcelContext();
       const reference =
@@ -1792,6 +1806,7 @@ export default function StudentAttendance() {
     }
     try {
       setExcelBusy(true);
+      if(db.name.includes("_staff_recovery_v1_"))throw Error("Managed attendance Excel import is not supported yet.");
 
       const context = attendanceExcelContext();
       const currentScope = [

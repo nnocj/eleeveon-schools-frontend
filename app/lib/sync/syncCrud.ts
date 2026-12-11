@@ -20,6 +20,7 @@ import {
   updateLocal,
 } from "./syncUtils";
 import { SyncTableName } from "./syncTables";
+import { captureLocalAccountScope, belongsToLocalAccount, localAccountScopeCurrent } from "./localAccountGuard";
 
 export type ScopeFilter = {
   accountId?: string | null;
@@ -43,9 +44,11 @@ export async function listRecords<T = any>(tableName: SyncTableName, scope?: Sco
 }
 
 export async function getRecord<T = any>(tableName: SyncTableName, id: string) {
+  let scope;
+  try { scope = captureLocalAccountScope(); } catch { return null; }
   const table = getSyncTable(tableName);
   const record = await table.get(id);
-  return record && isActiveRecord(record) ? (record as T) : null;
+  return localAccountScopeCurrent(scope) && belongsToLocalAccount(record, scope.accountId) && isActiveRecord(record) ? (record as T) : null;
 }
 
 export async function createRecord<T extends SyncableRecord>(tableName: SyncTableName, data: T) {
@@ -66,11 +69,14 @@ export async function restoreRecord(tableName: SyncTableName, id: string) {
 
 export function watchRecords<T = any>(tableName: SyncTableName, scope?: ScopeFilter) {
   const table = getSyncTable(tableName);
-
+  let captured: ReturnType<typeof captureLocalAccountScope> | null = null;
+  try { captured = captureLocalAccountScope(); } catch { /* no authorized workspace */ }
   return liveQuery(async () => {
+    if (!captured || !localAccountScopeCurrent(captured)) return [] as T[];
     const rows = await table.toArray();
+    if (!localAccountScopeCurrent(captured)) return [] as T[];
     return rows
-      .filter(isActiveRecord)
+      .filter((row: any) => belongsToLocalAccount(row, captured!.accountId) && isActiveRecord(row))
       .filter((row: any) => matchesScope(row, scope)) as T[];
   });
 }
@@ -83,6 +89,7 @@ export function useLocalRecords<T = any>(tableName: SyncTableName, scope?: Scope
   const scopeKey = JSON.stringify(scope || {});
 
   useEffect(() => {
+    setRecords([]);
     setLoading(true);
     setError(null);
 

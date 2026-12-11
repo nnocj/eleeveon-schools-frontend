@@ -24,6 +24,9 @@
  */
 
 import { db } from "../db";
+import { isTransientSyncFailure } from "./syncRecovery";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
+import { getAccountId } from "./syncConfig";
 
 import {
   assertAccountId,
@@ -313,25 +316,33 @@ function isNetworkError(error: unknown) {
   const value = error as any;
 
   return (
-    value instanceof TypeError ||
+    isTransientSyncFailure(error) || Number(value?.status ?? value?.statusCode) >= 500 || value instanceof TypeError ||
     /failed to fetch|network|offline|connection|timeout/i.test(
       String(value?.message || ""),
     )
   );
 }
 
+function matchesSentRevision(row: any, sent: SyncPushRecord): boolean {
+  return !!row && row.id === sent.localId && row.accountId === sent.accountId &&
+    Number(row.version) === sent.version && Number(row.updatedAt) === sent.updatedAt &&
+    Boolean(row.isDeleted) === sent.isDeleted && shouldPush(row, sent.tableName);
+}
+
 async function markRecordError(record: SyncPushRecord, message: string) {
   const table = (db as any)[record.tableName];
   if (!table) return;
 
-  const existing = await table.get(record.localId).catch(() => null);
-  if (!existing) return;
-
-  await table.update(record.localId, markSyncError(existing, message));
+  await db.transaction("rw", table, async () => {
+    const existing = await table.get(record.localId);
+    if (!matchesSentRevision(existing, record)) return;
+    await table.update(record.localId, { synced: SYNC_STATUS_VALUE.ERROR, syncError: message });
+  });
 }
 
 async function applyPushResult(
   result: PushResponseItem,
+  sent: SyncPushRecord,
   accountId: string,
   deviceId: string,
   accumulator: PushAccumulator,
@@ -345,7 +356,8 @@ async function applyPushResult(
     return;
   }
 
-  const existing = await table.get(result.localId).catch(() => null);
+  await db.transaction("rw", table, async () => {
+  const existing = await table.get(result.localId);
 
   if (!existing || existing.accountId !== accountId) {
     accumulator.errors.push(
@@ -353,6 +365,10 @@ async function applyPushResult(
     );
     return;
   }
+
+  // The user may have edited or deleted this row during the request.
+  // Only acknowledge exactly the revision that was sent.
+  if (!matchesSentRevision(existing, sent)) return;
 
   if (!result.ok) {
     if (result.conflictId) accumulator.conflicts++;
@@ -385,6 +401,7 @@ async function applyPushResult(
 
   await table.update(result.localId, patch);
   accumulator.pushed++;
+  });
 }
 
 async function sendPushBatch(
@@ -392,7 +409,9 @@ async function sendPushBatch(
   accountId: string,
   deviceId: string,
   accumulator: PushAccumulator,
+  generation: number,
 ): Promise<void> {
+  if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) throw new Error("Session changed during push.");
   if (!batch.length) return;
 
   accumulator.batches++;
@@ -404,7 +423,10 @@ async function sendPushBatch(
     });
 
     for (const result of response.results || []) {
-      await applyPushResult(result, accountId, deviceId, accumulator);
+      if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) throw new Error("Session changed during push.");
+      const sent = batch.find(record => record.tableName === result.tableName && record.localId === result.localId);
+      if (!sent) { accumulator.errors.push("Unexpected record in push acknowledgement."); continue; }
+      await applyPushResult(result, sent, accountId, deviceId, accumulator);
     }
 
     // Apply authoritative student admission numbers after the normal sync
@@ -414,7 +436,7 @@ async function sendPushBatch(
     if ((response.results || []).some((result) => result.tableName === "students" && result.ok)) {
       try {
         await applyAdmissionSyncConfirmations(
-          response.results || [],
+          (response.results || []).filter(result => batch.some(sent => sent.tableName === result.tableName && sent.localId === result.localId)),
           accountId,
         );
       } catch (error) {
@@ -442,6 +464,7 @@ async function sendPushBatch(
       await markRecordError(record, message);
     }
   } catch (error: any) {
+    if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) throw error;
     if (isRequestTooLargeError(error) && batch.length > 1) {
       const middle = Math.ceil(batch.length / 2);
 
@@ -449,14 +472,14 @@ async function sendPushBatch(
         batch.slice(0, middle),
         accountId,
         deviceId,
-        accumulator,
+        accumulator, generation,
       );
 
       await sendPushBatch(
         batch.slice(middle),
         accountId,
         deviceId,
-        accumulator,
+        accumulator, generation,
       );
 
       return;
@@ -673,7 +696,9 @@ export async function pushSync(options?: {
   }
 
   const deviceId = getDeviceId();
+  const generation = getSessionGeneration();
   const collected = await collectPendingSyncRecords({ accountId });
+  if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) throw new Error("Session changed during push collection.");
 
   const accumulator: PushAccumulator = {
     pushed: 0,
@@ -700,6 +725,7 @@ export async function pushSync(options?: {
     };
   }
 
+  if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) throw new Error("Session changed before push.");
   const plan = createPushBatches(collected.records, accountId, deviceId);
 
   for (const oversized of plan.oversized) {
@@ -714,8 +740,9 @@ export async function pushSync(options?: {
 
   for (const batch of plan.batches) {
     try {
-      await sendPushBatch(batch, accountId, deviceId, accumulator);
+      await sendPushBatch(batch, accountId, deviceId, accumulator, generation);
     } catch (error) {
+      if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId) throw error;
       if (isNetworkError(error)) break;
     }
   }

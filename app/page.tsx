@@ -1713,12 +1713,11 @@ export default function Home() {
                 Built as part of Eleeveon Systems
               </p>
               <h2 className="mt-4 max-w-3xl text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
-                Schools today. Learning experiences next.
+                Part of the wider Eleeveon ecosystem.
               </h2>
               <p className="mt-5 max-w-2xl text-lg leading-8 text-white/70 dark:text-zinc-600">
-                Eleeveon Schools forms the operational foundation for a wider
-                education ecosystem, including public school websites and the
-                future Eleeveon Learn platform.
+                Eleeveon Schools is part of a wider technology ecosystem spanning
+                learning, interactive worlds, creation tools and developer technology.
               </p>
 
               <div className="mt-8 flex flex-wrap gap-3 text-sm">
@@ -1752,7 +1751,7 @@ export default function Home() {
             <div>
               <p className="text-sm font-semibold">Eleeveon Systems</p>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Building thoughtful technology for education.
+                Technology for learning, creation and exploration.
               </p>
             </div>
           </div>
@@ -1765,11 +1764,13 @@ export default function Home() {
               Eleeveon
             </a>
             <a
-              href="https://websites.eleeveon.com"
+              href="https://eleeveon.com/schools/websites"
               className="hover:text-zinc-950 dark:hover:text-white"
             >
               School Websites
             </a>
+            <a href="https://eleeveon.com/products" className="hover:text-zinc-950 dark:hover:text-white">All products</a>
+            <a href="https://eleeveon.com/downloads" className="hover:text-zinc-950 dark:hover:text-white">Downloads</a>
             <a
               href="#pricing"
               className="hover:text-zinc-950 dark:hover:text-white"

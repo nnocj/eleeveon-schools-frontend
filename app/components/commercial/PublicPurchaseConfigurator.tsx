@@ -11,7 +11,8 @@ const unique=<T,>(values:T[])=>Array.from(new Set(values));
 const initial:Selection={deployment:'',acquisition:'',period:'',capacity:'limited',students:'100',planId:''};
 async function json<T>(response:Response):Promise<T>{const data=await response.json();if(!response.ok)throw Error(typeof data?.message==='string'?data.message:'Unable to retrieve current commercial information.');return data as T;}
 function PublishedFeatures({flags}:{flags:unknown}){
- const rows=publishedFeatureRows(flags);
+ // Hide deferred marketing features without changing the catalogue or quotation checks.
+ const rows=publishedFeatureRows(flags)?.filter(row=>!(/website|public presence|communicat|announcement|messaging|calendar|transport|health office|inventory/i.test(row.label)));
  if(!rows)return <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">Published feature details are not available for this configuration. Confirm included features before purchasing.</p>;
  return <div className="mt-4 text-sm"><h4 className="font-semibold">Configured package features</h4><ul className="mt-2 grid gap-1 sm:grid-cols-2">{rows.map(row=><li key={row.label} className="flex justify-between gap-2"><span>{row.label}</span><span className={row.included?'font-medium':'text-zinc-500 dark:text-zinc-400'}>{row.included?'Included':'Not included'}</span></li>)}</ul><p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Base package configuration only. Actual availability depends on deployment, supported modules, account authorization and applicable overrides.</p></div>;
 }

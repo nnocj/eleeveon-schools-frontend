@@ -112,10 +112,6 @@ const PLAN_FEATURE_LABELS: Record<string, string> = {
   attendance: "Student and staff attendance",
   identityCards: "ID cards and digital passes",
   identitySafety: "Pickup, visitors & school safety",
-  transport: "School transport management",
-  schoolWebsites: "Professional school website",
-  communications: "Announcements and communication",
-  calendarScheduling: "Calendar and timetable tools",
   parentPortal: "Parent portal",
   studentPortal: "Student portal",
   teacherPortal: "Teacher workspace",
@@ -130,14 +126,10 @@ const PLAN_FEATURE_ORDER: PlanFeatureKey[] = [
   "attendance",
   "identityCards",
   "identitySafety",
-  "schoolWebsites",
-  "communications",
-  "calendarScheduling",
   "parentPortal",
   "studentPortal",
   "teacherPortal",
   "finance",
-  "transport",
   "advancedAnalytics",
   "apiAccess",
 ];
@@ -146,7 +138,7 @@ const PLATFORM_BENEFITS = [
   {
     title: "Reduce repeated work",
     description:
-      "Enter school information once and reuse it across reports, portals, identity tools and public websites.",
+      "Enter school information once and reuse it across reports, portals and identity tools.",
   },
   {
     title: "Keep working through weak internet",
@@ -196,12 +188,6 @@ const CAPABILITIES: Capability[] = [
     description:
       "Support attendance, identity cards, QR workflows, access points, pickup, visitors and future verification systems.",
   },
-  {
-    icon: "↗",
-    title: "Public school websites",
-    description:
-      "Extend approved school data into professional websites that remain connected to the same Eleeveon infrastructure.",
-  },
 ];
 
 const WORKSPACES = [
@@ -227,7 +213,7 @@ const WORKSPACES = [
   },
   {
     label: "Parent",
-    detail: "Children, reports and communication",
+    detail: "Children and reports",
   },
 ];
 
@@ -271,6 +257,12 @@ function humanizeFeatureKey(key: string): string {
   );
 }
 
+// Presentation only: do not change entitlements or quote validation.
+function isDeferredPublicFeature(key: string): boolean {
+  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return /website|publicpresence|communicat|announcement|messaging|calendar|transport|healthoffice|inventory/.test(normalized);
+}
+
 function planFeatureLabels(plan: Plan): string[] {
   const known = PLAN_FEATURE_ORDER.filter((key) =>
     planFeatureEnabled(plan, key),
@@ -287,7 +279,7 @@ function planFeatureLabels(plan: Plan): string[] {
       ),
     ]),
   )
-    .filter((key) => !PLAN_FEATURE_ORDER.includes(key))
+    .filter((key) => !PLAN_FEATURE_ORDER.includes(key) && !isDeferredPublicFeature(String(key)))
     .map((key) => humanizeFeatureKey(String(key)));
 
   return [...known, ...extras];
@@ -878,12 +870,6 @@ export default function Home() {
             >
               Pricing
             </a>
-            <a
-              href="#ecosystem"
-              className="transition hover:text-zinc-950 dark:hover:text-white"
-            >
-              Ecosystem
-            </a>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -994,14 +980,12 @@ export default function Home() {
                     </p>
                   </div>
 
-                  <div className="relative z-10 mt-16 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="relative z-10 mt-16 grid grid-cols-2 gap-3">
                     {[
                       ["Records", "Students · Staff · Classes"],
                       ["Academics", "Assessment · Reports"],
                       ["Operations", "Attendance · Identity"],
                       ["People", "Role-based workspaces"],
-                      ["Communication", "News · Calendar"],
-                      ["Public presence", "School websites"],
                     ].map(([title, detail]) => (
                       <div
                         key={title}
@@ -1610,137 +1594,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="relative z-10 mx-auto w-full max-w-7xl px-5 py-24 sm:px-8">
-        <div className="grid gap-14 lg:grid-cols-[0.9fr_1.1fr]">
-          <div>
-            <p className="text-sm font-semibold text-[#2f6fed]">
-              One complete core
-            </p>
-            <h2 className="mt-3 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
-              The essentials should not feel like upgrades.
-            </h2>
-            <p className="mt-5 text-lg leading-8 text-zinc-600 dark:text-zinc-300">
-              Students, staff, classes, assessments, reports, attendance,
-              communication and focused role workspaces belong to one connected
-              school foundation.
-            </p>
 
-            <div className="mt-8 rounded-3xl border border-zinc-200 bg-zinc-50 p-6 dark:border-white/10 dark:bg-white/5">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                Growth without replacement
-              </p>
-              <p className="mt-3 text-lg font-semibold">
-                Start with the capacity you need today.
-              </p>
-              <p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                When enrolment or branch count increases, move to the next
-                package while retaining the same records, users and reports.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            {[
-              ["Reports & broadsheets", "Assessment structures, grading, reusable report templates and school-ready exports."],
-              ["Offline continuity", "Keep essential work available during weak or unavailable internet, where enabled."],
-              ["Connected portals", "Focused owner, administrator, teacher, student and parent experiences."],
-              ["School identity", "ID cards, digital passes, pickup, visitor and future verification workflows."],
-              ["Public website", "A professional school presence connected to approved Eleeveon information."],
-              ["Multi-branch growth", "Expand school operations without changing the platform or rebuilding records."],
-            ].map(([title, description]) => (
-              <article
-                key={title}
-                className="rounded-3xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-zinc-900/60"
-              >
-                <div className="h-1.5 w-10 rounded-full bg-[#2f6fed]" />
-                <h3 className="mt-5 font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                  {description}
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-20">
-          <div className="max-w-3xl">
-            <p className="text-sm font-semibold text-[#2f6fed]">
-              Optional services
-            </p>
-            <h2 className="mt-3 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
-              Add only the operations your school actually runs.
-            </h2>
-            <p className="mt-5 text-lg leading-8 text-zinc-600 dark:text-zinc-300">
-              Keep the core clear, then activate specialist services as the
-              school grows. Final prices should be published only after each
-              service is production-ready.
-            </p>
-          </div>
-
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ["Transport", "Routes, vehicles, stops and parent visibility.", "Planned"],
-              ["Health Office", "Restricted medical records and visit history.", "Planned"],
-              ["Inventory", "Stock, suppliers, school items and internal requests.", "Planned"],
-              ["Eleeveon Learn", "Connected learning experiences, content and assessment.", "Coming soon"],
-            ].map(([title, description, status]) => (
-              <article
-                key={title}
-                className="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 dark:border-white/10 dark:bg-white/5"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="font-semibold">{title}</h3>
-                  <span className="rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-400">
-                    {status}
-                  </span>
-                </div>
-                <p className="mt-3 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                  {description}
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="ecosystem" className="relative z-10 px-5 pb-24 sm:px-8">
-        <div className="mx-auto max-w-7xl overflow-hidden rounded-4xl bg-zinc-950 px-6 py-16 text-white sm:px-10 lg:px-16 dark:bg-white dark:text-zinc-950">
-          <div className="grid items-end gap-10 lg:grid-cols-[1fr_auto]">
-            <div>
-              <p className="text-sm font-semibold text-white/60 dark:text-zinc-500">
-                Built as part of Eleeveon Systems
-              </p>
-              <h2 className="mt-4 max-w-3xl text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
-                Part of the wider Eleeveon ecosystem.
-              </h2>
-              <p className="mt-5 max-w-2xl text-lg leading-8 text-white/70 dark:text-zinc-600">
-                Eleeveon Schools is part of a wider technology ecosystem spanning
-                learning, interactive worlds, creation tools and developer technology.
-              </p>
-
-              <div className="mt-8 flex flex-wrap gap-3 text-sm">
-                <span className="rounded-full border border-white/15 px-4 py-2 text-white/80 dark:border-zinc-200 dark:text-zinc-700">
-                  Eleeveon Schools
-                </span>
-                <span className="rounded-full border border-white/15 px-4 py-2 text-white/80 dark:border-zinc-200 dark:text-zinc-700">
-                  School Websites
-                </span>
-                <span className="rounded-full border border-white/15 px-4 py-2 text-white/55 dark:border-zinc-200 dark:text-zinc-500">
-                  Eleeveon Learn · Coming soon
-                </span>
-              </div>
-            </div>
-
-            <Link
-              href="/login"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-zinc-950 transition hover:-translate-y-0.5 hover:bg-zinc-200 dark:bg-zinc-950 dark:text-white dark:hover:bg-zinc-800"
-            >
-              Open workspace
-              <ArrowIcon />
-            </Link>
-          </div>
-        </div>
-      </section>
 
       <footer className="relative z-10 border-t border-zinc-200 dark:border-white/10">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between">
@@ -1760,12 +1614,6 @@ export default function Home() {
               className="hover:text-zinc-950 dark:hover:text-white"
             >
               Eleeveon
-            </a>
-            <a
-              href="https://eleeveon.com/schools/websites"
-              className="hover:text-zinc-950 dark:hover:text-white"
-            >
-              School Websites
             </a>
             <a href="https://eleeveon.com/products" className="hover:text-zinc-950 dark:hover:text-white">All products</a>
             <a href="https://eleeveon.com/about" className="hover:text-zinc-950 dark:hover:text-white">About Eleeveon</a>

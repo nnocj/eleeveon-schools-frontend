@@ -503,7 +503,8 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("eleeveon-public-theme");
+    let saved: string | null = null;
+    try { saved = window.localStorage.getItem("eleeveon-public-theme"); } catch {}
     const initial: ThemeMode =
       saved === "dark" || saved === "light"
         ? saved
@@ -511,8 +512,6 @@ export default function Home() {
           ? "dark"
           : "light";
 
-    document.documentElement.classList.toggle("dark", initial === "dark");
-    document.documentElement.style.colorScheme = initial;
     setTheme(initial);
     setThemeReady(true);
   }, []);
@@ -617,9 +616,7 @@ export default function Home() {
 
   const toggleTheme = () => {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
-    document.documentElement.classList.toggle("dark", next === "dark");
-    document.documentElement.style.colorScheme = next;
-    window.localStorage.setItem("eleeveon-public-theme", next);
+    try { window.localStorage.setItem("eleeveon-public-theme", next); } catch {}
     setTheme(next);
   };
 
@@ -841,7 +838,7 @@ export default function Home() {
   };
 
   return (
-    <main className="min-h-screen overflow-hidden bg-white text-zinc-950 selection:bg-zinc-950 selection:text-white dark:bg-zinc-950 dark:text-white dark:selection:bg-white dark:selection:text-zinc-950">
+    <main data-eleeveon-public-theme={themeReady ? theme : undefined} style={themeReady ? {colorScheme: theme} : undefined} className="min-h-screen overflow-hidden bg-white text-zinc-950 selection:bg-zinc-950 selection:text-white dark:bg-zinc-950 dark:text-white dark:selection:bg-white dark:selection:text-zinc-950">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-195 overflow-hidden">
         <div className="absolute left-1/2 -top-85 h-170 w-170 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(47,111,237,0.17),rgba(47,111,237,0)_68%)]" />
         <div className="absolute -right-55 top-48 h-120 w-120 rounded-full bg-[radial-gradient(circle,rgba(87,109,146,0.1),rgba(87,109,146,0)_70%)]" />

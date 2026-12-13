@@ -70,3 +70,18 @@ body {
 .app-content-inner {
   overflow-y: visible !important;
 }
+
+/* Eleeveon public theme: explicit selection wins over OS and workspace theme. */
+@custom-variant dark {
+  &:where([data-eleeveon-public-theme="dark"], [data-eleeveon-public-theme="dark"] *) {
+    @slot;
+  }
+  &:where(html:is([data-theme="dark"], .theme-dark, .dark), html:is([data-theme="dark"], .theme-dark, .dark) *):not(:where([data-eleeveon-public-theme], [data-eleeveon-public-theme] *)) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:not(:where([data-eleeveon-public-theme], [data-eleeveon-public-theme] *, html:is([data-theme="light"], .theme-light), html:is([data-theme="light"], .theme-light) *)) {
+      @slot;
+    }
+  }
+}

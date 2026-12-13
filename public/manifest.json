@@ -28,25 +28,25 @@
   },
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "/icons/icon-192-brand-dee0f2a20b7e.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/icon-512-brand-5a0d442f60f9.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/maskable-512.png",
+      "src": "/icons/maskable-512-brand-2316c7956ae4.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icons/monochrome.svg",
+      "src": "/icons/monochrome-brand-e0673b659f92.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "monochrome"
@@ -60,7 +60,7 @@
       "url": "/launch",
       "icons": [
         {
-          "src": "/icons/icon-192.png",
+          "src": "/icons/icon-192-brand-dee0f2a20b7e.png",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -73,7 +73,7 @@
       "url": "/select-role",
       "icons": [
         {
-          "src": "/icons/icon-192.png",
+          "src": "/icons/icon-192-brand-dee0f2a20b7e.png",
           "sizes": "192x192",
           "type": "image/png"
         }

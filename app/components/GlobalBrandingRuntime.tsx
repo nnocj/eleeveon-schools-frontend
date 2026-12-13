@@ -9,7 +9,7 @@ import { useSettings } from "../context/settings-context";
 import { useActiveBranch } from "../context/active-branch-context";
 import { useActiveMembership } from "../context/active-membership-context";
 
-const DEFAULT_TITLE = "Eleeveon School Management";
+const DEFAULT_TITLE = "Eleeveon Schools";
 const DEFAULT_FAVICON = "/favicon.ico";
 const DEFAULT_APPLE_ICON = "/apple-touch-icon.png";
 const PLATFORM_ROLES = new Set(["developer", "platform_admin", "platform", "platform_team", "platform_owner"]);

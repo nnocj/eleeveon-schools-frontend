@@ -17,6 +17,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import SchoolsGoogleButton from "../components/auth/SchoolsGoogleButton";
 import {parseRenewableLoginIntent} from "../lib/commercial/renewableCheckout";
 import { commercialCheckoutPath, parseCommercialSelection } from "../lib/commercial/publicCatalogue";
 
@@ -286,18 +287,18 @@ export default function LoginPage() {
     setForm((prev) => ({ ...prev, ...patch }));
   };
 
-  const submit = async () => {
+  const submit = async (googleCredential?: string) => {
     if (loading) return;
     if (!navigator.onLine) return alert("Connect to the internet to sign in. A previously authorized workspace can be reopened without signing in again.");
-    if (!form.email.trim()) return alert("Enter your email address");
-    if (!form.password.trim()) return alert("Enter your password");
+    if (!googleCredential && !form.email.trim()) return alert("Enter your email address");
+    if (!googleCredential && !form.password.trim()) return alert("Enter your password");
 
     try {
       setLoading(true);
 
-      const res = await apiRequest<LoginResponse>("/auth/login", {
+      const res = await apiRequest<LoginResponse>(googleCredential ? "/auth/google/login" : "/auth/login", {
         method: "POST",
-        body: JSON.stringify({
+        body: JSON.stringify(googleCredential ? { credential: googleCredential } : {
           email: form.email.trim().toLowerCase(),
           password: form.password,
         }),
@@ -516,9 +517,11 @@ export default function LoginPage() {
             </button>
           </div>
 
-          <button type="button" onClick={submit} disabled={loading}>
+          <button type="button" onClick={() => void submit()} disabled={loading}>
             {loading ? "Logging in..." : "Login"}
           </button>
+
+          <SchoolsGoogleButton purpose="login" disabled={loading} onCredential={submit} />
 
           <button
             type="button"

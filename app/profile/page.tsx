@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import OwnerAccountProfile from "../owner/AccountProfile";
 import WorkspaceAppUserProfile from "../components/profile/WorkspaceAppUserProfile";
@@ -26,5 +27,10 @@ export default function ProfilePage() {
   if (loading || role === null) return <main style={{padding:20}}>Opening profile…</main>;
   // Owner is the sole Account identity. Other selected roles get AppUser-only.
   const isOwnerRole = role === "super_admin" || role === "owner" || role === "school_owner";
-  return isOwnerRole ? <OwnerAccountProfile /> : <WorkspaceAppUserProfile />;
+  return <>
+    {user?.id && process.env.NEXT_PUBLIC_SCHOOLS_GOOGLE_AUTH_ENABLED === "true" &&
+      process.env.NEXT_PUBLIC_SCHOOLS_GOOGLE_LINK_ENABLED === "true" &&
+      <div className="mx-auto max-w-5xl px-4 pt-4"><Link href="/profile/sign-in" className="inline-flex rounded-xl border px-4 py-2 text-sm font-semibold">Manage sign-in methods</Link></div>}
+    {isOwnerRole ? <OwnerAccountProfile /> : <WorkspaceAppUserProfile />}
+  </>;
 }

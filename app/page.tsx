@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import SchoolsGoogleButton from "./components/auth/SchoolsGoogleButton";
+import { beginAuthenticatedSession } from "./lib/auth/sessionGeneration";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -632,8 +634,8 @@ export default function Home() {
     setSignupError("");
   };
 
-  const submitPublicSignup = async () => {
-    if (!signupPlan) return;
+  const submitPublicSignup = async (googleCredential?: string) => {
+    if (!signupPlan || signupLoading) return;
     // A perpetual licence may be SELECTED here, but is not issued during registration.
     // The dedicated independent workflow must verify purchase and activation.
     if (signupPlan.licenseModel !== "trial" && signupPlan.licenseModel !== "subscription" && signupPlan.licenseModel !== "perpetual") {
@@ -641,7 +643,7 @@ export default function Home() {
       return;
     }
 
-    if (!signupForm.fullName.trim()) {
+    if (!googleCredential && !signupForm.fullName.trim()) {
       setSignupError("Enter your full name.");
       return;
     }
@@ -651,12 +653,12 @@ export default function Home() {
       return;
     }
 
-    if (!signupForm.email.trim()) {
+    if (!googleCredential && !signupForm.email.trim()) {
       setSignupError("Enter your email address.");
       return;
     }
 
-    if (signupForm.password.trim().length < 6) {
+    if (!googleCredential && signupForm.password.trim().length < 6) {
       setSignupError("Password must be at least 6 characters.");
       return;
     }
@@ -683,13 +685,13 @@ export default function Home() {
           id: string;
           name: string;
         } | null;
-      }>("/auth/register", {
+      }>(googleCredential ? "/auth/google/register" : "/auth/register", {
         method: "POST",
         body: JSON.stringify({
-          fullName: signupForm.fullName.trim(),
-          email: signupForm.email.trim().toLowerCase(),
+          ...(googleCredential ? { credential: googleCredential } : {
+            fullName: signupForm.fullName.trim(), email: signupForm.email.trim().toLowerCase(), password: signupForm.password,
+          }),
           phone: signupForm.phone.trim() || undefined,
-          password: signupForm.password,
           accountName: signupForm.accountName.trim(),
           selectedPlanId: signupPlan.id,
           selectedBillingCycle: billingCycle,
@@ -737,6 +739,7 @@ export default function Home() {
             userMemberships: memberships,
           };
 
+      if (googleCredential) beginAuthenticatedSession();
       clearStoredActiveMembership();
       saveAuthToken(token);
       setAccountId(response.user.accountId);
@@ -987,9 +990,7 @@ export default function Home() {
                   <div className="absolute left-[18%] right-[18%] top-36 h-px bg-zinc-300 dark:bg-white/15" />
 
                   <div className="relative z-10 mx-auto flex w-44 flex-col items-center rounded-3xl border border-zinc-200 bg-white p-5 text-center shadow-lg shadow-zinc-950/5 dark:border-white/10 dark:bg-zinc-900">
-                    <div className="grid h-12 w-12 place-items-center rounded-2xl bg-zinc-950 text-sm font-semibold text-white dark:bg-white dark:text-zinc-950">
-                      ES
-                    </div>
+                    <Image src={eleeveonIcon} alt="" width={48} height={48} className="h-12 w-12 rounded-2xl object-contain" />
                     <p className="mt-3 text-sm font-semibold">Eleeveon Schools</p>
                     <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                       Shared school foundation
@@ -1770,6 +1771,7 @@ export default function Home() {
               School Websites
             </a>
             <a href="https://eleeveon.com/products" className="hover:text-zinc-950 dark:hover:text-white">All products</a>
+            <a href="https://eleeveon.com/about" className="hover:text-zinc-950 dark:hover:text-white">About Eleeveon</a>
             <a href="https://eleeveon.com/downloads" className="hover:text-zinc-950 dark:hover:text-white">Downloads</a>
             <a
               href="#pricing"
@@ -1978,6 +1980,8 @@ export default function Home() {
                   : "Create Owner account and continue"}
               {!signupLoading ? <ArrowIcon /> : null}
             </button>
+
+            <SchoolsGoogleButton purpose="register" disabled={signupLoading || signupForm.accountName.trim().length < 2} onCredential={submitPublicSignup} />
 
             <p className="mt-3 text-center text-xs leading-5 text-zinc-400">
               Already registered?{" "}

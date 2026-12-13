@@ -59,6 +59,7 @@ import WebsiteContentOverrides from "./WebsiteContentOverrides";
 import WebsiteSectionOrder from "./WebsiteSectionOrder";
 import WebsitePublishingControls from "./WebsitePublishingControls";
 import WebsiteDomainControls from "./WebsiteDomainControls";
+import { normalizeSchoolSlug, websiteDomainError } from "../../shared/reserved-hosts";
 
 type AnyRow = Record<string, any>;
 
@@ -340,10 +341,11 @@ export default function WebsiteSettingsSheet({
       return;
     }
 
-    if (!draft.eleeveonSlug.trim()) {
-      setMessage(
-        "Enter an Eleeveon subdomain before saving.",
-      );
+    const domainError = websiteDomainError(
+      draft.eleeveonSlug, normalizeCustomDomain(customDomain), rootDomain,
+    );
+    if (domainError) {
+      setMessage(domainError);
       return;
     }
 
@@ -390,7 +392,7 @@ export default function WebsiteSettingsSheet({
           settings.templateVersion,
 
         eleeveonSlug:
-          draft.eleeveonSlug.trim(),
+          normalizeSchoolSlug(draft.eleeveonSlug),
 
         status: draft.status,
         defaultLanguage:
@@ -574,7 +576,7 @@ export default function WebsiteSettingsSheet({
         websiteSettingId: websiteId,
         domainType:
           "eleeveon_subdomain",
-        hostname: `${draft.eleeveonSlug}.${rootDomain}`,
+        hostname: `${normalizeSchoolSlug(draft.eleeveonSlug)}.${rootDomain}`,
         status: "active",
         sslStatus: "active",
         isPrimary: !customDomain,

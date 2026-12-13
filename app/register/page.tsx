@@ -8,6 +8,7 @@
  */
 
 import React, { useState } from "react";
+import SchoolsGoogleButton from "../components/auth/SchoolsGoogleButton";
 import { commercialCheckoutPath, parseCommercialSelection, parseCommercialTrialSelection } from "../lib/commercial/publicCatalogue";
 import { beginAuthenticatedSession } from "../lib/auth/sessionGeneration";
 import { useRouter } from "next/navigation";
@@ -65,12 +66,14 @@ export default function RegisterPage() {
     setForm((prev) => ({ ...prev, ...patch }));
   };
 
-  const submit = async () => {
-    if (!form.fullName.trim()) return alert("Enter your full name");
+  const submit = async (googleCredential?: string) => {
+    if (loading) return;
+    if (googleCredential && !navigator.onLine) return alert("Connect to the internet to register with Google.");
+    if (!googleCredential && !form.fullName.trim()) return alert("Enter your full name");
     if (!form.accountName.trim()) return alert("Enter school or business account name");
-    if (!form.email.trim()) return alert("Enter your email address");
-    if (!form.password.trim()) return alert("Enter your password");
-    if (form.password.trim().length < 6) return alert("Password must be at least 6 characters");
+    if (!googleCredential && !form.email.trim()) return alert("Enter your email address");
+    if (!googleCredential && !form.password.trim()) return alert("Enter your password");
+    if (!googleCredential && form.password.trim().length < 6) return alert("Password must be at least 6 characters");
 
     try {
       setLoading(true);
@@ -96,7 +99,7 @@ export default function RegisterPage() {
           id: string;
           name: string;
         } | null;
-      }>("/auth/register", {
+      }>(googleCredential ? "/auth/google/register" : "/auth/register", {
         method: "POST",
         body: JSON.stringify({
         fullName: form.fullName.trim(),
@@ -310,9 +313,11 @@ export default function RegisterPage() {
             </button>
           </div>
 
-          <button type="button" onClick={submit} disabled={loading}>
+          <button type="button" onClick={() => void submit()} disabled={loading}>
             {loading ? "Creating..." : "Create Account"}
           </button>
+
+          <SchoolsGoogleButton purpose="register" disabled={loading || form.accountName.trim().length < 2} onCredential={submit} />
 
           <button
             type="button"

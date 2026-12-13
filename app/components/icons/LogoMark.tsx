@@ -18,7 +18,7 @@ export interface LogoMarkProps
 export default function LogoMark({
   size = 32,
   variant = "gradient",
-  label = "Eleeveon",
+  label = "Eleeveon Schools",
   className,
   style,
   ...props
@@ -92,7 +92,7 @@ export default function LogoMark({
       }}
       {...props}
     >
-      E
+      <img src="/icons/icon-192.png" alt="" width={size} height={size} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
     </span>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { websiteDomainError } from "../../shared/reserved-hosts";
 
 import {
   normalizeCustomDomain,
@@ -31,6 +32,8 @@ export default function WebsiteDomainControls({
     slug,
     rootDomain,
   );
+
+  const domainError = websiteDomainError(slug, normalizeCustomDomain(customDomain), rootDomain);
 
   return (
     <div className="website-settings-form-grid">
@@ -65,6 +68,7 @@ export default function WebsiteDomainControls({
           }
         />
       </label>
+      {domainError ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">{domainError}</p> : null}
     </div>
   );
 }

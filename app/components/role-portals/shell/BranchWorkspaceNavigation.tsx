@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { RoleNavItem } from "../RolePortalShell";
 import HubUnreadBadge from "./HubUnreadBadge";
+import SchoolsBrandMark from "../../branding/SchoolsBrandMark";
 import { printVisibleBranchTable } from "./BranchTablePrint";
 import {
   openExistingModuleAction,
@@ -157,7 +158,7 @@ export default function BranchWorkspaceNavigation({
       <style>{styles}</style>
       <header className="ba-v7-header">
         <div className="ba-v7-brand">
-          <span className="ba-v7-brand-mark" aria-hidden="true">{identity.icon}</span>
+          <span className="ba-v7-brand-mark" aria-hidden="true"><SchoolsBrandMark size={34} accent className="ba-v7-brand-logo" /></span>
           <div className="ba-v7-brand-copy"><strong>Eleeveon Schools</strong><small title={identity.title === "Branch Admin Portal" ? branchName : identity.title}>{identity.title === "Branch Admin Portal" ? (branchName || "Branch Administration") : identity.title}</small></div>
         </div>
         <div className="ba-v7-header-actions">
@@ -240,7 +241,8 @@ const styles = `
 .ba-v7-nav button { font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .ba-v7-header { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px; width:100%;height:54px;min-height:54px;padding:6px 14px;background:var(--eds-header-bg,var(--surface,#fff));border-bottom:1px solid var(--border,rgba(0,0,0,.1)); }
 .ba-v7-brand { display:flex;align-items:center;gap:9px;min-width:0;overflow:hidden; }
-.ba-v7-brand-mark {flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--primary-color,#2563eb) 10%,var(--surface,#fff));font-size:18px;}
+.ba-v7-brand-mark {flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--primary-color,#2563eb) 10%,var(--surface,#fff));font-size:18px;overflow:hidden;}
+.ba-v7-brand-logo{display:block;width:100%;height:100%;}
 .ba-v7-brand-copy {display:grid;gap:2px;min-width:0;overflow:hidden;}
 .ba-v7-brand-copy strong,.ba-v7-brand-copy small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 .ba-v7-brand-copy strong{font-size:13px;line-height:17px;font-weight:800;}

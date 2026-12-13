@@ -1,12 +1,11 @@
 "use client";
 
-import Image from "next/image";
+import SchoolsBrandMark from "./components/branding/SchoolsBrandMark";
 import SchoolsGoogleButton from "./components/auth/SchoolsGoogleButton";
 import { beginAuthenticatedSession } from "./lib/auth/sessionGeneration";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import eleeveonIcon from "./favicon_io/android-chrome-192x192.png";
 
 import { apiRequest, extractToken, saveAuthToken } from "./lib/platformApi";
 import { setAccountId } from "./lib/sync/syncConfig";
@@ -403,16 +402,9 @@ function GridMark() {
   return (
     <span
       aria-hidden="true"
-      className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-white/10"
+      className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-black dark:ring-white/10"
     >
-      <Image
-        src={eleeveonIcon}
-        alt=""
-        width={40}
-        height={40}
-        priority
-        className="h-full w-full object-contain"
-      />
+      <SchoolsBrandMark size={40} className="h-full w-full object-contain" />
     </span>
   );
 }
@@ -973,7 +965,7 @@ export default function Home() {
                   <div className="absolute left-[18%] right-[18%] top-36 h-px bg-zinc-300 dark:bg-white/15" />
 
                   <div className="relative z-10 mx-auto flex w-44 flex-col items-center rounded-3xl border border-zinc-200 bg-white p-5 text-center shadow-lg shadow-zinc-950/5 dark:border-white/10 dark:bg-zinc-900">
-                    <Image src={eleeveonIcon} alt="" width={48} height={48} className="h-12 w-12 rounded-2xl object-contain" />
+                    <SchoolsBrandMark size={48} className="h-12 w-12 rounded-2xl object-contain" />
                     <p className="mt-3 text-sm font-semibold">Eleeveon Schools</p>
                     <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                       Shared school foundation

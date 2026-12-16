@@ -720,7 +720,7 @@ export default function Home() {
             userMemberships: memberships,
           };
 
-      if (googleCredential) beginAuthenticatedSession();
+      beginAuthenticatedSession();
       clearStoredActiveMembership();
       saveAuthToken(token);
       setAccountId(response.user.accountId);

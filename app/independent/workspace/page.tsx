@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import IndependentOriginalPortalHost from "../../components/independent/IndependentOriginalPortalHost";
 import { restoreVerifiedIndependentIdentity, type VerifiedIndependentIdentity } from "../../lib/auth/independentVerifiedIdentity";
 import { readVerifiedBrowserLicense, type VerifiedBrowserLicense } from "../../lib/independent/browserLicense";
-import { clearStoredActiveMembership, setStoredActiveMembership } from "../../lib/auth/activeMembership";
+import { performAtomicLogout } from "../../lib/auth/logout";
+import { setStoredActiveMembership } from "../../lib/auth/activeMembership";
 import { setAccountId } from "../../lib/sync/syncConfig";
 
 /** Shared portal host: no separate Independent business pages or local passwords. */
@@ -42,6 +43,6 @@ export default function IndependentWorkspacePage() {
   return <IndependentOriginalPortalHost
     identity={state.identity}
     license={state.license.claims}
-    onLogout={() => { clearStoredActiveMembership(); window.location.replace("/login"); }}
+    onLogout={() => { void performAtomicLogout({ redirectTo: "/login" }); }}
   />;
 }

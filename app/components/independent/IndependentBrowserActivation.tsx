@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent,type ChangeEvent} from 'react';
 import {activateBrowserLicense} from '../../lib/independent/browserLicense';
+import {beginAuthenticatedSession} from '../../lib/auth/sessionGeneration';
 import {apiRequest,extractToken,saveAuthToken} from '../../lib/platformApi';
 import type {OfflineLicenseClaims} from '../../lib/independent/offlineLicense';
 import jsQR from 'jsqr';
@@ -104,6 +105,7 @@ export default function IndependentBrowserActivation({onActivated}:{onActivated:
       if(!['owner','super_admin'].includes(String(auth.user?.role||'')) &&
         !memberships.some((m:any)=>m.accountId===auth.user.accountId&&m.active!==false&&['owner','super_admin'].includes(String(m.role))))
         throw new Error('Only an account owner may activate Independent');
+      beginAuthenticatedSession();
       saveAuthToken(token);
       const claims=await activateBrowserLicense({licenseKey:key.trim(),licenseId:licenseId.trim(),accountId:auth.user.accountId});
       setPassword('');setKey('');onActivated(claims);

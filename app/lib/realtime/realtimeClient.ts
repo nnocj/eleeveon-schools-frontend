@@ -605,11 +605,7 @@ export function connectRealtime(
   socket = io(
     `${baseUrl()}/realtime`,
     {
-      auth: {
-        token,
-        deviceId:
-          getDeviceId(),
-      },
+      auth: (callback) => callback({ token: getAuthToken(), deviceId: getDeviceId() }),
       transports: [
         "polling",
         "websocket",

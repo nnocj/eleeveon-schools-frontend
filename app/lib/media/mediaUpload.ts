@@ -36,6 +36,8 @@
  */
 
 import { db } from "../db";
+import { renewAccessToken } from "../auth/renewAccessToken";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 
 import {
   getApiBaseUrl,
@@ -730,20 +732,14 @@ export async function uploadMediaAsset(
   );
 
   try {
-    const response =
-      await fetch(
-        endpoint(),
-        {
-          method:
-            "POST",
-          headers: {
-            Authorization:
-              `Bearer ${token}`,
-          },
-          body:
-            form,
-        },
-      );
+    const generation = getSessionGeneration();
+    const send = (access: string) => fetch(endpoint(), { method: "POST", headers: { Authorization: `Bearer ${access}` }, body: form });
+    let response = await send(token);
+    if (response.status === 401 && isSessionGenerationCurrent(generation)) {
+      const renewed = await renewAccessToken(getApiBaseUrl(), token);
+      if (renewed && isSessionGenerationCurrent(generation)) response = await send(renewed);
+    }
+    if (!isSessionGenerationCurrent(generation)) throw new Error("Session changed during media upload.");
 
     const responseText =
       await response

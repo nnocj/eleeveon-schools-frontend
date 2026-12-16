@@ -38,7 +38,7 @@ export default function LaunchPage() {
     setDetail(next === "/login" ? (offline ? "No valid offline session is available. Connect to the internet to sign in." : "No saved authorized workspace. Sign in to continue.") : "Your previous workspace is available.");
     // A document navigation needs only the precached HTML/JS/CSS. Next router
     // transitions can otherwise request an uncached React Server Component.
-    if ((standalone || offline || !navigator.onLine) && !launched.current && next !== "/login") {
+    if (!launched.current && next !== "/login") {
       launched.current = true;
       window.location.replace(next);
     } else if (standalone && !offline && navigator.onLine && !launched.current) {

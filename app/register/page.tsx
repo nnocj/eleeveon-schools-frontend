@@ -102,9 +102,9 @@ export default function RegisterPage() {
       }>(googleCredential ? "/auth/google/register" : "/auth/register", {
         method: "POST",
         body: JSON.stringify({
-        fullName: form.fullName.trim(),
-        email: form.email.trim().toLowerCase(),
-        password: form.password,
+        ...(googleCredential ? { credential: googleCredential } : {
+          fullName: form.fullName.trim(), email: form.email.trim().toLowerCase(), password: form.password,
+        }),
         accountName: form.accountName.trim(),
         ...(selectedCommercial?{selectedPlanId:selectedCommercial.planId}:{}),
         ...(selectedTrial?{selectedPlanId:selectedTrial.planId,commercialTrial:selectedTrial}:{}),

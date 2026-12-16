@@ -274,9 +274,29 @@ export default function LoginPage() {
   const router = useRouter();
   const restoredAccount = useAccount();
   useEffect(() => {
-    if (!restoredAccount.authenticated || !restoredAccount.offline || !restoredAccount.user) return;
+    if (!restoredAccount.authenticated || !restoredAccount.user) return;
+    if (!restoredAccount.offline) {
+      const params = new URLSearchParams(window.location.search);
+      const memberships = restoredAccount.user.memberships || [];
+      const owner = memberships.find(m => ["super_admin", "owner"].includes(String(m.role)) && m.active !== false);
+      const planId = params.get("independentPlanId");
+      if (owner && planId && /^[a-zA-Z0-9_-]{1,80}$/.test(planId)) {
+        setStoredActiveMembership(owner);
+        window.location.replace(`/independent/start?planId=${encodeURIComponent(planId)}`);
+        return;
+      }
+      const renewable = parseRenewableLoginIntent(params.get("renewableCheckout"));
+      const commercial = params.get("commercialCheckout");
+      const selection = parseCommercialSelection(commercial);
+      if (owner && renewable) { setStoredActiveMembership(owner); window.location.replace(renewable); return; }
+      if (owner && commercial && (selection || ["recover", "recover-purchase", "recover-flex"].includes(commercial))) {
+        setStoredActiveMembership(owner);
+        window.location.replace(commercial === "recover-flex" ? "/commercial/flex" : commercial === "recover-purchase" ? "/commercial/purchase" : commercialCheckoutPath(selection ?? undefined));
+        return;
+      }
+    }
     const saved = resolveSavedLaunch({ accountId: restoredAccount.accountId,
-      user: restoredAccount.user, account: restoredAccount.account, verifiedOffline: true });
+      user: restoredAccount.user, account: restoredAccount.account, verifiedOffline: restoredAccount.offline });
     window.location.replace(saved?.route || "/select-role");
   }, [restoredAccount.authenticated, restoredAccount.offline, restoredAccount.user,
       restoredAccount.accountId, restoredAccount.account]);
@@ -473,6 +493,10 @@ export default function LoginPage() {
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter" && !loading) submit();
   };
+
+  if (restoredAccount.restoring) return (
+    <main className="login-page"><style>{css}</style><section className="login-card" role="status"><h1>Opening your workspace…</h1><p>Checking for a saved sign-in…</p></section></main>
+  );
 
   return (
     <main className="login-page">

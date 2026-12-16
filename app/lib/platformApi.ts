@@ -1,4 +1,6 @@
 import { readSharedAccessToken, writeSharedAccessToken } from "./auth/sharedAccessToken";
+import { browserSessionUrl, isCookieSessionPath } from "./auth/browserSessionEndpoint";
+import { getSessionGeneration, isSessionGenerationCurrent } from "./auth/sessionGeneration";
 
 /**
  * app/lib/platformApi.ts
@@ -7,10 +9,11 @@ import { readSharedAccessToken, writeSharedAccessToken } from "./auth/sharedAcce
  * ---------------------------------------------------------
  */
 
-export const API_BASE_URL =
+export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL ||
   process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_BACKEND_URL ||
-  "http://localhost:4000";
+  "http://localhost:4000"
+).replace(/\/$/, "");
 
 export function getAuthToken() { return readSharedAccessToken() || ""; }
 export function saveAuthToken(token?: string | null) {
@@ -25,8 +28,10 @@ export async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = getAuthToken();
-  const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const token = readSharedAccessToken();
+  const generation = getSessionGeneration();
+  const route = path.startsWith("/") ? path : `/${path}`;
+  const url = browserSessionUrl(route, API_BASE_URL);
 
   const headers: HeadersInit = {
     "Content-Type": "application/json",
@@ -37,12 +42,21 @@ export async function apiRequest<T = any>(
     (headers as Record<string, string>).Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(url, {
+  let response = await fetch(url, {
     ...options,
     headers,
     credentials: options.credentials ?? "include",
   });
 
+  if (response.status === 401 && token && !isCookieSessionPath(route) && !options.signal?.aborted && isSessionGenerationCurrent(generation)) {
+    const { renewAccessToken } = await import("./auth/renewAccessToken");
+    const renewed = await renewAccessToken(API_BASE_URL, token);
+    if (renewed && isSessionGenerationCurrent(generation) && !options.signal?.aborted) {
+      const retryHeaders = new Headers(headers);
+      retryHeaders.set("Authorization", `Bearer ${renewed}`);
+      response = await fetch(url, { ...options, headers: retryHeaders, credentials: options.credentials ?? "include" });
+    }
+  }
   const text = await response.text();
   let data: any = null;
 

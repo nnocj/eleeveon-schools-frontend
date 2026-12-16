@@ -33,13 +33,15 @@ import React, {
   useState,
 } from "react";
 
-import { apiClient, clearAuthToken, getAuthToken } from "../lib/api/apiClient";
+import { apiClient, clearAuthToken, getAuthToken, getApiBaseUrl } from "../lib/api/apiClient";
 import {
   clearAccountId,
   getAccountId,
   setAccountId,
 } from "../lib/sync/syncConfig";
 import { clearStoredActiveMembership, getStoredActiveMembership } from "../lib/auth/activeMembership";
+import { browserSessionDeadline, accessTokenNeedsRenewal } from "../lib/auth/sharedAccessToken";
+import { renewAccessToken } from "../lib/auth/renewAccessToken";
 import { performAtomicLogout, subscribeToAtomicLogout } from "../lib/auth/logout";
 import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortController } from "../lib/auth/sessionGeneration";
 import { forgetCloudOfflineSession, refreshCloudOfflineSession, restoreCloudOfflineSession } from "../lib/auth/cloudOfflineSession";
@@ -445,8 +447,22 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     else setRestoring(true);
 
     try {
-      const token = getAuthToken();
+      if (!isSessionGenerationCurrent(generation)) { setUser(null); setAccount(null); setFallbackAccountId(null); setRestoring(false); setVerifying(false); return; }
+      let token = getAuthToken();
       const storedAccountId = getAccountId();
+      const deadline = browserSessionDeadline(token);
+      if (deadline !== null && deadline <= Date.now()) {
+        // A fixed calendar deadline also applies while an online portal stays open.
+        void performAtomicLogout();
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine &&
+          (token || readStoredUserWithFallback(storedAccountId)) && accessTokenNeedsRenewal(token)) {
+        const renewed = await renewAccessToken(getApiBaseUrl(), token);
+        if (!isSessionGenerationCurrent(generation)) return;
+        if (!renewed) throw Object.assign(new Error("Browser session expired or revoked"), { status: 401 });
+        token = renewed;
+      }
 
       if (!token && !(typeof navigator !== "undefined" && navigator.onLine === false)) {
         const storedAccount = readStoredAccountInfo();
@@ -544,6 +560,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         clearAccountId();
         clearStoredAccountSessionCache();
         clearLocalInstitutionContext();
+        void performAtomicLogout();
         return;
       }
 
@@ -597,8 +614,18 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const reconnect = () => { void refreshAccount({ background: true, reason: "focus" }); };
+    const maintain = () => {
+      const token = getAuthToken();
+      const deadline = browserSessionDeadline(token);
+      if (token && ((deadline !== null && deadline <= Date.now()) || (navigator.onLine && accessTokenNeedsRenewal(token))))
+        void refreshAccount({ background: true, reason: "session-maintenance" });
+    };
+    const visible = () => { if (document.visibilityState === "visible") maintain(); };
+    const timer = window.setInterval(maintain, 60_000);
     window.addEventListener("online", reconnect);
-    return () => window.removeEventListener("online", reconnect);
+    window.addEventListener("focus", maintain);
+    document.addEventListener("visibilitychange", visible);
+    return () => { window.clearInterval(timer); window.removeEventListener("online", reconnect); window.removeEventListener("focus", maintain); document.removeEventListener("visibilitychange", visible); };
   }, [refreshAccount]);
 
   const clearAccountReactState = useCallback(() => {
@@ -619,7 +646,9 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     if (!user || !(sessionVerified || offline)) return;
     const generation = getSessionGeneration();
     const check = () => {
+      const deadline = browserSessionDeadline();
       if (!isSessionGenerationCurrent(generation) || getAccountId() !== user.accountId ||
+          (deadline !== null && Date.now() >= deadline) ||
           (offline && (user.offlineGrantEdition === "cloud" || user.offlineGrantExpiresAt !== undefined) &&
             (!Number.isFinite(user.offlineGrantExpiresAt) || Date.now() >= Number(user.offlineGrantExpiresAt)))) {
         clearAccountReactState();

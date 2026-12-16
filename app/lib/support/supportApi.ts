@@ -1,4 +1,6 @@
 "use client";
+import { renewAccessToken } from "../auth/renewAccessToken";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 /** Authenticated Eleeveon support API. Never copy encrypted support content into school SyncRecord. */
 import { getApiBaseUrl, getAuthToken } from "../sync/syncConfig";
 import type { PublicSupportDevice } from "./supportCrypto";
@@ -13,7 +15,13 @@ async function request<T>(path:string,init:RequestInit={}):Promise<T>{
  const base=getApiBaseUrl(),token=IS_INDEPENDENT_RUNTIME?readOnlineServicesToken():getAuthToken();
  if(!base)throw new Error("The Eleeveon API address is not configured.");
  if(!token)throw new Error(IS_INDEPENDENT_RUNTIME?"Connect to Eleeveon online services in the Independent header to use Hub or support.":"Your session is unavailable. Please sign in again.");
- const response=await fetch(`${base}${path}`,{...init,headers:{Authorization:`Bearer ${token}`,...(!(init.body instanceof FormData)?{"Content-Type":"application/json"}:{}),...init.headers},cache:"no-store"});
+ const generation=getSessionGeneration();
+ const send=(access:string)=>fetch(`${base}${path}`,{...init,headers:{...(!(init.body instanceof FormData)?{"Content-Type":"application/json"}:{}),...init.headers,Authorization:`Bearer ${access}`},cache:"no-store"});
+ let response=await send(token);
+ if(response.status===401&&!IS_INDEPENDENT_RUNTIME&&!init.signal?.aborted&&isSessionGenerationCurrent(generation)){
+   const renewed=await renewAccessToken(base,token);
+   if(renewed&&!init.signal?.aborted&&isSessionGenerationCurrent(generation))response=await send(renewed);
+ }
  const raw=await response.text();let parsed:any=null;
  try{parsed=raw?JSON.parse(raw):null;}catch{parsed={message:raw};}
  if(!response.ok){const message=parsed?.message||parsed?.error||`Support request failed (${response.status}).`;throw new Error(Array.isArray(message)?message.join("; "):String(message));}

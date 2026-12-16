@@ -53,15 +53,15 @@ export function markLogoutInProgress(value: boolean) {
   logoutInProgress = value;
   if (typeof window === "undefined") return;
   try {
-    if (value) window.sessionStorage.setItem(LOGOUT_FLAG_KEY, "true");
-    else window.sessionStorage.removeItem(LOGOUT_FLAG_KEY);
+    if (value) { window.sessionStorage.setItem(LOGOUT_FLAG_KEY, "true"); window.localStorage.setItem(LOGOUT_FLAG_KEY, "true"); }
+    else { window.sessionStorage.removeItem(LOGOUT_FLAG_KEY); window.localStorage.removeItem(LOGOUT_FLAG_KEY); }
   } catch {}
 }
 
 export function isLogoutInProgress() {
   if (logoutInProgress) return true;
   if (typeof window === "undefined") return false;
-  try { return window.sessionStorage.getItem(LOGOUT_FLAG_KEY) === "true"; }
+  try { return window.localStorage.getItem(LOGOUT_FLAG_KEY) === "true"; }
   catch { return false; }
 }
 

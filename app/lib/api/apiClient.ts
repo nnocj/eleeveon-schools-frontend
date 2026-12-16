@@ -1,3 +1,4 @@
+import { browserSessionUrl, isCookieSessionPath } from "../auth/browserSessionEndpoint";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 import { readSharedAccessToken, writeSharedAccessToken, clearSharedAccessToken } from "../auth/sharedAccessToken";
 const API_BASE_URL = (
@@ -42,9 +43,7 @@ function buildApiUrl(path: string): string {
     return normalizedPath;
   }
 
-  return `${API_BASE_URL}${
-    normalizedPath.startsWith("/") ? normalizedPath : `/${normalizedPath}`
-  }`;
+  return browserSessionUrl(normalizedPath.startsWith("/") ? normalizedPath : `/${normalizedPath}`, API_BASE_URL);
 }
 
 function shouldSendJsonBody(method: ApiMethod, body: unknown): boolean {
@@ -273,8 +272,8 @@ export async function apiClient<T>(
   // A short-lived access token may expire while the durable browser session
   // remains valid. Renew once, then retry the original request. Never retry
   // login/refresh/logout requests or explicit caller-provided tokens.
-  if (response.status === 401 && options.token === undefined && isSessionGenerationCurrent(generation) && !options.signal?.aborted &&
-      !/^\/auth\/(login|register|refresh|logout)(?:\?|$)/.test(url.startsWith(API_BASE_URL + "/") ? url.slice(API_BASE_URL.length) : path)) {
+  if (response.status === 401 && token && options.token === undefined && isSessionGenerationCurrent(generation) && !options.signal?.aborted &&
+      url.startsWith(API_BASE_URL + "/") && !isCookieSessionPath(url.slice(API_BASE_URL.length))) {
     const { renewAccessToken } = await import("../auth/renewAccessToken");
     const renewed = await renewAccessToken(API_BASE_URL, token);
     if (renewed && renewed !== token && isSessionGenerationCurrent(generation) && !options.signal?.aborted) {

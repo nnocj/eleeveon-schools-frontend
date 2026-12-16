@@ -1,4 +1,6 @@
 import type { EffectiveSyncPolicy } from './syncPolicy';
+let invalidationVersion = 0;
+export function getSyncPolicyInvalidationVersion(): number { return invalidationVersion; }
 const PREFIX='eleeveon_effective_sync_policy';
 const key=(accountId:string)=>`${PREFIX}:${accountId}`;
 function valid(accountId:string,p:EffectiveSyncPolicy):boolean {
@@ -21,6 +23,7 @@ export function cacheSyncPolicy(policy:EffectiveSyncPolicy):void {
   try{window.localStorage.setItem(key(policy.accountId),JSON.stringify({...policy,expiresAt}));}catch{}
 }
 export function clearCachedSyncPolicy(accountId?:string):void {
+  invalidationVersion++;
   if(typeof window==='undefined')return;
   try {if(accountId){window.localStorage.removeItem(key(accountId));return;}
     for(let i=window.localStorage.length-1;i>=0;i--){const k=window.localStorage.key(i);if(k?.startsWith(`${PREFIX}:`))window.localStorage.removeItem(k);}

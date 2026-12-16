@@ -173,19 +173,24 @@ export default function EleeveonLiveSupport({ conversationId, open, onClose }: P
 
   useEffect(() => {
     let alive = true;
-    let running = false;
+    let running = false, lastAttempt = 0;
     const poll = async () => {
-      if (!alive || running || document.hidden) return;
+      if (!alive || running || document.hidden || !navigator.onLine) return;
+      const startedAt = Date.now();
+      if (startedAt - lastAttempt < (modeRef.current === "idle" ? 5000 : 2000)) return;
+      lastAttempt = startedAt;
       running = true;
       try {
         const response = await supportApi.signals(conversationId, since.current);
         for (const signal of response.signals) { if (!alive) break; await handle(signal); }
-        since.current = Date.now() - 3500;
+        // Advance only to the start of this request, retaining overlap so
+        // signals created during a slow response cannot be skipped.
+        if (alive) since.current = Math.max(since.current, startedAt - 3500);
       } catch { /* Poll again: failed signalling should not unmount the chat. */ }
       finally { running = false; }
     };
     void poll();
-    const interval = window.setInterval(() => void poll(), 2000);
+    const interval = window.setInterval(() => void poll(), 1000);
     return () => { alive = false; clearInterval(interval); };
   }, [conversationId]);
 

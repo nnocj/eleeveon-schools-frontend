@@ -5,13 +5,32 @@ import {
   assertAccountId,
   type CachePullRecord,
   getDeviceId,
-  getLastPlatformCacheAt,
+  getAccountId,
   type PlatformCacheResponse,
   setLastPlatformCacheAt,
   SYNC_ENDPOINTS,
 } from "./syncConfig";
 import { syncHttp } from "./syncHttp";
 import { isBackendCacheTable } from "./syncTables";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
+import { readAccountSyncStorage, writeAccountSyncStorage, SCOPED_SYNC_NAMES } from "./syncStorage";
+import { choosePlatformCacheProfile, type PlatformCacheMarker, type PlatformCacheProfile, type PlatformCacheTrigger } from "./platformCachePolicy";
+
+const RETRY_DELAY_MS = 5 * 60_000;
+let lastFailure: { accountId: string; generation: number; until: number; errors: string[] } | null = null;
+const emptyResult = (): PlatformCacheResult => ({ updated: 0, skipped: 0, errors: [], changedTables: [] });
+const markerKey = (profile: PlatformCacheProfile) => profile === "core"
+  ? SCOPED_SYNC_NAMES.PLATFORM_CACHE_CORE_V1 : SCOPED_SYNC_NAMES.PLATFORM_CACHE_FULL_V1;
+function readMarker(accountId: string, profile: PlatformCacheProfile): PlatformCacheMarker | null {
+  try {
+    const marker = JSON.parse(readAccountSyncStorage(accountId, markerKey(profile)) || "null") as PlatformCacheMarker | null;
+    return marker && Number.isFinite(marker.completedAt) && Number.isFinite(marker.checkpoint) && marker.checkpoint > 0 ? marker : null;
+  } catch { return null; }
+}
+function assertCurrent(accountId: string, generation: number) {
+  if (getAccountId() !== accountId || !isSessionGenerationCurrent(generation)) throw new Error("Session changed during platform-cache refresh.");
+}
+
 
 export type PlatformCacheResult = {
   updated: number;
@@ -99,6 +118,8 @@ export async function applyPlatformCacheRecords(
   records: CachePullRecord[] = [],
 ): Promise<PlatformCacheResult> {
   const accountId = assertAccountId();
+  const generation = getSessionGeneration();
+  assertCurrent(accountId, generation);
   const errors: string[] = [];
   const changedTables = new Set<string>();
   let updated = 0;
@@ -110,13 +131,20 @@ export async function applyPlatformCacheRecords(
       isBackendCacheTable(record.tableName),
   );
 
+  // Empty delta is a successful no-op; Dexie needs at least one transaction table.
+  if (!accepted.length) return { ...emptyResult(), skipped: records.length };
+  const transactionTables = [...new Set(accepted.map((record) => record.tableName))]
+    .map((name) => db.tables.find((table) => table.name === name))
+    .filter(Boolean) as typeof db.tables;
+  if (!transactionTables.length) return { ...emptyResult(), errors: ["Platform-cache tables are missing from Dexie."] };
+
   await db.transaction(
     "rw",
-    [...new Set(accepted.map((record) => record.tableName))]
-      .map((name) => db.tables.find((table) => table.name === name))
-      .filter(Boolean) as typeof db.tables,
+    transactionTables,
     async () => {
       for (const record of records) {
+        // Throw outside per-record recovery so a session switch aborts the transaction.
+        assertCurrent(accountId, generation);
         try {
           if (!record?.tableName || !isBackendCacheTable(record.tableName)) {
             skipped += 1;
@@ -156,6 +184,7 @@ export async function applyPlatformCacheRecords(
           );
         }
       }
+      assertCurrent(accountId, generation);
     },
   );
 
@@ -175,53 +204,84 @@ function responseRecords(response: PlatformCacheResponse) {
   ];
 }
 
+async function applyRefreshResponse(
+  response: PlatformCacheResponse,
+  profile: PlatformCacheProfile,
+  accountId: string,
+  generation: number,
+): Promise<PlatformCacheResult> {
+  assertCurrent(accountId, generation);
+  // Reject protocol/session errors before writing anything. A partial response
+  // from a valid protocol may apply successful tables, but never advance a marker.
+  if (response.profile !== profile) return { ...emptyResult(), errors: ["Platform-cache protocol mismatch. Deploy the Phase A backend first."] };
+  const checkpoint = Number(response.checkpoint);
+  if (!Number.isFinite(checkpoint) || checkpoint <= 0) return { ...emptyResult(), errors: ["Platform-cache checkpoint is missing."] };
+  if (!Array.isArray(response.records) && !Array.isArray(response.cacheRecords) && !Array.isArray(response.platformRecords)) {
+    return { ...emptyResult(), errors: ["Platform-cache records are missing."] };
+  }
+  const result = await applyPlatformCacheRecords(responseRecords(response));
+  assertCurrent(accountId, generation);
+  if (response.ok === false) result.errors.push("Platform-cache request was incomplete.");
+  for (const table of response.unavailableTables || []) result.errors.push(`${table}: platform cache unavailable.`);
+  if (!result.errors.length) {
+    const marker = JSON.stringify({ completedAt: Date.now(), checkpoint });
+    writeAccountSyncStorage(accountId, markerKey(profile), marker);
+    if (profile === "full") {
+      writeAccountSyncStorage(accountId, markerKey("core"), marker);
+      setLastPlatformCacheAt(checkpoint, accountId);
+    }
+  }
+  return result;
+}
+
 export async function refreshPlatformCache(options?: {
   silent?: boolean;
+  trigger?: PlatformCacheTrigger;
 }): Promise<PlatformCacheResult> {
   try {
     const accountId = assertAccountId();
-    const response = await syncHttp<PlatformCacheResponse>(
-      SYNC_ENDPOINTS.PLATFORM_CACHE,
-      {
-        method: "POST",
-        body: {
-          accountId,
-          deviceId: getDeviceId(),
-          since: getLastPlatformCacheAt(),
-        },
-      },
-    );
-
-    const result = await applyPlatformCacheRecords(responseRecords(response));
-    if (response.serverTime && !result.errors.length) {
-      setLastPlatformCacheAt(Number(response.serverTime));
+    const generation = getSessionGeneration();
+    assertCurrent(accountId, generation);
+    const core = readMarker(accountId, "core");
+    const full = readMarker(accountId, "full");
+    const profile = choosePlatformCacheProfile({ core, full, now: Date.now(), trigger: options?.trigger || "routine" });
+    if (!profile) return emptyResult();
+    if ((options?.trigger || "routine") === "routine" && lastFailure?.accountId === accountId &&
+        lastFailure.generation === generation && Date.now() < lastFailure.until) {
+      return { ...emptyResult(), errors: lastFailure.errors };
     }
-    return result;
+    try {
+      const response = await syncHttp<PlatformCacheResponse>(SYNC_ENDPOINTS.PLATFORM_CACHE, {
+        method: "POST",
+        body: { accountId, deviceId: getDeviceId(), profile,
+          ...(profile === "core" && core ? { since: core.checkpoint } : {}) },
+      });
+      const result = await applyRefreshResponse(response, profile, accountId, generation);
+      lastFailure = result.errors.length ? { accountId, generation, until: Date.now() + RETRY_DELAY_MS, errors: result.errors } : null;
+      return result;
+    } catch (error) {
+      lastFailure = { accountId, generation, until: Date.now() + RETRY_DELAY_MS, errors: [error instanceof Error ? error.message : String(error)] };
+      throw error;
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (options?.silent || /404|not found|Cannot POST|Cannot GET/i.test(message)) {
-      return { updated: 0, skipped: 0, errors: [], changedTables: [] };
-    }
-    return { updated: 0, skipped: 0, errors: [message], changedTables: [] };
+    if (!options?.silent) console.warn("[platform-cache] refresh failed", message);
+    return { ...emptyResult(), errors: [message] };
   }
 }
 
-export async function bootstrapAccountContext(options?: { silent?: boolean }) {
+// Preserve explicit full restoration. Bootstrap wraps its cache in platformCache.
+export async function bootstrapAccountContext(options?: { silent?: boolean }): Promise<PlatformCacheResult> {
   try {
     const accountId = assertAccountId();
-    const response = await syncHttp<PlatformCacheResponse>(
-      SYNC_ENDPOINTS.BOOTSTRAP,
-      {
-        method: "POST",
-        body: { accountId, deviceId: getDeviceId() },
-      },
-    );
-    return applyPlatformCacheRecords(responseRecords(response));
+    const generation = getSessionGeneration();
+    const response = await syncHttp<PlatformCacheResponse>(SYNC_ENDPOINTS.BOOTSTRAP, {
+      method: "POST", body: { accountId, deviceId: getDeviceId(), profile: "full" },
+    });
+    return await applyRefreshResponse(response.platformCache || response, "full", accountId, generation);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (options?.silent || /404|not found|Cannot POST|Cannot GET/i.test(message)) {
-      return { updated: 0, skipped: 0, errors: [], changedTables: [] };
-    }
-    return { updated: 0, skipped: 0, errors: [message], changedTables: [] };
+    if (!options?.silent) console.warn("[platform-cache] bootstrap failed", message);
+    return { ...emptyResult(), errors: [message] };
   }
 }

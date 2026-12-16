@@ -47,7 +47,6 @@ import {
   stripLocalOnlyFields,
 } from "./syncUtils";
 
-import { registerSyncDevice } from "./syncDevices";
 import { serializeSyncPayload } from "./prepareSyncData";
 import { applyAdmissionSyncConfirmations } from "../students/applyAdmissionSyncConfirmations";
 
@@ -706,11 +705,6 @@ export async function pushSync(options?: {
     batches: 0,
     errors: [...collected.errors],
   };
-
-  await registerSyncDevice({
-    silent: true,
-    patch: { lastPushAt: new Date().toISOString() },
-  }).catch(() => undefined);
 
   if (!collected.records.length) {
     return {

@@ -40,6 +40,7 @@ import {
 } from "./syncStorage";
 
 import { refreshPlatformCache } from "./platformCache";
+import { platformCacheTrigger } from "./platformCachePolicy";
 import { registerSyncDevice } from "./syncDevices";
 import {
   createSyncExecutionPlan,
@@ -68,6 +69,8 @@ export type SyncPriority = "background" | "normal" | "interactive";
 
 export type RunSyncOptions = {
   includePlatformCache?: boolean;
+  /** Platform invalidations must not be submitted as academic table pulls. */
+  platformCacheOnly?: boolean;
   pullLimit?: number;
   /** A safe local-first table subset; has its OWN pull cursor. */
   pullTableNames?: string[];
@@ -165,7 +168,8 @@ function workKey(accountId: string, options: RunSyncOptions): string {
   return JSON.stringify({
     accountId, generation: getSessionGeneration(),
     tables: options.pullTableNames || [],
-    cache: options.includePlatformCache === true,
+    cache: options.includePlatformCache === true ? platformCacheTrigger(options.trigger) : false,
+    cacheOnly: options.platformCacheOnly === true,
     limit: options.pullLimit || 0,
     refreshPolicy: options.refreshPolicy === true,
     repair: options.repairPendingRecords !== false,
@@ -205,7 +209,7 @@ function resumeInBackground(previous: SyncJob): void {
   if (!isSessionGenerationCurrent(previous.generation) || getAccountId() !== previous.accountId) return;
   const options: RunSyncOptions = {
     ...previous.options,
-    trigger: "timer",
+    trigger: previous.options.includePlatformCache && platformCacheTrigger(previous.options.trigger) !== "routine" ? previous.options.trigger : "timer",
     priority: "background",
   };
   // This is queued AFTER the foreground work. No new external caller is needed.
@@ -345,8 +349,8 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
 
   if (policy.mode === "offline") {
     let errors: string[] = [];
-    if (online && plan.shouldRefreshPlatformCache && !filtered) {
-      const cache = await refreshPlatformCache({ silent: true });
+    if (online && plan.shouldRefreshPlatformCache) {
+      const cache = await refreshPlatformCache({ silent: true, trigger: platformCacheTrigger(options.trigger) });
       errors = cache.errors;
     }
     assertAccountUnchanged(accountId, "after platform-only refresh", job.generation);
@@ -382,6 +386,13 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     }
   }, 30_000);
   try {
+    if (options.platformCacheOnly) {
+      const cache = plan.shouldRefreshPlatformCache
+        ? await refreshPlatformCache({ silent: true, trigger: platformCacheTrigger(options.trigger) })
+        : { errors: [] as string[] };
+      assertAccountUnchanged(accountId, "after cache-only refresh", job.generation);
+      return { value: report({ ok: !cache.errors.length, startedAt, errors: cache.errors }), yielded: false };
+    }
     if (plan.shouldRegisterDevice && !filtered) {
       await registerSyncDevice({ silent: true }).catch(() => undefined);
     }
@@ -398,12 +409,12 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     assertAccountUnchanged(accountId, "before push", job.generation);
     const push = plan.shouldPush && !filtered
       ? await pushSync({ accountId })
-      : { pushed: 0, errors: [] as string[] };
+      : { pushed: 0, attempted: 0, batches: 0, errors: [] as string[] };
 
     assertAccountUnchanged(accountId, "after push", job.generation);
-    // Track an actual successful API push, including one with zero changes.
-    // Skipped/offline/failed pushes do not update the timestamp.
-    if (plan.shouldPush && !filtered && (push.errors?.length ?? 0) === 0) {
+    // Only an actual successful network push advances the push timestamp.
+    // Empty local queues are not remote activity.
+    if (plan.shouldPush && !filtered && push.batches > 0 && (push.errors?.length ?? 0) === 0) {
       markSuccessfulSyncPhase(accountId, "push");
     }
 
@@ -438,9 +449,9 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
       markSuccessfulSyncPhase(accountId, "pull");
     }
     const cacheErrors: string[] = [];
-    if (plan.shouldRefreshPlatformCache && !filtered && !yielded) {
+    if (plan.shouldRefreshPlatformCache && !yielded) {
       assertAccountUnchanged(accountId, "before platform-cache refresh", job.generation);
-      const cache = await refreshPlatformCache({ silent: true });
+      const cache = await refreshPlatformCache({ silent: true, trigger: platformCacheTrigger(options.trigger) });
       cacheErrors.push(...cache.errors);
     }
     assertAccountUnchanged(accountId, "before publishing sync status", job.generation);

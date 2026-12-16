@@ -29,7 +29,7 @@ export const supportApi={
  beginDirectUpload:(id:string,messageId:string,sizeBytes:number)=>request<{uploadId:string;signedUrl:string;maxBytes:number}>(`/support/conversations/${enc(id)}/direct-uploads`,{method:"POST",body:JSON.stringify({messageId,sizeBytes})}),
  directory:(accountId?:string)=>request<SupportDirectory>(`/support/directory${accountId?`?accountId=${enc(accountId)}`:""}`),
  invite:(data:{accountId:string;scope:"account"|"user"|"role";userId?:string;role?:string;schoolId?:string;branchId?:string})=>request<{conversation:SupportConversation}>("/support/invitations",{method:"POST",body:JSON.stringify(data)}),
- heartbeat:(id:string,activity:"online"|"typing"|"recording")=>request(`/support/conversations/${enc(id)}/presence`,{method:"POST",body:JSON.stringify({activity})}),
+ heartbeat:(id:string,activity:"online"|"typing"|"recording")=>request<{ok:boolean} & Partial<SupportPresence>>(`/support/conversations/${enc(id)}/presence`,{method:"POST",body:JSON.stringify({activity,includePresence:true})}),
  presence:(id:string)=>request<SupportPresence>(`/support/conversations/${enc(id)}/presence`),
  callConfig:()=>request<{iceServers:RTCIceServer[];turnConfigured:boolean}>("/support/calls/config"),
  sendSignal:(id:string,kind:string,sessionId:string,payload:any)=>request(`/support/conversations/${enc(id)}/call-signals`,{method:"POST",body:JSON.stringify({kind,sessionId,payload})}),

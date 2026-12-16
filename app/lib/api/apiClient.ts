@@ -274,9 +274,9 @@ export async function apiClient<T>(
   // remains valid. Renew once, then retry the original request. Never retry
   // login/refresh/logout requests or explicit caller-provided tokens.
   if (response.status === 401 && options.token === undefined && isSessionGenerationCurrent(generation) && !options.signal?.aborted &&
-      !/^\/auth\/(login|register|refresh|logout)(?:\?|$)/.test(path)) {
+      !/^\/auth\/(login|register|refresh|logout)(?:\?|$)/.test(url.startsWith(API_BASE_URL + "/") ? url.slice(API_BASE_URL.length) : path)) {
     const { renewAccessToken } = await import("../auth/renewAccessToken");
-    const renewed = await renewAccessToken(API_BASE_URL);
+    const renewed = await renewAccessToken(API_BASE_URL, token);
     if (renewed && renewed !== token && isSessionGenerationCurrent(generation) && !options.signal?.aborted) {
       return apiClient<T>(path, { ...options, token: renewed });
     }

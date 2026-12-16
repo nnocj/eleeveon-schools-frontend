@@ -5,6 +5,7 @@
 "use client";
 
 import { UserMembership } from "./roleRedirect";
+import { clearCachedSyncPolicy } from "../sync/syncPolicyCache";
 
 const ACTIVE_MEMBERSHIP_KEY = "activeMembership";
 
@@ -37,6 +38,15 @@ export function setStoredActiveMembership(
   membership: UserMembership | null
 ) {
   if (typeof window === "undefined") return;
+
+  const previous = getStoredActiveMembership();
+  // Ordinary school/branch changes do not change an account's commercial
+  // policy. Keep a valid offline policy for those selections. Invalidate on
+  // account switches or changes across the privileged developer boundary.
+  const privileged = (role?: string | null) => role === "developer" || role === "platform_team";
+  if (previous && (!membership || previous.accountId !== membership.accountId || privileged(previous.role) !== privileged(membership.role))) {
+    clearCachedSyncPolicy();
+  }
 
   // ======================================================
   // CLEAR

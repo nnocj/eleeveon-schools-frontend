@@ -238,6 +238,12 @@ export type PlatformCacheResponse = {
   cacheRecords?: CachePullRecord[];
   platformRecords?: CachePullRecord[];
   serverTime?: number;
+  profile?: "core" | "full";
+  checkpoint?: number;
+  unavailableTables?: string[];
+  unsupportedTables?: string[];
+  ok?: boolean;
+  platformCache?: PlatformCacheResponse;
 };
 
 export function getApiBaseUrl() {
@@ -489,6 +495,8 @@ export function clearLastPlatformCacheAt(accountId?: string | null) {
   const resolved = resolveAccountId(accountId);
   if (resolved) {
     removeAccountSyncStorage(resolved, SCOPED_SYNC_NAMES.LAST_PLATFORM_CACHE_AT);
+    removeAccountSyncStorage(resolved, SCOPED_SYNC_NAMES.PLATFORM_CACHE_CORE_V1);
+    removeAccountSyncStorage(resolved, SCOPED_SYNC_NAMES.PLATFORM_CACHE_FULL_V1);
   }
 }
 

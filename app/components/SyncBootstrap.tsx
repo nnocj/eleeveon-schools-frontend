@@ -25,7 +25,9 @@ import { useSyncBootstrap } from "../context/sync-bootstrap-context";
 import { useDatabase } from "../context/database-context";
 import { useRealtime } from "../context/realtime-context";
 
+import { clearCachedSyncPolicy } from "../lib/sync/syncPolicyCache";
 import { getDeviceId } from "../lib/sync/syncConfig";
+import { isLocalFirstSyncTable } from "../lib/sync/syncTables";
 
 import {
   runSync,
@@ -313,10 +315,16 @@ export default function SyncBootstrap() {
       return;
     }
 
-    const includePlatformCache =
-      PLATFORM_CACHE_EVENT_TYPES.has(
-        lastEvent.type,
-      );
+    const commercialChange = lastEvent.changedTables.some(table =>
+      ["accountEntitlements", "accountSubscriptions", "perpetualLicenses", "licenseActivations", "subscriptionPlans"].includes(table));
+    const includePlatformCache = PLATFORM_CACHE_EVENT_TYPES.has(lastEvent.type) || commercialChange;
+    if (includePlatformCache) clearCachedSyncPolicy(lastEvent.accountId);
+    // Membership/permission events contain backend-owned table names, which
+    // the academic pull contract expressly rejects. Do not turn them into a
+    // full academic pull; keep a genuine local-first subset when present.
+    const localTables = lastEvent.changedTables.filter(isLocalFirstSyncTable);
+    const platformOnly = includePlatformCache && localTables.length === 0;
+    if (!includePlatformCache && lastEvent.changedTables.length && !localTables.length) return;
 
     const handle = async () => {
       if (
@@ -334,11 +342,8 @@ export default function SyncBootstrap() {
 
       await runSync({
         includePlatformCache,
-        pullTableNames:
-          lastEvent.changedTables
-            .length > 0
-            ? lastEvent.changedTables
-            : undefined,
+        platformCacheOnly: platformOnly,
+        pullTableNames: localTables.length ? localTables : undefined,
         trigger:
           "backend-notification",
       });
@@ -357,7 +362,8 @@ export default function SyncBootstrap() {
   ]);
 
   /**
-   * Browser lifecycle + one-minute safety fallback.
+   * Browser lifecycle + adaptive academic safety fallback.
+   * Platform refreshes are independently gated at 15/30 minutes.
    */
   useEffect(() => {
     if (
@@ -376,7 +382,7 @@ export default function SyncBootstrap() {
       syncOnFocus: true,
       syncOnVisibility: true,
       syncImmediately: false,
-      minimumTriggerGapMs: 1_500,
+      minimumTriggerGapMs: 30_000,
     });
   }, [
     database.ready,

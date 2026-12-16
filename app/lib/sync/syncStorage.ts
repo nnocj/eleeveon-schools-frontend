@@ -23,6 +23,8 @@ export const SYNC_STORAGE_PREFIX = "eleeveon";
 export const SCOPED_SYNC_NAMES = {
   LAST_SYNC_AT: "last_sync_at",
   LAST_PLATFORM_CACHE_AT: "last_platform_cache_at",
+  PLATFORM_CACHE_CORE_V1: "platform_cache_core_v1",
+  PLATFORM_CACHE_FULL_V1: "platform_cache_full_v1",
   SYNC_LOCK: "sync_lock",
   BOOTSTRAP_COMPLETED: "bootstrap_completed",
   LAST_SYNC_OK_AT: "last_sync_ok_at",

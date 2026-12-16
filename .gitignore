@@ -39,3 +39,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/app/branch-admin.zip
+
+/app/components.zip
+
+/app/lib.zip
+
+/public/eleeveon-full-logo.html
+
+/public/eleeveon-full-logo_files/

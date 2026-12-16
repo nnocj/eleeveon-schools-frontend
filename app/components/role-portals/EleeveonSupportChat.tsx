@@ -586,7 +586,7 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
           } catch { /* stale public keys can still verify cached ciphertext */ }
         }
         void hubSaveThread(requestedScope, detail.conversation, visibleMessages, freshKeys);
-        if (!document.hidden) void markOpenedRead(current);
+        if (!document.hidden && items.some(item => item.id === current && Number(item.unreadCount || 0) > 0)) void markOpenedRead(current);
       }
       if (!quiet) setError("");
     } catch (cause) {
@@ -605,9 +605,18 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
     return () => window.removeEventListener('eleeveon:hub:keys-reviewed', recheck);
   }, [loadKeys]);
   useEffect(() => {
-    const timer = window.setInterval(() => { if (!document.hidden && navigator.onLine && !busy) void refresh(true); }, 9000);
-    const focus = () => { if (navigator.onLine && ready) void refresh(true); };
-    const connected = () => { setOnline(true); void refresh(true); };
+    let lastAttempt = Date.now();
+    const check = (force = false) => {
+      if (document.hidden || !navigator.onLine || !ready || busy || refreshBusy.current) return;
+      const now = Date.now();
+      if (!force && now - lastAttempt < (selectedRef.current ? 15_000 : 60_000)) return;
+      if (force && now - lastAttempt < 3000) return;
+      lastAttempt = now;
+      void refresh(true);
+    };
+    const timer = window.setInterval(() => check(), 5000);
+    const focus = () => check(true);
+    const connected = () => { setOnline(true); check(true); };
     const disconnected = () => setOnline(false);
     window.addEventListener("focus", focus); window.addEventListener("online", connected); window.addEventListener("offline", disconnected);
     return () => { clearInterval(timer); window.removeEventListener("focus", focus); window.removeEventListener("online", connected); window.removeEventListener("offline", disconnected); };
@@ -641,18 +650,23 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
 
   useEffect(() => {
     if (!selected || !opened) { setOtherPresence("Not in chat"); return; }
-    let mounted=true;
+    let mounted=true, running=false;
     const tick=async()=>{
-      if (document.hidden || !navigator.onLine) return;
-      const activity = recording ? "recording" : Date.now()-recentTyping.current<3000 ? "typing" : "online";
+      if (!mounted || running || document.hidden || !navigator.onLine) return;
+      running=true;
+      const activity = recording ? "recording" : Date.now()-recentTyping.current<6000 ? "typing" : "online";
       try{
-        await supportApi.heartbeat(selected,activity);
-        const presence=await supportApi.presence(selected);
+        const heartbeat=await supportApi.heartbeat(selected,activity);
+        if (!mounted) return;
+        // Compatibility with an older backend: the combined response is optional.
+        const presence=Array.isArray(heartbeat?.people) && typeof heartbeat.online === "boolean"
+          ? {people:heartbeat.people,online:heartbeat.online} : await supportApi.presence(selected);
         if(mounted){const statuses=presence.people.map(p=>p.activity);
           setOtherPresence(statuses.includes("recording")?"Recording audio…":statuses.includes("typing")?"Typing…":presence.online?"Online in chat":"Not in chat");}
       }catch{if(mounted)setOtherPresence("Unavailable");}
+      finally{running=false;}
     };
-    void tick();const timer=window.setInterval(()=>void tick(),3500);
+    void tick();const timer=window.setInterval(()=>void tick(),5000);
     return()=>{mounted=false;clearInterval(timer);};
   },[selected,opened?.id,recording]);
   // A body portal prevents the attachment menu being clipped by either sidebar or chat.

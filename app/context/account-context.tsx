@@ -104,7 +104,7 @@ export type AccountInfo = {
 
 export type RefreshAccountOptions = {
   background?: boolean;
-  reason?: "startup" | "sync" | "focus" | "membership-change" | "manual";
+  reason?: "startup" | "sync" | "focus" | "membership-change" | "manual" | "session-maintenance";
 };
 
 type AccountContextType = {

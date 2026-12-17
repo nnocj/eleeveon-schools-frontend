@@ -14,7 +14,7 @@ import {IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute} from '../../../lib/indepen
 import {readSelectedPullMembership} from '../../../lib/sync/pullSync';
 import {assertAccountId} from '../../../lib/sync/syncConfig';
 import {getSessionGeneration,isSessionGenerationCurrent} from '../../../lib/auth/sessionGeneration';
-export const contextScorePreviewEnabled=process.env.NEXT_PUBLIC_FINANCE_ASSESSMENT_PREVIEW==='true'&&!IS_INDEPENDENT_RUNTIME;
+export const contextScorePreviewEnabled=!IS_INDEPENDENT_RUNTIME;
 export type ContextScoreActions={save:()=>void;refresh:()=>void;print:()=>void;canLeave:()=>boolean;editing:()=>boolean;excel:()=>void};
 type Props={scope:Scope;subject:SubjectScope;className:string;subjectName:string;legacyName:string;students:Student[];items:AssessmentStructureItem[];allowed:boolean;search:string;genderMatches:(student:Student)=>boolean;completionFilter:'all'|'empty'|'partial'|'complete';viewMode:'cards'|'table'|'summary';photoFor:(student:Student)=>string|undefined;onLegacy:()=>void;onBack:()=>void};
 type Box=Awaited<ReturnType<typeof openFinanceAssessmentScoreOutbox>>;

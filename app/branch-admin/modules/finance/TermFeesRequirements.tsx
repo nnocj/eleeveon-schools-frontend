@@ -12,6 +12,7 @@ import { createPortal, flushSync } from "react-dom";
 import DedicatedRequirementsPreview from "./DedicatedRequirementsPreview";
 import {projectDedicatedNotice, type DedicatedNoticeLine} from "../../../lib/finance/dedicatedNoticeProjection";
 import {financeRequirementsPreviewEnabled, type FinancePreviewRow} from "../../../lib/sync/financeRequirementsPreview";
+import {isIndependentPwaRoute} from "../../../lib/independent/runtimeMode";
 import TermNoticePrintTemplate from "./TermNoticePrintTemplate";
 import StudentTrackingPrintTemplate, { type TrackingPrintRow } from "./StudentTrackingPrintTemplate";
 import BranchReportPreview, { BranchReportZoomControls, BranchReportZoomProvider } from "../../../components/role-portals/shell/BranchReportPreview";
@@ -130,6 +131,8 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [dedicatedOpen,setDedicatedOpen]=useState(false);
+  const [dedicatedAvailable,setDedicatedAvailable]=useState(false);
+  useEffect(()=>{setDedicatedAvailable(financeRequirementsPreviewEnabled && !isIndependentPwaRoute());},[]);
   const [editorOpen, setEditorOpen] = useState(false);
   const [feeLines, setFeeLines] = useState<DraftLine[]>([]);
   const [requirementLines, setRequirementLines] = useState<DraftLine[]>([]);
@@ -1142,7 +1145,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   </section>
   {canPortal && createPortal(
     <div className="ef-page ef-modal-host" style={{ "--ef-primary": id(settings?.primaryColor) || "#2563eb" } as React.CSSProperties}>
-        {dedicatedOpen && financeRequirementsPreviewEnabled && scope && classId && periodId && <DedicatedRequirementsPreview key={JSON.stringify([scope,classId,periodId])} scope={scope} classId={classId} periodId={periodId} className={classTitle} periodName={periodTitle} students={targetStudents} requirements={requirements} onClose={()=>setDedicatedOpen(false)} onPreviewNotice={openDedicatedNotice}/>}
+        {dedicatedOpen && dedicatedAvailable && scope && classId && periodId && <DedicatedRequirementsPreview key={JSON.stringify([scope,classId,periodId])} scope={scope} classId={classId} periodId={periodId} className={classTitle} periodName={periodTitle} students={targetStudents} requirements={requirements} onClose={()=>setDedicatedOpen(false)} onPreviewNotice={openDedicatedNotice}/>}
         {trackingStudentId && <div className="ef-overlay" onMouseDown={e => { if (e.target === e.currentTarget) setTrackingStudentId(""); }}><section className="ef-sheet" role="dialog" aria-modal="true" aria-label="Item submissions"><header><strong>Materials Received</strong><button onClick={() => setTrackingStudentId("")}>×</button></header><p>{titleCase(students.find(s => s.id === trackingStudentId)?.fullName)}</p>{(receivedByStudent.get(trackingStudentId)?.entries || []).map(({ item, state }) => <React.Fragment key={item.id}><div className="ef-line"><span>{item.name}<small>{state.received} / {item.quantity} {state.unit} received</small></span>{button("+ Receive", () => { setReceivedEditor(item); setReceiveQty(String(Math.max(1, Number(item.quantity || 0) - state.received))); }, state.received >= Number(item.quantity || 0))}</div>{state.events.length > 0 && <details><summary>History</summary>{(() => { try { return readRequirementReceiptHistory(item.description, Number(item.quantity)).events.map((event, index) => <small key={index}>{new Date(event.at).toLocaleDateString()} · {event.quantity} {state.unit}{event.note ? ` · ${event.note}` : ""}</small>); } catch { return <small>Receipt history needs review.</small>; } })()}</details>}</React.Fragment>)}{!receivedByStudent.get(trackingStudentId)?.entries.length && <div className="ef-muted">Issue student records to enable item tracking.</div>}</section></div>}
     {payPickerOpen && <div className="ef-overlay"><section className="ef-sheet" role="dialog" aria-modal="true" aria-label="Record a student payment"><header><strong>Select Student</strong><button type="button" onClick={() => setPayPickerOpen(false)}>×</button></header>
       {field("Student", <select value={payPickerStudentId} onChange={e => setPayPickerStudentId(e.target.value)}><option value="">Choose student</option>{studentRows.filter(r => r.invoice && r.balance > 0).map(r => <option key={r.student.id} value={r.student.id}>{titleCase(r.student.fullName)}</option>)}</select>)}
@@ -1224,7 +1227,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       <section role="dialog" aria-modal="true" aria-label="Finance actions" className="ef-sheet">
         <header><strong>More Actions</strong><button aria-label="Close menu" onClick={() => setMoreOpen(false)}>×</button></header>
         <div className="ef-more-actions">
-          {financeRequirementsPreviewEnabled && button("Dedicated Requirements (Preview)",()=>{setMoreOpen(false);setDedicatedOpen(true);},!classId||!periodId)}
+          {dedicatedAvailable && button("Dedicated Requirements (Preview)",()=>{setMoreOpen(false);setDedicatedOpen(true);},!classId||!periodId)}
           {button("Historical Review", () => { setMoreOpen(false); window.dispatchEvent(new Event("eleeveon:finance-historical-review")); })}
           {section === "notices" ? <>
             {button("Edit / Apply Term Notice", () => { setMoreOpen(false); openEditor(); })}

@@ -12,7 +12,7 @@ import type {Scope} from '../../../lib/sync/financeAssessmentOutbox';
 import {freezeReportPreview,downloadReportArchive,statementResult,type StatementLayout} from '../../../lib/assessments/contextReportArchive';
 import {buildFormalStatementOptions,defaultFormalStatementSettings,type FormalStatementSettings} from '../../../lib/assessments/formalStatement';
 import {printBranchTable,type BranchTablePrintOptions} from '../shell/BranchTablePrint';
-export const contextReportEnabled=process.env.NEXT_PUBLIC_FINANCE_ASSESSMENT_PREVIEW==='true'&&!IS_INDEPENDENT_RUNTIME;
+export const contextReportEnabled=!IS_INDEPENDENT_RUNTIME;
 type Props={accountId:string;schoolId:string;branchId:string;role:Scope['role'];teacherId?:string;schoolName:string;branchName:string;schoolLogo?:string;periods:Row[];data:ReportData;mode:'student'|'class';onClose:()=>void};
 const err=(e:unknown)=>e instanceof Error?e.message:'Request failed.';
 const score=(r:SubjectResult|undefined)=>!r||r.status==='not-applicable'?'—':r.status==='complete'?`${r.percentage}%${r.grade?` · ${r.grade}`:''}`:r.status==='absent'?'Absent':r.status==='exempt'?'Exempt':'Incomplete';

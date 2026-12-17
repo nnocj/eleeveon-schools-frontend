@@ -14,7 +14,7 @@ import AggregateRuleFields,{emptyAggregate} from './AggregateRuleFields';
 import {aggregateCommand,type Rule} from '../../../lib/assessments/aggregateConfiguration';
 import {assessmentApplicabilityCss} from '../Assessmentapplicability';
 
-export const assessmentContextsPreviewEnabled = process.env.NEXT_PUBLIC_FINANCE_ASSESSMENT_PREVIEW === 'true' && !IS_INDEPENDENT_RUNTIME;
+export const assessmentContextsPreviewEnabled = !IS_INDEPENDENT_RUNTIME;
 const text=(v:unknown)=>typeof v==='string'?v:'';
 const label=(rows:ConfigRow[],id:unknown)=>{const r=rows.find(r=>r.id===id);return text(r?.name)||text(r?.fullName)||text(id);};
 const emptyCatalog:ConfigCatalog={periods:[],classes:[],subjects:[],classSubjects:[],structures:[],gradings:[],students:[],enrollments:[]};

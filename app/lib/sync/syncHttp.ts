@@ -42,12 +42,14 @@ export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {
       throw new Error("Cloud workspace bootstrap is unavailable for this account. Independent accounts use local school records. Local records remain unchanged.");
     }
   }
-  if (route === "/sync/push" || route === "/sync/pull") {
+  const isPush = route === "/sync/push" || route === "/sync/finance-assessment-preview/write";
+  const isPull = route === "/sync/pull" || route === "/sync/finance-assessment-preview/read";
+  if (isPush || isPull) {
     const accountId = getAccountId();
     if (!accountId) throw new Error("Cloud sync blocked: account is not selected.");
     const policy = await resolveSyncPolicy(accountId);
-    const allowed = route === "/sync/push" ? policy.allowPush : policy.allowPull;
-    if (!allowed || policy.mode === "offline" || policy.mode === "hybrid" || policy.mode === "read_only" && route === "/sync/push") {
+    const allowed = isPush ? policy.allowPush : policy.allowPull;
+    if (!allowed || policy.mode === "offline" || policy.mode === "hybrid" || policy.mode === "read_only" && isPush) {
       throw new Error(`Cloud ${route} blocked by account sync policy (${policy.mode}).`);
     }
   }

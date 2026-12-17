@@ -19,6 +19,9 @@
 
 import { independentTeacherScope, queuePortalScore } from '../../lib/independent/queuePortalScores';
 import React, { useEffect, useMemo, useState } from "react";
+import ContextScoreEntry, { contextScorePreviewEnabled, type ContextScoreActions } from "../../components/role-portals/assessments/ContextScoreEntry";
+import { isIndependentPwaRoute as isContextIndependentRoute } from "../../lib/independent/runtimeMode";
+
 import { useTeacherWorkspaceAccess, verifyTeacherSubjectAssignment, idsEqual } from "../../hooks/useTeacherWorkspaceAccess";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -353,6 +356,8 @@ export default function AssessmentEntries() {
   const [search, setSearch] = useState("");
   const [classSubjectId, setClassSubjectId] = useState("all");
   const [selectedClassId, setSelectedClassId] = useState<string>("");
+  const [legacyAssessmentKey, setLegacyAssessmentKey] = useState("");
+  const contextActions = React.useRef<ContextScoreActions>(null);
 
   // V27: Class/subject navigation replaces the content inside the persistent
   // V19 workspace scroller. Without resetting that scroller, opening a subject
@@ -1807,7 +1812,14 @@ export default function AssessmentEntries() {
    * Apply resolves a concrete ClassSubject from the complete branch registry,
    * preferring one with real assessment setup and active enrolled students.
    */
+  const contextPeriodId = idOf((currentClassSubject as any)?.academicPeriodId) || cardRosterPeriodId;
+  const contextMembershipId = idOf(workspace.membership?.id);
+  const contextPreviewKey = JSON.stringify([accountId,schoolId,branchId,contextMembershipId,classSubjectId,contextPeriodId]);
+  const useContextPicker = contextScorePreviewEnabled && !isContextIndependentRoute() && workspace.role === "teacher" && !!contextMembershipId && !!selectedOption && classSubjectId !== "all";
+  const contextScreen = useContextPicker && legacyAssessmentKey !== contextPreviewKey;
+  const contextCanWrite = teacherAccess.subjectIds.has(classSubjectId);
   const applyAssessmentFilters = (next: AssessmentFilterSelection) => {
+    if (contextScreen && contextActions.current && !contextActions.current.canLeave()) return;
     const candidates = allClassSubjectOptions.filter((option) =>
       matchesAssessmentOption(option, next),
     );
@@ -1886,6 +1898,7 @@ export default function AssessmentEntries() {
     setFilterGender(next.gender);
     setSelectedClassId(target ? idOf((target.row as any).classId) : "");
     setClassSubjectId(nextSubjectId);
+    if (nextSubjectId !== classSubjectId) setLegacyAssessmentKey("");
     if (nextSubjectId !== classSubjectId) {
       setSessionStarted(false);
       setSearch("");
@@ -1936,6 +1949,7 @@ export default function AssessmentEntries() {
   // import/export workflow. Search is kept inside Filters, not duplicated.
   useRegisterBranchWorkspaceToolbar("assessmentEntry", {
     add: () => {
+      if (contextScreen) { contextActions.current?.save(); return; }
       if (classSubjectId === "all") {
         setFilterOpen(true);
       } else if (!sessionStarted) {
@@ -1947,7 +1961,7 @@ export default function AssessmentEntries() {
     filter: () => setFilterOpen(true),
     more: () => setMoreOpen(true),
     search: setSearch,
-    print: printAssessmentTable,
+    print: () => { if (contextScreen) contextActions.current?.print(); else printAssessmentTable(); },
   });
 
   // A first scoped read is required for teacher authorization and to prevent
@@ -2117,6 +2131,7 @@ export default function AssessmentEntries() {
                 item={item}
                 onOpen={() => {
                   setClassSubjectId(String(item.id));
+                  setLegacyAssessmentKey("");
                   setSessionStarted(false);
                   setSearch("");
                 }}
@@ -2131,6 +2146,17 @@ export default function AssessmentEntries() {
             )}
           </section>
         </>
+      ) : contextScreen && selectedOption && accountId && schoolId && branchId ? (
+        <ContextScoreEntry key={contextPreviewKey} ref={contextActions}
+          scope={{accountId,schoolId,branchId,membershipId:contextMembershipId,role:"teacher"}}
+          subject={{classId:idOf((selectedOption.row as any).classId),classSubjectId,subjectId:idOf((selectedOption.row as any).subjectId),academicPeriodId:contextPeriodId}}
+          className={selectedOption.className} subjectName={selectedOption.subjectName}
+          legacyName={assessmentStructure?.name || "Continuous Assessment"}
+          students={enrolledStudents.map(r=>r.student)} items={items}
+          allowed={contextCanWrite} search={search} genderMatches={s=>filterGender==="all"||studentGender(s)===filterGender} completionFilter={filterCompletion} viewMode={viewMode} photoFor={studentPhoto}
+          onLegacy={()=>{setLegacyAssessmentKey(contextPreviewKey);setSessionStarted(false);setSearch("");}}
+          onBack={()=>{setClassSubjectId("all");setLegacyAssessmentKey("");setSearch("");}}
+        />
       ) : (
         <>
           <section className="ae-entry-topbar" aria-label="Selected class and scoring actions">
@@ -2138,14 +2164,15 @@ export default function AssessmentEntries() {
               type="button"
               className="ae-entry-back"
               onClick={() => {
-                setClassSubjectId("all");
+                if (useContextPicker) setLegacyAssessmentKey("");
+                else setClassSubjectId("all");
                 setSessionStarted(false);
                 setSearch("");
               }}
-              aria-label="Back to class subjects"
-              title="Class subjects"
+              aria-label={useContextPicker ? "Back to assessments" : "Back to class subjects"}
+              title={useContextPicker ? "Assessments" : "Class subjects"}
             >
-              ← <span>Class subjects</span>
+              ← <span>{useContextPicker ? "Assessments" : "Class subjects"}</span>
             </button>
             <span className="ae-entry-location" title={`${selectedOption?.className || "Class"} · ${selectedOption?.subjectName || "Subject"}`}>
               {selectedOption?.className || "Class"} · {selectedOption?.subjectName || "Subject"}
@@ -2305,10 +2332,12 @@ export default function AssessmentEntries() {
           }}
           onExcel={() => {
             setMoreOpen(false);
+            if (contextScreen) { contextActions.current?.excel(); return; }
             setExcelExportOpen(true);
           }}
           onRefresh={async () => {
             setMoreOpen(false);
+            if (contextScreen) { contextActions.current?.refresh(); return; }
             await load();
           }}
           onClose={() => setMoreOpen(false)}

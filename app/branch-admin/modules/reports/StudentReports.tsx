@@ -1,5 +1,10 @@
 "use client";
 
+import ContextReportPreview, { contextReportEnabled } from "../../../components/role-portals/assessments/ContextReportPreview";
+import { isIndependentPwaRoute as isContextReportIndependentRoute } from "../../../lib/independent/runtimeMode";
+import type { ReportData as ContextReportData } from "../../../lib/assessments/contextReportResults";
+import type { Row as ContextReportRow } from "../../../lib/assessments/contextScoreEntry";
+
 /**
  * app/branch-admin/modules/StudentReports.tsx
  * ---------------------------------------------------------
@@ -284,6 +289,7 @@ export default function StudentReports() {
   const [search, setSearch] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [contextReportOpen, setContextReportOpen] = useState(false);
   const [filters, setFilters] = useState<ReportFiltersState>({
     branchId: branchId || undefined,
     academicStructureId: currentAcademicStructureId,
@@ -1632,9 +1638,16 @@ export default function StudentReports() {
         </BranchViewportPortal>
       )}
 
+      {contextReportOpen && contextReportEnabled && !isContextReportIndependentRoute() && accountId && schoolId && branchId && (
+        <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setContextReportOpen(false)}>
+          <ContextReportPreview key={[accountId,schoolId,branchId,"branch_admin"].join(":")} accountId={String(accountId)} schoolId={String(schoolId)} branchId={String(branchId)} role="branch_admin"  mode="student" schoolLogo={schoolBranchSettings.find(s => String(s.schoolId) === String(schoolId) && String(s.branchId) === String(branchId))?.logo || branches.find(b => String(b.id) === String(branchId))?.logo || schools.find(s => String(s.id) === String(schoolId))?.logo} schoolName={schools.find(s => String(s.id) === String(schoolId))?.name || ""} branchName={branches.find(b => String(b.id) === String(branchId))?.name || ""} periods={academicPeriods as unknown as ContextReportRow[]} data={{structures:assessmentStructures,items:assessmentStructureItems,gradeRules,students,classes,subjects,classSubjects,classTeachers,enrollments:studentEnrollments} as unknown as ContextReportData} onClose={() => setContextReportOpen(false)} />
+        </BranchViewportPortal>
+      )}
+
       {moreOpen && (
         <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setMoreOpen(false)}>
         <MoreSheet
+          onContextReport={contextReportEnabled && !isContextReportIndependentRoute() ? () => { setMoreOpen(false); setContextReportOpen(true); } : undefined}
           onRefresh={async () => {
             setMoreOpen(false);
             await load();
@@ -1943,10 +1956,12 @@ function FilterSheet({
 }
 
 function MoreSheet({
+  onContextReport,
   onRefresh,
   onPrint,
   onClose,
 }: {
+  onContextReport?: () => void;
   onRefresh: () => void | Promise<void>;
   onPrint: () => void;
   onClose: () => void;
@@ -1969,6 +1984,7 @@ function MoreSheet({
         </div>
 
         <div className="ba-menu-list">
+          {onContextReport && <button type="button" onClick={onContextReport}><span>☷</span><b>Assessment reports</b></button>}
           <button type="button" onClick={onPrint}>
             <span>⎙</span>
             <b>Print report</b>

@@ -49,11 +49,11 @@ export function resolveRuntimeDatabaseName():string {
  return base;
 }
 export const APP_DB_NAME = resolveRuntimeDatabaseName();
-export const APP_DB_VERSION = IS_INDEPENDENT_DATABASE ? 1 : 3;
-export const APP_DB_PREVIOUS_VERSION = IS_INDEPENDENT_DATABASE ? 0 : 2;
+export const APP_DB_VERSION = IS_INDEPENDENT_DATABASE ? 1 : 4;
+export const APP_DB_PREVIOUS_VERSION = IS_INDEPENDENT_DATABASE ? 0 : 3;
 
 export const APP_DB_MIGRATION_NAME =
-  IS_INDEPENDENT_DATABASE ? "v1-independent-baseline" : "v3-assessment-hierarchy-foundation";
+  IS_INDEPENDENT_DATABASE ? "v1-independent-baseline" : "v4-finance-assessment-stores";
 
 export const RECOVERY_DB_NAME = (APP_DB_NAME === 'EleeveonDB' || APP_DB_NAME === 'EleeveonIndependentDB' ? 'EleeveonRecoveryDB' : `${APP_DB_NAME}_Recovery`) as string;
 export const RECOVERY_DB_VERSION = 1 as const;

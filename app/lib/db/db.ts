@@ -1,3 +1,4 @@
+import type { FinanceAssessmentTables } from "./modules/finance-assessment.tables";
 import { installWriterWriteSuspension } from "../independent/writerWriteSuspension";
 import Dexie, { Table } from "dexie";
 import { SyncStatus } from "../constants/syncStatus";
@@ -4699,6 +4700,25 @@ export interface SchedulePublishEvent extends ScheduleDomainRecord { timetableId
 export interface ScheduleVersionSnapshot extends ScheduleDomainRecord { timetableId: string; draftId?: string | null; versionNumber: number; snapshot: Record<string, unknown>; publishedAt?: number | null; }
 
 export class EleeveonDatabase extends Dexie {
+  // Cloud v4 reserves these stores; Independent v1 has no such tables.
+  declare assessmentContexts?: Table<FinanceAssessmentTables["assessmentContexts"], string>;
+  declare assessmentContextSubjects?: Table<FinanceAssessmentTables["assessmentContextSubjects"], string>;
+  declare assessmentContextCandidates?: Table<FinanceAssessmentTables["assessmentContextCandidates"], string>;
+  declare contextScores?: Table<FinanceAssessmentTables["contextScores"], string>;
+  declare contextSubjectResults?: Table<FinanceAssessmentTables["contextSubjectResults"], string>;
+  declare aggregateRuleSets?: Table<FinanceAssessmentTables["aggregateRuleSets"], string>;
+  declare aggregateRuleGroups?: Table<FinanceAssessmentTables["aggregateRuleGroups"], string>;
+  declare contextAggregateResults?: Table<FinanceAssessmentTables["contextAggregateResults"], string>;
+  declare contextReportSnapshots?: Table<FinanceAssessmentTables["contextReportSnapshots"], string>;
+  declare requirementCatalogItems?: Table<FinanceAssessmentTables["requirementCatalogItems"], string>;
+  declare requirementTemplates?: Table<FinanceAssessmentTables["requirementTemplates"], string>;
+  declare requirementTemplateItems?: Table<FinanceAssessmentTables["requirementTemplateItems"], string>;
+  declare requirementAssignments?: Table<FinanceAssessmentTables["requirementAssignments"], string>;
+  declare requirementAssignmentRecipients?: Table<FinanceAssessmentTables["requirementAssignmentRecipients"], string>;
+  declare studentRequirements?: Table<FinanceAssessmentTables["studentRequirements"], string>;
+  declare studentRequirementReceipts?: Table<FinanceAssessmentTables["studentRequirementReceipts"], string>;
+  declare termNoticeSnapshots?: Table<FinanceAssessmentTables["termNoticeSnapshots"], string>;
+
   schools!: Table<School>;
   branches!: Table<Branch>;
   academicStructures!: Table<AcademicStructure>;

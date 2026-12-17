@@ -1163,7 +1163,7 @@ export default function Assessmentapplicability() {
         className="ba-page"
         style={{ "--ba-primary": primary } as React.CSSProperties}
       >
-        <style>{css}</style>
+        <style>{assessmentApplicabilityCss}</style>
         <section className="ba-state">
           <h2>Select a branch first</h2>
           <p>Assessment applicability belongs to one active school branch.</p>
@@ -1185,7 +1185,7 @@ export default function Assessmentapplicability() {
       className="ba-page assessment-applicability-page"
       style={{ "--ba-primary": primary } as React.CSSProperties}
     >
-      <style>{css}</style>
+      <style>{assessmentApplicabilityCss}</style>
 
       {toast && (
         <section className={`ba-toast ${toast.tone}`}>
@@ -1440,7 +1440,7 @@ function State({
       className="ba-page"
       style={{ "--ba-primary": primary } as React.CSSProperties}
     >
-      <style>{css}</style>
+      <style>{assessmentApplicabilityCss}</style>
       <section className="ba-state">
         <div className="ba-spinner" />
         <h2>{title}</h2>
@@ -2115,7 +2115,7 @@ function AnalysisCard({
   );
 }
 
-const css = `
+export const assessmentApplicabilityCss = `
 @keyframes spin { to { transform: rotate(360deg); } }
 .ba-page{--ease:cubic-bezier(.2,.8,.2,1);min-height:100dvh;width:100%;max-width:100%;min-width:0;padding:calc(8px * var(--local-density-scale,1));padding-bottom:max(40px,env(safe-area-inset-bottom));background:radial-gradient(circle at top left,color-mix(in srgb,var(--ba-primary) 9%,transparent),transparent 30rem),var(--bg,#f7f8fb);color:var(--text,#111827);font-family:var(--font-family,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);font-size:var(--font-size,14px);overflow-x:hidden}
 .ba-page *,.ba-page *::before,.ba-page *::after{box-sizing:border-box;min-width:0}

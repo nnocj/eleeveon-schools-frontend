@@ -1,0 +1,140 @@
+"use client";
+
+import React, {useCallback,useEffect,useRef,useState} from 'react';
+import {useBranchWorkspaceScope} from '../../../hooks/useBranchWorkspaceScope';
+import {useSettings} from '../../../context/settings-context';
+import {useRegisterBranchWorkspaceToolbar} from '../../../components/role-portals/shell/BranchWorkspaceToolbar';
+import BranchViewportPortal from '../../../components/role-portals/shell/BranchViewportPortal';
+import {IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute} from '../../../lib/independent/runtimeMode';
+import {listActiveLocal} from '../../../lib/sync/syncUtils';
+import {readSelectedPullMembership} from '../../../lib/sync/pullSync';
+import {readFinanceAssessmentPreview,writeFinanceAssessmentPreview,type FinanceAssessmentPreviewResponse} from '../../../lib/sync/financeAssessmentPreview';
+import {scopedRows,availableClassSubjects,availableStructures,eligibleCandidates,createContextCommand,createSubjectCommand,createCandidateCommand,lifecycleCommand,type ConfigRow,type ConfigScope,type ConfigCatalog,type ConfigDraft,type SubjectDraft,type ConfigCommand} from '../../../lib/assessments/contextConfiguration';
+import AggregateRuleFields,{emptyAggregate} from './AggregateRuleFields';
+import {aggregateCommand,type Rule} from '../../../lib/assessments/aggregateConfiguration';
+import {assessmentApplicabilityCss} from '../Assessmentapplicability';
+
+export const assessmentContextsPreviewEnabled = process.env.NEXT_PUBLIC_FINANCE_ASSESSMENT_PREVIEW === 'true' && !IS_INDEPENDENT_RUNTIME;
+const text=(v:unknown)=>typeof v==='string'?v:'';
+const label=(rows:ConfigRow[],id:unknown)=>{const r=rows.find(r=>r.id===id);return text(r?.name)||text(r?.fullName)||text(id);};
+const emptyCatalog:ConfigCatalog={periods:[],classes:[],subjects:[],classSubjects:[],structures:[],gradings:[],students:[],enrollments:[]};
+const freshDraft=():ConfigDraft=>({name:'',shortName:'',description:'',order:'0',academicPeriodId:''});
+const freshSubject=():SubjectDraft=>({classSubjectId:'',assessmentStructureId:'',gradingStructureId:'',candidateMode:'all'});
+type Modal='context'|'subject'|'candidate'|'filter'|'more'|'aggregate'|null;
+
+export default function AssessmentContexts(){
+ const scope=useBranchWorkspaceScope();
+ if(!assessmentContextsPreviewEnabled||isIndependentPwaRoute())return null;
+ if(!scope.ready||scope.role!=='branch_admin'||!scope.accountId||!scope.schoolId||!scope.branchId||!scope.membership?.id)return <div role="status">Select the Branch Admin workspace.</div>;
+ const ids={accountId:scope.accountId,schoolId:scope.schoolId,branchId:scope.branchId};
+ return <Editor key={JSON.stringify([ids,scope.membership.id])} scope={ids} membershipId={String(scope.membership.id)}/>;
+}
+function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
+ const {settings}=useSettings();
+ const [catalog,setCatalog]=useState(emptyCatalog);
+ const [gradeRules,setGradeRules]=useState<ConfigRow[]>([]),[aggregateDraft,setAggregateDraft]=useState<Rule>(emptyAggregate);
+ const [records,setRecords]=useState<FinanceAssessmentPreviewResponse['records']>([]);
+ const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [search,setSearch]=useState(''),[periodFilter,setPeriodFilter]=useState(''),[statusFilter,setStatusFilter]=useState('');
+ const [selected,setSelected]=useState(''),[modal,setModal]=useState<Modal>(null);
+ const [editing,setEditing]=useState<ConfigRow|undefined>(),[draft,setDraft]=useState(freshDraft),[subjectDraft,setSubjectDraft]=useState(freshSubject);
+ const [classId,setClassId]=useState(''),[studentId,setStudentId]=useState('');
+ const active=useRef(false),inFlight=useRef(false);
+ const {accountId,schoolId,branchId}=scope;
+ const assertScope=useCallback(()=>{const m=readSelectedPullMembership(accountId);if(m.membershipId!==membershipId||m.role!=='branch_admin'||m.schoolId!==schoolId||m.branchId!==branchId)throw Error('Workspace changed. Reopen Assessments.');},[accountId,membershipId,schoolId,branchId]);
+ const refresh=useCallback(async()=>{
+  assertScope();
+  const tables=['academicPeriods','classes','subjects','classSubjects','assessmentStructures','gradingStructures','students','studentEnrollments','gradeRules'] as const;
+  const [response,rows]=await Promise.all([readFinanceAssessmentPreview(),Promise.all(tables.map(t=>listActiveLocal<ConfigRow>(t,{accountId,schoolId,branchId})))]);
+  assertScope();
+  if(response.accountId!==accountId||response.schoolId!==schoolId||response.branchId!==branchId||response.membershipId!==membershipId||response.role!=='branch_admin')throw Error('Unexpected workspace response.');
+  if(!active.current)return;
+  const values=rows.map(r=>scopedRows(r,{accountId,schoolId,branchId}));
+  setCatalog({periods:values[0],classes:values[1],subjects:values[2],classSubjects:values[3],structures:values[4],gradings:values[5],students:values[6],enrollments:values[7]});
+  setGradeRules(values[8]);
+  setRecords(response.records.filter(r=>scopedRows([r.row],{accountId,schoolId,branchId}).length>0&&r.tableName!=='contextScores'));
+  setReady(true);
+ },[accountId,schoolId,branchId,membershipId,assertScope]);
+ const run=useCallback(async(command?:ConfigCommand)=>{
+  if(inFlight.current)return;
+  inFlight.current=true;setBusy(true);setError('');
+  try{assertScope();if(command){await writeFinanceAssessmentPreview(command);if(active.current)setModal(null);}await refresh();}
+  catch(e){if(active.current){setReady(false);setError((command?'Save or refresh not confirmed. Refresh before retrying. ':'')+(e instanceof Error?e.message:'Request failed.'));}}
+  finally{inFlight.current=false;if(active.current)setBusy(false);}
+ },[assertScope,refresh]);
+ useEffect(()=>{active.current=true;void run();return()=>{active.current=false;};},[run]);
+ const contexts=records.filter(r=>r.tableName==='assessmentContexts').map(r=>r.row);
+ const ctx=contexts.find(r=>r.id===selected);
+ const assignments=records.filter(r=>r.tableName==='assessmentContextSubjects'&&r.row.contextId===selected).map(r=>r.row);
+ const candidates=records.filter(r=>r.tableName==='assessmentContextCandidates'&&r.row.contextId===selected).map(r=>r.row);
+ const aggregates=records.filter(r=>r.tableName==='aggregateRuleSets'&&r.row.contextId===selected).map(r=>r.row);
+ const canEdit=ready&&!busy;
+ const draftEditable=canEdit&&ctx?.status==='draft';
+ const openContext=(row?:ConfigRow)=>{if(!canEdit)return;setEditing(row);setDraft(row?{name:text(row.name),shortName:text(row.shortName),description:text(row.description),order:String(row.order),academicPeriodId:text(row.academicPeriodId)}:{...freshDraft(),academicPeriodId:periodFilter||''});setModal('context');};
+ const openSubject=(row?:ConfigRow)=>{if(!draftEditable)return;setEditing(row);setClassId(text(row?.classId));setSubjectDraft(row?{classSubjectId:text(row.classSubjectId),assessmentStructureId:text(row.assessmentStructureId),gradingStructureId:text(row.gradingStructureId),candidateMode:row.candidateMode==='selected'?'selected':'all'}:freshSubject());setModal('subject');};
+ const openCandidate=()=>{if(!draftEditable)return;setEditing(undefined);setClassId('');setStudentId('');setModal('candidate');};
+ const openAggregate=(row?:ConfigRow)=>{if(!draftEditable)return;setEditing(row);setAggregateDraft(row?{name:text(row.name),classId:text(row.classId),metric:row.metric as Rule['metric'],direction:row.direction as Rule['direction'],operation:row.operation as Rule['operation'],groups:row.groups as Rule['groups'],gradeMappings:row.gradeMappings as Rule['gradeMappings']}:emptyAggregate());setModal('aggregate');};
+ const add=()=>{if(ctx)openSubject();else openContext();};
+ const handlers={add,search:setSearch,filter:()=>setModal('filter'),more:()=>setModal('more')};
+ useRegisterBranchWorkspaceToolbar('setupWorkspace',handlers);
+ useRegisterBranchWorkspaceToolbar('assessmentContexts',handlers);
+ const close=()=>{if(!busy)setModal(null);};
+ function submit(event:React.FormEvent){event.preventDefault();if(!canEdit)return;try{
+  const id=text(editing?.id)||crypto.randomUUID();
+  if(modal==='context')void run(createContextCommand(id,draft,catalog,editing));
+  if(modal==='subject'&&ctx)void run(createSubjectCommand(id,ctx,subjectDraft,catalog,editing));
+  if(modal==='aggregate'&&ctx)void run(aggregateCommand(id,ctx,aggregateDraft,assignments,gradeRules,editing));
+  if(modal==='candidate'&&ctx)void run(createCandidateCommand(id,ctx,classId,studentId,catalog,assignments));
+ }catch(e){setError(e instanceof Error?e.message:'Invalid configuration.');}}
+ function lifecycle(status:'open'|'closed'|'published'){if(!ctx||!canEdit)return;try{void run(lifecycleCommand(ctx,status,assignments,candidates));}catch(e){setError(e instanceof Error?e.message:'Invalid configuration.');}}
+ const matches=(value:string)=>value.toLowerCase().includes(search.trim().toLowerCase());
+ const filtered=contexts.filter(r=>(!periodFilter||r.academicPeriodId===periodFilter)&&(!statusFilter||r.status===statusFilter)&&matches(`${text(r.name)} ${text(r.shortName)}`)).sort((a,b)=>Number(a.order)-Number(b.order)||text(a.name).localeCompare(text(b.name)));
+ const available=ctx&&catalog.periods.some(p=>p.id===ctx.academicPeriodId)?availableClassSubjects(ctx,catalog):[];
+ const structures=ctx&&catalog.periods.some(p=>p.id===ctx.academicPeriodId)?availableStructures(ctx,catalog):[];
+ const studentOptions=ctx&&classId?eligibleCandidates(ctx,classId,catalog).filter(s=>!candidates.some(c=>c.studentId===s.id&&c.classId===classId)):[];
+ const classOptions=catalog.classes.filter(c=>modal==='candidate'?assignments.some(a=>a.classId===c.id&&a.candidateMode==='selected'):available.some(a=>a.classId===c.id));
+ const option=(r:ConfigRow,name?:string)=><option key={text(r.id)} value={text(r.id)}>{name||text(r.name)||text(r.fullName)}</option>;
+ return <main className="ba-page assessment-applicability-page" style={{'--ba-primary':settings?.primaryColor||'var(--primary-color)'} as React.CSSProperties}>
+  <style>{assessmentApplicabilityCss}</style>
+  {error&&<section className="ba-warning" role="alert">{error}</section>}
+  {busy&&<div role="status">Loading…</div>}
+  {!ready&&!busy&&<section className="ba-state"><button type="button" className="ba-state-button" onClick={()=>void run()}>Refresh</button></section>}
+  {ready&&(!ctx?<section className="ba-list applicability-list">
+   {filtered.map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" onClick={()=>{setSelected(text(r.id));setSearch('');}}><span className="app-icon">📋</span><span className="student-main"><strong>{text(r.name)}</strong><small>{label(catalog.periods,r.academicPeriodId)} · {text(r.status)}</small></span><span className="student-side">›</span></button>)}
+   {!filtered.length&&<div className="ba-empty">No assessments.</div>}
+  </section>:<>
+   <section className="ba-applicability-class-nav"><button className="ba-applicability-class-back" type="button" onClick={()=>{setSelected('');setSearch('');}}><span className="ba-applicability-back-arrow">←</span><span className="ba-applicability-back-label">Assessments</span></button><strong className="ba-applicability-class-name">{text(ctx.name)}</strong><span className="ba-applicability-class-count">{text(ctx.status)}</span></section>
+   <section className="ba-list applicability-list">{assignments.filter(a=>matches(`${label(catalog.classes,a.classId)} ${label(catalog.subjects,a.subjectId)}`)).map(a=><button key={text(a.id)} type="button" className="student-row applicability-row" disabled={!draftEditable} onClick={()=>openSubject(a)}><span className="app-icon">🔗</span><span className="student-main"><strong>{label(catalog.classes,a.classId)} · {label(catalog.subjects,a.subjectId)}</strong><small>{label(catalog.structures,a.assessmentStructureId)}{a.gradingStructureId?' · '+label(catalog.gradings,a.gradingStructureId):''}</small></span><span className="student-side">{a.candidateMode==='selected'?candidates.filter(c=>c.classId===a.classId).length:'All'}</span></button>)}</section>
+   {!assignments.length&&<div className="ba-empty">No subjects assigned.</div>}
+   {aggregates.length>0&&<section className="ba-list applicability-list">{aggregates.filter(r=>matches(`${text(r.name)} ${label(catalog.classes,r.classId)}`)).map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" disabled={!draftEditable} onClick={()=>openAggregate(r)}><span className="app-icon">∑</span><span className="student-main"><strong>{text(r.name)}</strong><small>{label(catalog.classes,r.classId)} · {r.metric==='gradePoints'?'Grade points':'Percentage'}</small></span><span className="student-side">›</span></button>)}</section>}
+  </>)}
+  {modal&&<BranchViewportPortal themeSourceClass=".assessment-applicability-page" onEscape={close}><div className="ba-modal-backdrop"><form className="ba-modal" onSubmit={submit}>
+   <div className="ba-modal-head"><h2>{modal==='context'?(editing?'Edit assessment':'New assessment'):modal==='subject'?'Subject':modal==='candidate'?'Candidate':modal==='filter'?'Filter':modal==='aggregate'?'Aggregate rule':'More'}</h2><button type="button" aria-label="Close dialog" onClick={close} disabled={busy}>✕</button></div>
+   {error&&<section className="ba-warning" role="alert">{error}</section>}
+   {modal==='context'&&<div className="ba-form">
+    <label className="wide"><span>Name</span><input required maxLength={160} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
+    <label><span>Academic period</span><select required disabled={!!editing} value={draft.academicPeriodId} onChange={e=>setDraft({...draft,academicPeriodId:e.target.value})}><option value="">Select</option>{catalog.periods.map(r=>option(r))}</select></label>
+    <label><span>Short name</span><input maxLength={40} value={draft.shortName} onChange={e=>setDraft({...draft,shortName:e.target.value})}/></label>
+    <label><span>Order</span><input required type="number" min={0} step={1} value={draft.order} onChange={e=>setDraft({...draft,order:e.target.value})}/></label>
+    <label className="wide"><span>Description (optional)</span><textarea maxLength={1000} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label>
+   </div>}
+   {modal==='subject'&&<div className="ba-form">
+    <label><span>Class</span><select required disabled={!!editing} value={classId} onChange={e=>{setClassId(e.target.value);setSubjectDraft({...subjectDraft,classSubjectId:''});}}><option value="">Select</option>{classOptions.map(r=>option(r))}</select></label>
+    <label><span>Subject</span><select required disabled={!!editing} value={subjectDraft.classSubjectId} onChange={e=>setSubjectDraft({...subjectDraft,classSubjectId:e.target.value})}><option value="">Select</option>{available.filter(a=>a.classId===classId&&(!assignments.some(s=>s.classSubjectId===a.id)||editing?.classSubjectId===a.id)).map(a=>option(a,label(catalog.subjects,a.subjectId)))}</select></label>
+    <label><span>Assessment structure</span><select required value={subjectDraft.assessmentStructureId} onChange={e=>setSubjectDraft({...subjectDraft,assessmentStructureId:e.target.value})}><option value="">Select</option>{structures.map(r=>option(r))}</select></label>
+    <label><span>Grading structure</span><select value={subjectDraft.gradingStructureId} onChange={e=>setSubjectDraft({...subjectDraft,gradingStructureId:e.target.value})}><option value="">None</option>{catalog.gradings.map(r=>option(r))}</select></label>
+    <label><span>Students</span><select value={subjectDraft.candidateMode} onChange={e=>setSubjectDraft({...subjectDraft,candidateMode:e.target.value==='selected'?'selected':'all'})}><option value="all">All</option><option value="selected">Selected</option></select></label>
+   </div>}
+   {modal==='candidate'&&<div className="ba-form"><label><span>Class</span><select required value={classId} onChange={e=>{setClassId(e.target.value);setStudentId('');}}><option value="">Select</option>{classOptions.map(r=>option(r))}</select></label><label><span>Student</span><select required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">Select</option>{studentOptions.map(r=>option(r))}</select></label>{classId&&<div className="wide"><span>Selected candidates</span>{candidates.filter(c=>c.classId===classId).map(c=><div key={text(c.id)}>{label(catalog.students,c.studentId)}</div>)}</div>}</div>}
+   {modal==='aggregate'&&<AggregateRuleFields rule={aggregateDraft} onChange={setAggregateDraft} assignments={assignments} classes={catalog.classes} subjects={catalog.subjects} gradings={catalog.gradings} gradeRules={gradeRules} editing={!!editing}/>}
+   {modal==='filter'&&<div className="ba-form"><label><span>Academic period</span><select value={periodFilter} onChange={e=>setPeriodFilter(e.target.value)}><option value="">All</option>{catalog.periods.map(r=>option(r))}</select></label><label><span>Status</span><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">All</option>{['draft','open','closed','published'].map(v=><option key={v}>{v}</option>)}</select></label></div>}
+   {modal==='more'&&<div className="ba-menu-list">
+    <button type="button" disabled={busy} onClick={()=>{setModal(null);void run();}}><b>Refresh</b></button>
+    {draftEditable&&<><button type="button" onClick={()=>openContext(ctx)}><b>Edit assessment</b></button><button type="button" disabled={!assignments.length} onClick={()=>openAggregate()}><b>Add aggregate rule</b></button><button type="button" disabled={!assignments.some(a=>a.candidateMode==='selected')} onClick={openCandidate}><b>Add candidate</b></button><button type="button" onClick={()=>{if(window.confirm('Open score entry? Assessment assignments are locked after opening in this preview.'))lifecycle('open');}}><b>Open score entry</b></button></>}
+    {canEdit&&ctx?.status==='open'&&<button type="button" onClick={()=>{if(window.confirm('Close score entry? Reopening is not available in this preview.'))lifecycle('closed');}}><b>Close score entry</b></button>}
+    {canEdit&&ctx?.status==='closed'&&<button type="button" onClick={()=>{if(window.confirm('Publish acknowledged results using the frozen grading configuration? This cannot be undone. Confirm that all teachers have synchronized their drafts.'))lifecycle('published');}}><b>Publish results</b></button>}
+   </div>}
+   <div className="ba-modal-actions"><button type="button" onClick={close} disabled={busy}>{modal==='filter'?'Done':'Close'}</button>{['context','subject','candidate','aggregate'].includes(modal)&&<button className="primary" type="submit" disabled={!canEdit}>Save</button>}</div>
+  </form></div></BranchViewportPortal>}
+ </main>;
+}

@@ -1,3 +1,4 @@
+import { FINANCE_ASSESSMENT_TABLE_NAMES } from "./modules/finance-assessment.tables";
 import type Dexie from "dexie";
 import { SyncStatus } from "../constants/syncStatus";
 import { APP_DB_NAME, APP_DB_VERSION, isIndependentDatabaseName } from "./db-version";
@@ -538,7 +539,7 @@ export async function checkDatabaseHealth(
   const issues: DatabaseHealthIssue[] = [];
   const available = new Set(database.tables.map((table) => table.name));
 
-  const requiredStores = [...REQUIRED_STORES, ...(isIndependentDatabaseName(database.name) ? ["independentJournalQueue", "independentAppliedJournals"] : [])];
+  const requiredStores = [...REQUIRED_STORES, ...(isIndependentDatabaseName(database.name) ? ["independentJournalQueue", "independentAppliedJournals"] : FINANCE_ASSESSMENT_TABLE_NAMES)];
   const missingStores: string[] = [];
 
   for (const tableName of requiredStores) {

@@ -1,4 +1,5 @@
 import { IS_INDEPENDENT_DATABASE } from "../db-version";
+import { FINANCE_ASSESSMENT_STORES } from "../modules/finance-assessment.tables";
 /**
  * app/lib/db/schema/build-schema.ts
  * --------------------------------------------------------------------------
@@ -89,6 +90,21 @@ export const SCHEMA_V5_STORES = Object.freeze({ ...SCHEMA_V4_STORES, independent
 export const INDEPENDENT_SCHEMA_VERSION = 1 as const;
 export const INDEPENDENT_SCHEMA_STORES = SCHEMA_V5_STORES;
 
+// Cloud v4 is additive. The earlier SCHEMA_V4_STORES / SCHEMA_V5_STORES
+// above are intermediate Independent maps, not Cloud migrations.
+export const CLOUD_FINANCE_ASSESSMENT_VERSION = 4 as const;
+export const CLOUD_FINANCE_ASSESSMENT_STORES = Object.freeze({
+  ...SCHEMA_V3_STORES,
+  ...FINANCE_ASSESSMENT_STORES,
+});
+// Rehearsal only: never register this version in Independent until the
+// authenticated restore, journal and cross-package paths support it.
+export const INDEPENDENT_FINANCE_ASSESSMENT_CANDIDATE_VERSION = 2 as const;
+export const INDEPENDENT_FINANCE_ASSESSMENT_CANDIDATE_STORES = Object.freeze({
+  ...INDEPENDENT_SCHEMA_STORES,
+  ...FINANCE_ASSESSMENT_STORES,
+});
+
 export const CLOUD_VERSIONED_SCHEMAS = [
   {
     version: SCHEMA_V1_VERSION,
@@ -105,6 +121,11 @@ export const CLOUD_VERSIONED_SCHEMAS = [
     stores: SCHEMA_V3_STORES,
     label:
       "Platform V2 and assessment hierarchy foundation",
+  },
+  {
+    version: CLOUD_FINANCE_ASSESSMENT_VERSION,
+    stores: CLOUD_FINANCE_ASSESSMENT_STORES,
+    label: "Finance and assessment staging stores",
   },
 ] as const satisfies readonly VersionedDexieSchema[];
 
@@ -136,11 +157,11 @@ export function schemaForVersion(
 
 export function latestSchema():
   Readonly<Record<string, string>> {
-  return IS_INDEPENDENT_DATABASE ? INDEPENDENT_SCHEMA_STORES : SCHEMA_V3_STORES;
+  return IS_INDEPENDENT_DATABASE ? INDEPENDENT_SCHEMA_STORES : CLOUD_FINANCE_ASSESSMENT_STORES;
 }
 
 export function latestSchemaVersion(): number {
-  return IS_INDEPENDENT_DATABASE ? INDEPENDENT_SCHEMA_VERSION : SCHEMA_V3_VERSION;
+  return IS_INDEPENDENT_DATABASE ? INDEPENDENT_SCHEMA_VERSION : CLOUD_FINANCE_ASSESSMENT_VERSION;
 }
 
 // ======================================================
@@ -310,5 +331,10 @@ export function registerSchemas(
     .upgrade(
       migrateAssessmentHierarchy,
     );
+
+  // Do not rewrite legacy term scores or invoice data during startup.
+  database.version(CLOUD_FINANCE_ASSESSMENT_VERSION).stores({
+    ...CLOUD_FINANCE_ASSESSMENT_STORES,
+  });
 
 }

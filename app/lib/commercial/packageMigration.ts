@@ -1,3 +1,4 @@
+import {assertNoUnmappedFinanceAssessmentStores} from "../independent/financeAssessmentRecoveryCompatibility";
 /** Read-only migration staging. This file never opens, writes or activates a destination database. */
 import {DOMAIN_STORES} from '../db/modules';
 import {encryptSchoolArchive,decryptSchoolArchive,type SchoolArchive,type EncryptedArchive,type TableArchive} from '../independent/archive';
@@ -82,6 +83,8 @@ export async function stagePackageMigration(identityRaw:unknown,destination:Depl
   if(!Array.isArray(x.notes)||x.notes.some(n=>typeof n==='string'&&n.includes('excluded populated stores:')&&!n.endsWith('none')))issues.add('Source archive reports excluded populated stores.');
   issues.add('Archive age, current device queues and authoritative writer state are not verified.');
  }
+ // Dedicated records require explicit mapping and preservation before staging.
+ assertNoUnmappedFinanceAssessmentStores([...counts].filter(([,count])=>count>0).map(([table])=>table));
  check(rows.length<=limit&&total<=100000,'Migration row limit exceeded');
  const byTable=new Map<string,Map<string,Candidate>>(),cloudIds=new Set<string>();
  for(const r of rows){const table=byTable.get(r.table)??new Map<string,Candidate>();check(!table.has(r.id),'Duplicate local record identity');table.set(r.id,r);byTable.set(r.table,table);if(r.sourceCloud){const k=JSON.stringify([r.table,r.sourceCloud.cloudId??r.sourceCloud.id]);check(!cloudIds.has(k),'Ambiguous Cloud record identity');cloudIds.add(k);}}

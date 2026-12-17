@@ -41,6 +41,8 @@ import CurriculumSystems from "./modules/CurriculumSystems";
 import SubjectSetup from "./modules/SubjectSetup";
 import AssessmentSystems from "./modules/AssessmentSystems";
 import Assessmentapplicability from "./modules/Assessmentapplicability";
+import AssessmentContexts, { assessmentContextsPreviewEnabled } from "./modules/assessments/AssessmentContexts";
+import { isIndependentPwaRoute } from "../lib/independent/runtimeMode";
 import GradingSystems from "./modules/ZRGradingSystems";
 import Branchsettings from "./modules/Branchsettings";
 import Usersroles from "./modules/Usersroles";
@@ -437,6 +439,7 @@ const SETUP_SECTIONS: SetupSection[] = [
     editors: [
       { key: "assessmentSystems", label: "Assessment structure", Component: AssessmentSystems },
       { key: "assessmentApplicability", label: "Applicability", Component: Assessmentapplicability },
+      ...(assessmentContextsPreviewEnabled ? [{ key: "assessmentContexts", label: "Assessments", Component: AssessmentContexts }] : []),
     ],
   },
   {
@@ -473,6 +476,8 @@ function BranchSetupWorkspace(props: RouteProps) {
   // All sections start collapsed, and editing begins only on a deliberate tap.
   const [openSection, setOpenSection] = React.useState<string | null>(null);
   const [openedEditor, setOpenedEditor] = React.useState<string | null>(null);
+  const [allowContextEditor, setAllowContextEditor] = React.useState(false);
+  React.useEffect(() => { setAllowContextEditor(assessmentContextsPreviewEnabled && !isIndependentPwaRoute()); }, []);
   const setupRootRef = React.useRef<HTMLDivElement | null>(null);
   const [scrollRequest, setScrollRequest] = React.useState<{ key: string; tick: number } | null>(null);
 
@@ -514,7 +519,8 @@ function BranchSetupWorkspace(props: RouteProps) {
   return (
     <div className="ba-setup-page" ref={setupRootRef}>
       <style>{branchWorkspaceCss}</style>
-      {SETUP_SECTIONS.map((section, index) => {
+      {SETUP_SECTIONS.map((originalSection, index) => {
+        const section = { ...originalSection, editors: originalSection.editors.filter(editor => editor.key !== "assessmentContexts" || allowContextEditor) };
         const isOpen = openSection === section.title;
         const sectionId = `ba-setup-section-${index}`;
         const ActiveEditor = section.editors.find((editor) => editor.key === openedEditor)?.Component;

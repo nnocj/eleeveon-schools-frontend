@@ -1,3 +1,4 @@
+import { assertExpectedLocalRecord } from "../finance/requirementReceiptHistory";
 /**
  * app/lib/sync/syncUtils.ts
  * ---------------------------------------------------------
@@ -489,7 +490,7 @@ export async function createLocal<T extends SyncableRecord>(
   return localAccountScopeCurrent(scope) && belongsToLocalAccount(saved, scope.accountId) ? saved : undefined;
 }
 
-export async function updateLocal<T extends SyncableRecord>(tableName: SyncTableName | string, id: string, patch: Partial<T>) {
+export async function updateLocal<T extends SyncableRecord>(tableName: SyncTableName | string, id: string, patch: Partial<T>, expected?: Readonly<Record<string, unknown>>) {
   const scope = captureLocalAccountScope();
   await assertLocalMutationAllowed(scope.accountId, String(tableName));
   assertLocalAccountScope(scope);
@@ -499,6 +500,7 @@ export async function updateLocal<T extends SyncableRecord>(tableName: SyncTable
   if (!existing) throw new Error(`${tableName} record #${id} was not found.`);
   assertLocalRecordAccount(existing, scope.accountId);
 
+  if (expected) assertExpectedLocalRecord(existing, expected);
   assertImmutableLocalIdentity(existing, patch);
   const prepared = prepareSyncData({ ...existing, ...patch } as T, existing);
   assertLocalRecordAccount(prepared, scope.accountId);
@@ -512,6 +514,7 @@ export async function updateLocal<T extends SyncableRecord>(tableName: SyncTable
       if (current.version !== existing.version || current.updatedAt !== existing.updatedAt || current.isDeleted !== existing.isDeleted) {
         throw new Error("This record changed while it was being edited. Reload it and try again.");
       }
+      if (expected) assertExpectedLocalRecord(current, expected);
       await table.update(id, prepared);
     });
   }

@@ -23,12 +23,21 @@ export type BranchPrintCell =
 
 export type BranchPrintColumn = { key: string; label: string };
 export type BranchPrintRow = Record<string, BranchPrintCell>;
+export type FormalStatementPrint = {
+  schoolName: string; branchName?: string; assessmentName: string;
+  candidateName: string; className: string; periodName: string;
+  admissionNumber?: string; dateOfBirth?: string; logo?: string; photo?: string;
+  publishedAt?: number;
+  aggregates: {label:string; value:string; detail?:string}[];
+};
 export type BranchTablePrintOptions = {
   title: string;
   subtitle?: string;
   columns: BranchPrintColumn[];
   rows: BranchPrintRow[];
   orientation?: "auto" | "portrait" | "landscape";
+  presentation?: "school-statement" | "formal-school-statement";
+  formalStatement?: FormalStatementPrint;
 };
 
 const escapeHTML = (raw: unknown): string =>
@@ -181,7 +190,47 @@ function widthPercentages(widths: number[]): number[] {
   });
 }
 
+/** Separate formal document style: does not affect any existing print template. */
+function buildFormalSchoolStatementHTML(options: BranchTablePrintOptions): string {
+  const d = options.formalStatement;
+  if (!d) throw new Error("Missing school statement details.");
+  const e = escapeHTML;
+  const published=typeof d.publishedAt==='number'&&Number.isSafeInteger(d.publishedAt)&&d.publishedAt>0&&d.publishedAt<=8640000000000000;
+  const issuedDate=published?new Date(d.publishedAt!).toISOString().slice(0,10):undefined;
+  const image = (raw:unknown, cls:string, alt:string) => {
+    const src=imageURL(raw);
+    return src ? `<img class="${cls}" src="${e(src)}" alt="${alt}" referrerpolicy="no-referrer" />` : "";
+  };
+  const field = (label:string, value?:string) => value ? `<div><dt>${e(label)}</dt><dd>${e(value)}</dd></div>` : "";
+  const cols=options.columns.filter(c=>c.key&&!/^actions?$|^controls?$/i.test(c.key.trim())&&!/^actions?$|^controls?$/i.test(c.label.trim()));
+  if(!cols.length)return "";
+  const rows=options.rows.map(row=>`<tr>${cols.map(c=>`<td>${e(asText(row[c.key]).trim()||"—")}</td>`).join("")}</tr>`).join("");
+  const aggregates=d.aggregates.map(a=>`<div class="summary-item"><div><strong>${e(a.label)}</strong>${a.detail?`<small>${e(a.detail)}</small>`:""}</div><b>${e(a.value)}</b></div>`).join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>School Statement of Results</title><style>
+    @page{size:A4 portrait;margin:12mm}
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{margin:0;background:white;color:#243247;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.35}
+    .actions{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;background:#152237;color:white;align-items:center}.actions button{border:0;background:white;color:#152237;padding:9px 17px;border-radius:7px;font-weight:700;cursor:pointer}
+    main{max-width:186mm;margin:auto;padding:6mm;border:1.2pt solid #334155}
+    .issuer{display:flex;align-items:center;gap:4mm;border-bottom:1pt solid #334155;padding-bottom:4mm;break-inside:avoid}.logo{width:19mm;height:19mm;object-fit:contain;flex:none}.issuer h1{margin:0;font-size:15pt;overflow-wrap:anywhere}.issuer p{margin:1mm 0 0;font-size:9pt}
+    .heading{padding:5mm 0 3mm;text-align:center;break-inside:avoid}.heading h2{margin:0;font-size:19pt;line-height:1.2}.heading p{margin:2mm 0 0;font-size:11pt;overflow-wrap:anywhere}.notice{font-size:9pt;font-weight:bold;text-align:center;border:1px solid #334155;padding:2mm;margin:2mm 0 4mm;color:#243247}
+    .identity{display:flex;gap:5mm;align-items:flex-start;margin:0 0 5mm;break-inside:avoid}.identity dl{margin:0;flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:2mm 5mm}.identity dl div:first-child{grid-column:1/-1}.identity dt{font-size:8pt;color:#475569}.identity dd{margin:0;font-weight:bold;overflow-wrap:anywhere}.photo{width:25mm;height:31mm;object-fit:cover;flex:none;border:1px solid #94a3b8}
+    table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th,td{text-align:left;vertical-align:top;overflow-wrap:anywhere;border-bottom:1px solid #cbd5e1;padding:2mm 1.8mm}th{border-top:1.2pt solid #334155;border-bottom:1.2pt solid #334155;background:#f1f5f9;font-size:9pt}th:first-child{width:${cols.length===2?65:cols.length===3?46:39}%}tr{break-inside:avoid}tbody tr:last-child td{border-bottom:1.2pt solid #334155}
+    .summary{margin:5mm 0 0}.summary h3{font-size:10pt;margin:0 0 2mm}.summary-item{display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;padding:2mm 0;border-bottom:1px solid #cbd5e1;break-inside:avoid;overflow-wrap:anywhere}.summary-item small{display:block;color:#475569;font-size:8pt}.summary-item b{font-size:12pt;flex-shrink:0}
+    footer{border-top:1pt solid #334155;margin-top:6mm;padding-top:3mm;font-size:8pt;break-inside:avoid}footer p{margin:1mm 0}
+    @media screen{body{background:#eef1f5}main{background:white;margin:20px auto;box-shadow:0 8px 28px #0001;max-width:min(186mm,calc(100% - 24px))}}
+    @media print{.actions{display:none!important}main{max-width:none;margin:0;box-shadow:none}html,body{background:white}th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+    </style></head><body><div class="actions"><span>A4 portrait · ${published?'Published school results':'School assessment preview'}</span><div><button type="button" onclick="window.print()">Print / Save as PDF</button> <button type="button" onclick="window.close()">Close</button></div></div>
+    <main><div class="issuer">${image(d.logo,"logo","School logo")}<div><h1>${e(d.schoolName)}</h1>${d.branchName?`<p>${e(d.branchName)}</p>`:""}</div></div>
+    <div class="heading"><h2>Statement of Results</h2><p>${e(d.assessmentName)}</p></div><p class="notice">${published?'SCHOOL-PUBLISHED ASSESSMENT RESULTS':'SCHOOL ASSESSMENT PREVIEW'} — NOT AN OFFICIAL EXTERNAL EXAMINATION CERTIFICATE</p>
+    <div class="identity"><dl>${field("Student name",d.candidateName)}${field("Admission number",d.admissionNumber)}${field("Class",d.className)}${field("Academic period",d.periodName)}${field("Date of birth",d.dateOfBirth)}${field("Published",issuedDate)}</dl>${image(d.photo,"photo","Student photograph")}</div>
+    <table><thead><tr>${cols.map(c=>`<th scope="col">${e(c.label)}</th>`).join("")}</tr></thead><tbody>${rows||`<tr><td colspan="${cols.length}">No results</td></tr>`}</tbody></table>
+    ${aggregates?`<section class="summary"><h3>Overall results</h3>${aggregates}</section>`:""}
+    <footer><p>${published?'School-published academic results from frozen assessment records. Not an authenticated external examination certificate.':'Generated from saved school assessment scores and current grading configuration. Not an issued or authenticated result.'}</p><p>Prepared using Eleeveon Schools.</p></footer></main></body></html>`;
+}
+
 export function buildBranchTablePrintHTML(options: BranchTablePrintOptions): string {
+  if(options.presentation === "formal-school-statement") return buildFormalSchoolStatementHTML(options);
   const columns = options.columns.filter(c => c.key && !/^actions?$|^controls?$/i.test(c.label.trim())
     && !/^actions?$|^controls?$/i.test(c.key.trim()));
   if (!columns.length) return "";
@@ -239,6 +288,14 @@ export function buildBranchTablePrintHTML(options: BranchTablePrintOptions): str
     .section-note{font-size:7pt;color:#64748b;margin:5px 0 0}
     @media screen{body{background:#eef1f5}main{background:#fff;box-shadow:0 10px 40px #0001;min-height:80vh;margin:24px auto;padding:24px}.print-section.continued{margin-top:25px;padding-top:12px;border-top:2px dashed #cbd5e1}}
     @media print{.screen-actions{display:none!important}html,body,main{width:100%!important;max-width:none!important}main{padding:0!important;margin:0!important;box-shadow:none}.print-section.continued{margin-top:0;padding:0;border:0}a{text-decoration:none;color:inherit}}
+    ${options.presentation === "school-statement" ? `/* Only the new school statement; legacy print layouts unchanged. */
+      .print-section {border:1.5pt solid #334155;padding:5mm;}
+      header{display:block;text-align:center;border-bottom:1pt solid #334155;padding-bottom:4mm;}
+      header h1{font-size:16pt;line-height:1.2;letter-spacing:0;}
+      header p{font-size:9pt;line-height:1.4;}
+      .meta{text-align:center;margin-top:2mm;white-space:normal;}
+      @media print{.print-section.continued{padding:5mm;border:1.5pt solid #334155;}}
+    ` : ""}
   </style></head><body>
   <div class="screen-actions"><p>A4 ${landscape?"landscape":"portrait"} · 12mm page margins · full-width columns · ${options.rows.length} rows · ${groups.length} column group${groups.length===1?"":"s"} · Photos included when available</p>
   <div><button type="button" onclick="window.print()">Print / Save as PDF</button> <button type="button" onclick="window.close()">Close</button></div></div>

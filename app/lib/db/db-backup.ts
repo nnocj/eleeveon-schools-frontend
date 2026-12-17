@@ -1,3 +1,4 @@
+import { FINANCE_ASSESSMENT_TABLE_NAMES } from "./modules/finance-assessment.tables";
 import {
   APP_DB_NAME,
   APP_DB_VERSION,
@@ -29,6 +30,7 @@ export interface ExternalDatabaseBackup
 }
 
 const CRITICAL_TABLES = [
+  ...FINANCE_ASSESSMENT_TABLE_NAMES,
   // Core people and academics.
   "schools",
   "branches",

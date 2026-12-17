@@ -1,5 +1,10 @@
 "use client";
 
+import ContextReportPreview, { contextReportEnabled } from "../../../components/role-portals/assessments/ContextReportPreview";
+import { isIndependentPwaRoute as isContextReportIndependentRoute } from "../../../lib/independent/runtimeMode";
+import type { ReportData as ContextReportData } from "../../../lib/assessments/contextReportResults";
+import type { Row as ContextReportRow } from "../../../lib/assessments/contextScoreEntry";
+
 /**
  * reports/Broadsheets.tsx
  * ---------------------------------------------------------
@@ -401,6 +406,7 @@ export default function Broadsheets() {
   const [search, setSearch] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [contextReportOpen, setContextReportOpen] = useState(false);
   // Choose a populated subject/period once per selected branch, unless the
   // school administrator has deliberately selected their own filters.
   const automaticSubjectScopeRef = React.useRef("");
@@ -1820,9 +1826,16 @@ export default function Broadsheets() {
         </BranchViewportPortal>
       )}
 
+      {contextReportOpen && contextReportEnabled && !isContextReportIndependentRoute() && accountId && schoolId && branchId && (
+        <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setContextReportOpen(false)}>
+          <ContextReportPreview key={[accountId,schoolId,branchId,"branch_admin"].join(":")} accountId={String(accountId)} schoolId={String(schoolId)} branchId={String(branchId)} role="branch_admin"  mode="class" schoolName={schools.find(s => String(s.id) === String(schoolId))?.name || ""} branchName={branches.find(b => String(b.id) === String(branchId))?.name || ""} periods={academicPeriods as unknown as ContextReportRow[]} data={{structures:assessmentStructures,items:assessmentStructureItems,gradeRules,students,classes,subjects,classSubjects,classTeachers,enrollments:studentEnrollments} as unknown as ContextReportData} onClose={() => setContextReportOpen(false)} />
+        </BranchViewportPortal>
+      )}
+
       {moreOpen && (
         <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setMoreOpen(false)}>
         <MoreSheet
+          onContextReport={contextReportEnabled && !isContextReportIndependentRoute() ? () => { setMoreOpen(false); setContextReportOpen(true); } : undefined}
           mode={mode}
           setMode={(nextMode) => {
             setMode(nextMode);
@@ -2111,12 +2124,14 @@ function FilterSheet({
 }
 
 function MoreSheet({
+  onContextReport,
   mode,
   setMode,
   onRefresh,
   onPrint,
   onClose,
 }: {
+  onContextReport?: () => void;
   mode: BroadsheetMode;
   setMode: (mode: BroadsheetMode) => void;
   onRefresh: () => void | Promise<void>;
@@ -2167,6 +2182,7 @@ function MoreSheet({
         </div>
 
         <div className="ba-menu-list">
+          {onContextReport && <button type="button" onClick={onContextReport}><span>☷</span><b>Assessment broadsheets</b></button>}
           {options.map((option) => (
             <button
               key={option.mode}

@@ -1,3 +1,4 @@
+import { assertNoUnmappedFinanceAssessmentStores } from "./financeAssessmentRecoveryCompatibility";
 import { BASELINE_QUEUE, BASELINE_RECEIPTS, captureSnapshotJournalBaseline } from "./snapshotJournalBaseline";
 import { stampMediaChecksums } from "./mediaIntegrity";
 import type { SchoolArchive } from "./archive";
@@ -85,6 +86,8 @@ export async function captureAccountScopedSchoolBackup(
   if (managed) { selection.add(BASELINE_QUEUE); selection.add(BASELINE_RECEIPTS); }
   const excludedPopulated: string[] = [];
   const source = await captureSchoolDatabase(databaseName, verifiedAccountId, { selection, excludedPopulated });
+  // Never certify a partial backup as safe if dedicated records were omitted.
+  assertNoUnmappedFinanceAssessmentStores(excludedPopulated);
   const schoolTables = source.tables.filter(table => SNAPSHOT_SCHOOL_STORES.has(table.name));
   if (!schoolTables.length) throw new Error("No recognized school-data stores exist in this database.");
 

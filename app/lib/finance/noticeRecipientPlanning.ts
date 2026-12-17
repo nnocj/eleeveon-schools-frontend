@@ -1,0 +1,28 @@
+/** Existing notice format adapter. No new storage or direct monetary writes. */
+export const STUDENT_NOTICE_MARKER = 'ELEEVEON_STUDENT_NOTICE_V1:';
+export interface NoticeItem {name:string;amount:number;kind?:string;description?:string}
+export function validateNoticeRecipients(selected:readonly string[], eligible:readonly string[]): string[] {
+  const valid=new Set(eligible);
+  if (!selected.length || selected.some(s=>!s || !valid.has(s)) || new Set(selected).size!==selected.length) throw Error('Select valid students from the chosen class.');
+  return [...selected];
+}
+export function replaceSelectedNoticeOverrides<T extends NoticeItem>(items:readonly T[], selected:readonly string[], eligible:readonly string[], makeOverride:(studentId:string)=>T):T[] {
+  const ids=validateNoticeRecipients(selected,eligible);
+  const names=new Set(ids.map(id=>STUDENT_NOTICE_MARKER+id));
+  const overrides=ids.map(studentId=>{
+    const row=makeOverride(studentId);
+    if(row.name!==STUDENT_NOTICE_MARKER+studentId || row.kind!=='notice_meta' || row.amount!==0 || !row.description) throw Error('Invalid student notice override.');
+    return row;
+  });
+  return [...items.filter(row=>!(row.kind==='notice_meta' && names.has(row.name))),...overrides];
+}
+/** Use settled payment lines when available; otherwise respect imported invoice paid amount. */
+export function recordedNoticeBalance(total:number, amountPaid:number|undefined, settledPayments:readonly number[]):number|undefined {
+  if(!Number.isFinite(total)||total<0) return undefined;
+  const values=settledPayments.length?settledPayments:[amountPaid??0];
+  if(values.some(v=>!Number.isFinite(v)||v<0)) return undefined;
+  const paid=values.reduce((sum,v)=>sum+Math.round(v*100),0);
+  const cents=Math.round(total*100);
+  if(!Number.isSafeInteger(paid)||!Number.isSafeInteger(cents))return undefined;
+  return Math.max(0,cents-paid)/100;
+}

@@ -1,3 +1,5 @@
+import { FINANCE_ASSESSMENT_TABLE_NAMES } from "../modules/finance-assessment.tables";
+
 /**
  * app/lib/db/core/registry.ts
  * --------------------------------------------------------------------------
@@ -279,6 +281,9 @@ export const BACKEND_ONLY_TABLES = [
 // ======================================================
 
 export const LOCAL_ONLY_TABLES = [
+  // Phase 1B: reserved, empty Cloud stores. Not synchronized or writable
+  // through the ordinary local-first helpers until end-to-end authorization.
+  ...FINANCE_ASSESSMENT_TABLE_NAMES,
   "independentJournalQueue",
   "independentAppliedJournals",
   "migrationJournal",
@@ -324,7 +329,10 @@ export const INDEPENDENT_ONLY_TABLES: ReadonlySet<string> = new Set([
 ]);
 
 export function registeredTablesForDatabase(independent: boolean): string[] {
-  return ALL_REGISTERED_TABLES.filter(name => independent || !INDEPENDENT_ONLY_TABLES.has(name));
+  const cloudStagingTables = new Set<string>(FINANCE_ASSESSMENT_TABLE_NAMES);
+  return ALL_REGISTERED_TABLES.filter(name => independent
+    ? !cloudStagingTables.has(name)
+    : !INDEPENDENT_ONLY_TABLES.has(name));
 }
 
 export type RegisteredTableName =

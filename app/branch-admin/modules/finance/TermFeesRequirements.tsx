@@ -23,7 +23,7 @@ import { useBranchWorkspaceScope } from "../../../hooks/useBranchWorkspaceScope"
 import { useBranchTableRevision } from "../../../hooks/useBranchTableRevision";
 import { useEntityMediaUrls } from "../../../hooks/useEntityMediaUrls";
 import { useRegisterBranchWorkspaceToolbar } from "../../../components/role-portals/shell/BranchWorkspaceToolbar";
-import { createLocal, updateLocal, listActiveLocal } from "../../../lib/sync/syncUtils";
+import { createLocal, updateLocal, listActiveLocal, softDeleteLocal } from "../../../lib/sync/syncUtils";
 import type {
   AcademicPeriod, AcademicStructure, Class, Organization, FeeStructure, FeeStructureItem,
   Student, StudentEnrollment, StudentFeeInvoice, StudentFeeInvoiceItem,
@@ -545,6 +545,26 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setTemplateError("");
     } catch (error) { setTemplateError(error instanceof Error ? error.message : "Unable to export template."); }
+  };
+  const deleteNotice = async (studentIds?: string[]) => {
+    if (!scope || !authenticated || !ready || busy || writeLockRef.current || !notice) return;
+    const target=notice;
+    const selected=new Set(studentIds || []);
+    if(studentIds && (!selected.size || !target.items?.some(item=>item.kind==='notice_meta' && [...selected].some(s=>item.name===STUDENT_NOTICE_MARKER+s)))) {setMessage("No selected student overrides to delete.");return;}
+    if(!window.confirm(studentIds ? "Delete selected student notice overrides? The class notice will apply again." : `Delete the notice and fee schedule for ${classLabel(classId)}? Issued records are protected.`))return;
+    writeLockRef.current=true;loadSequenceRef.current++;setBusy(true);
+    try {
+      const [latest, bills, lines]=await Promise.all([readRows<FeeStructure>("feeStructures"),readRows<StudentFeeInvoice>("studentFeeInvoices"),readRows<StudentFeeInvoiceItem>("studentFeeInvoiceItems")]);
+      const stored=latest.find(r=>r.id===target.id&&isTenant(r,scope));
+      if(!stored||stored.version!==target.version||stored.updatedAt!==target.updatedAt)throw Error("Notice changed. Refresh and try again.");
+      const issued=bills.filter(r=>isTenant(r,scope)&&id(r.academicPeriodId)===periodId&&id(r.academicStructureId)===structureId&& (studentIds?selected.has(r.studentId):id(r.classId)===classId));
+      if(issued.length||(!studentIds&&lines.some(r=>isTenant(r,scope)&&r.feeStructureId===stored.id)))throw Error("This notice has issued financial records. Existing invoices, payments and receipts must be preserved.");
+      const expected={version:stored.version,updatedAt:stored.updatedAt,accountId:scope.accountId,schoolId:scope.schoolId,branchId:scope.branchId};
+      if(studentIds) await updateLocal("feeStructures",stored.id,{items:(stored.items||[]).filter(item=>!(item.kind==='notice_meta'&&[...selected].some(s=>item.name===STUDENT_NOTICE_MARKER+s)))},expected);
+      else await softDeleteLocal("feeStructures",stored.id,expected);
+      setEditorOpen(false);setMoreOpen(false);setAppliedClassIds([]);await load(true);setMessage(studentIds?"Student notice overrides deleted.":"Notice deleted.");
+    } catch(error){setMessage(error instanceof Error?error.message:"Unable to delete notice.");await load(true);}
+    finally{writeLockRef.current=false;setBusy(false);}
   };
   const saveNotice = async () => {
     if (writeLockRef.current) return;
@@ -1207,7 +1227,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
         </fieldset>}
         {field("Payment / collection instructions", <input value={noticeNote} onChange={e => setNoticeNote(e.target.value)} placeholder="Pay at school office or use account details shown on receipts" />)}
         {field("Due date (optional)", <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />)}
-        <div className="ef-actions">{button(busy ? "Saving…" : "Save Notice", saveNotice, busy)}{button("Cancel", () => setEditorOpen(false))}</div><p className="ef-help">Editing an already-issued term notice does not silently change existing invoices. Review and reissue records deliberately.</p></div></div>}
+        <div className="ef-actions">{button(busy ? "Saving…" : "Save Notice", saveNotice, busy)}{(batchMode === "student" || batchMode === "students") && button("Delete Student Overrides", () => void deleteNotice(batchMode === "student" ? [selectedNoticeStudentId] : selectedNoticeStudentIds), !notice)}{button("Cancel", () => setEditorOpen(false))}</div><p className="ef-help">Editing an already-issued term notice does not silently change existing invoices. Review and reissue records deliberately.</p></div></div>}
     {receivedEditor && <div className="ef-overlay"><section role="dialog" aria-modal="true" className="ef-sheet"><header><strong>Receive {receivedEditor.name}</strong><button onClick={() => setReceivedEditor(null)}>×</button></header><p>Record an additional quantity received.</p>{field("Quantity", <input type="number" min="1" step="1" value={receiveQty} onChange={e => setReceiveQty(e.target.value)}/>)}{field("Optional note", <input value={receiveNote} onChange={e => setReceiveNote(e.target.value)} placeholder="Received by school office"/>)}<div className="ef-actions">{button("Save Receipt", receiveItem, busy)}{button("Cancel", () => setReceivedEditor(null))}</div></section></div>}
     {paymentStudent && <div className="ef-overlay"><section role="dialog" aria-modal="true" className="ef-sheet"><header><strong>Record Fee Payment</strong><button onClick={() => setPaymentStudent(null)}>×</button></header><p>{titleCase(paymentStudent.fullName)} · Balance {formatFinanceMoney(studentRow(paymentStudent).balance, invoicesByStudent.get(paymentStudent.id)?.currencyCode || noticeCurrency)}</p>{field("Amount", <input type="number" min="0.01" step="0.01" value={payAmount} onChange={e => setPayAmount(e.target.value)}/>)}{field("Method", <select value={payMethod} onChange={e => setPayMethod(e.target.value as PaymentChannel)}><option value="cash">Cash</option><option value="momo">Mobile Money</option><option value="bank">Bank</option><option value="card">Card</option><option value="manual">Manual</option></select>)}{field("Reference (optional)", <input value={payReference} onChange={e => setPayReference(e.target.value)}/>)}<div className="ef-actions">{button("Save Payment", recordPayment)}{button("Cancel", () => setPaymentStudent(null))}</div></section></div>}
     {filterOpen && <div className="ef-overlay"><section role="dialog" aria-modal="true" className="ef-sheet"><header><strong>Filter Students</strong><button onClick={() => setFilterOpen(false)}>×</button></header>{field("Academic Structure", <select value={structureId} onChange={e => { setStructureId(e.target.value);setPeriodId(""); }}><option value="">Choose structure</option>{structures.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>)}
@@ -1231,6 +1251,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
           {button("Historical Review", () => { setMoreOpen(false); window.dispatchEvent(new Event("eleeveon:finance-historical-review")); })}
           {section === "notices" ? <>
             {button("Edit / Apply Term Notice", () => { setMoreOpen(false); openEditor(); })}
+            {button("Delete Class Notice", () => { setMoreOpen(false); void deleteNotice(); }, !notice)}
             {button("Issue Student Records", () => { setMoreOpen(false); void issueInvoices(); }, !notice)}
             {button("Issue Selected Student Records…", () => { setMoreOpen(false); openGroupAction("issue"); }, !notice || !targetStudents.length)}
             {button("Preview Selected Student Notices…", () => { setMoreOpen(false); openGroupAction("preview"); }, !notice || !targetStudents.length)}

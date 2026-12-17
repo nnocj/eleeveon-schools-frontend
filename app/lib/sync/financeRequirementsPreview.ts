@@ -8,7 +8,7 @@ import type {ProspectusTemplate} from '../finance/prospectusTemplates';
 import type {FinanceAssessmentTables} from '../db/modules/finance-assessment.tables';
 export const financeRequirementsPreviewEnabled=!IS_INDEPENDENT_RUNTIME;
 export type FinanceScope={accountId:string;schoolId:string;branchId:string};
-export type FinanceCommand={requestId:string}&({action:'assign';payload:{academicPeriodId:string;target:RequirementTarget}&({template:ProspectusTemplate}|{templateId:string})}|{action:'receipt';payload:{requirementId:string;quantity:number;note?:string}}|{action:'reverse';payload:{requirementId:string;reversalOfId:string;note?:string}});
+export type FinanceCommand={requestId:string}&({action:'assign';payload:{academicPeriodId:string;target:RequirementTarget}&({template:ProspectusTemplate}|{templateId:string})}|{action:'receipt';payload:{requirementId:string;quantity:number;note?:string}}|{action:'reverse';payload:{requirementId:string;reversalOfId:string;note?:string}}|{action:'delete';payload:{tableName:'requirementTemplates'|'studentRequirements';id:string;expectedVersion:number}});
 const tables=['requirementTemplates','requirementTemplateItems','requirementAssignments','requirementAssignmentRecipients','studentRequirements','studentRequirementReceipts'] as const;
 export type FinancePreviewRow={ [K in typeof tables[number]]:{tableName:K;row:FinanceAssessmentTables[K]} }[typeof tables[number]];
 export type FinancePreviewResponse=FinanceScope&{membershipId:string;role:'branch_admin';records:FinancePreviewRow[];replayed?:boolean};

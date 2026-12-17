@@ -533,15 +533,16 @@ export async function updateLocal<T extends SyncableRecord>(tableName: SyncTable
   return localAccountScopeCurrent(scope) && belongsToLocalAccount(saved, scope.accountId) ? saved : undefined;
 }
 
-export async function softDeleteLocal(tableName: SyncTableName | string, id: string) {
+export async function softDeleteLocal(tableName: SyncTableName | string, id: string, expected?: Readonly<Record<string, unknown>>) {
   const scope = captureLocalAccountScope();
-  assertLocalMutationAllowed(scope.accountId);
+  await assertLocalMutationAllowed(scope.accountId, String(tableName));
   const table = getSyncTable(tableName);
   const existing = await table.get(id);
   assertLocalAccountScope(scope);
   if (!existing) throw new Error(`${tableName} record #${id} was not found.`);
   assertLocalRecordAccount(existing, scope.accountId);
 
+  if (expected) assertExpectedLocalRecord(existing, expected);
   const prepared = prepareSoftDelete(existing);
   assertLocalRecordAccount(prepared, scope.accountId);
   if (!await journalPortalWrite(String(tableName), scope.accountId, id, existing, prepared)) {
@@ -554,6 +555,7 @@ export async function softDeleteLocal(tableName: SyncTableName | string, id: str
       if (current.version !== existing.version || current.updatedAt !== existing.updatedAt || current.isDeleted !== existing.isDeleted) {
         throw new Error("This record changed while it was being edited. Reload it and try again.");
       }
+      if (expected) assertExpectedLocalRecord(current, expected);
       await table.update(id, prepared);
     });
   }

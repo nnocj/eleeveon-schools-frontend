@@ -3,6 +3,7 @@ import { IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute } from '../independent/run
 import { assertAccountId } from './syncConfig';
 import { readFinancePortalMembership } from './financePortalMembership';
 import { syncHttp } from './syncHttp';
+import {recoverFinanceRequest} from './financePortalRequests';
 import type {RequirementTarget} from '../finance/requirementPlanning';
 import type {ProspectusTemplate} from '../finance/prospectusTemplates';
 import type {FinanceAssessmentTables} from '../db/modules/finance-assessment.tables';
@@ -16,5 +17,5 @@ export function openFinanceRequirementsPreview(expected:FinanceScope){
  const generation=getSessionGeneration(),accountId=assertAccountId(),m=readFinancePortalMembership(accountId);
  const guard=()=>{if(!financeRequirementsPreviewEnabled||IS_INDEPENDENT_RUNTIME||isIndependentPwaRoute()||!isSessionGenerationCurrent(generation)||assertAccountId()!==accountId||accountId!==expected.accountId||m.role!=='branch_admin'||m.schoolId!==expected.schoolId||m.branchId!==expected.branchId)throw Error('Dedicated requirements preview is unavailable in this workspace.');const current=readFinancePortalMembership(accountId);if(current.membershipId!==m.membershipId||current.role!==m.role||current.schoolId!==m.schoolId||current.branchId!==m.branchId)throw Error('Workspace changed.');};
  async function request(command?:FinanceCommand){guard();const result=await syncHttp<FinancePreviewResponse>(`/sync/finance-requirements-preview/${command?'write':'read'}`,{method:'POST',body:{...command,accountId,membershipId:m.membershipId}});guard();if(result.accountId!==accountId||result.membershipId!==m.membershipId||result.role!=='branch_admin'||result.schoolId!==expected.schoolId||result.branchId!==expected.branchId||!Array.isArray(result.records)||result.records.some(r=>!tables.includes(r.tableName)||r.row.accountId!==accountId||r.row.schoolId!==expected.schoolId||r.row.branchId!==expected.branchId||r.row.isDeleted))throw Error('Unexpected requirements response.');return result;}
- guard();return {guard,read:()=>request(),write:(c:FinanceCommand)=>request(c)};
+ guard();return {guard,read:()=>request(),write:(c:FinanceCommand)=>recoverFinanceRequest(()=>request(c),guard,{relations:c.action==='assign'})};
 }

@@ -1,21 +1,33 @@
 "use client";
 import React,{useEffect,useRef,useState} from 'react';
 import {openFinanceRequirementsPreview,type FinanceScope,type FinanceCommand,type FinancePreviewRow} from '../../../lib/sync/financeRequirementsPreview';
+import {readFinancePortalMembership} from '../../../lib/sync/financePortalMembership';
+import {financeActionMessage,temporaryFinanceError} from '../../../lib/sync/financePortalRequests';
 import {createProspectusTemplate} from '../../../lib/finance/prospectusTemplates';
 import {requirementBalance} from '../../../lib/finance/requirementPlanning';
 import type {FeeStructureItem,Student} from '../../../lib/db/db';
 type Props={scope:FinanceScope;classId:string;className:string;periodId:string;periodName:string;students:Student[];requirements:FeeStructureItem[];onClose:()=>void;onPreviewNotice?:(studentId:string,records:FinancePreviewRow[],guard:()=>void)=>void};
-const errorText=(e:unknown)=>e instanceof Error?e.message:'Request failed.';
+const errorText=financeActionMessage;
 /** Explicit preview only. No ledger writes or migration. */
 export default function DedicatedRequirementsPreview(p:Props){
  const [records,setRecords]=useState<FinancePreviewRow[]>([]),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[message,setMessage]=useState(''),[templateId,setTemplateId]=useState(''),[name,setName]=useState(''),[selected,setSelected]=useState<string[]>([]),[mode,setMode]=useState<'class'|'selected'>('class'),[studentId,setStudentId]=useState(''),[receiptQty,setReceiptQty]=useState('1');
  const active=useRef(false),locked=useRef(false),api=useRef<ReturnType<typeof openFinanceRequirementsPreview>|null>(null),pending=useRef<FinanceCommand|null>(null);
  const [uncertain,setUncertain]=useState(false);
+ const pendingKey=useRef('');
+ function remember(command:FinanceCommand|null){
+  pending.current=command;
+  try{if(pendingKey.current){if(command)sessionStorage.setItem(pendingKey.current,JSON.stringify(command));else sessionStorage.removeItem(pendingKey.current);}}catch{/* In-memory request remains available. */}
+ }
  async function read(){if(locked.current)return;locked.current=true;setBusy(true);try{if(!api.current)api.current=openFinanceRequirementsPreview(p.scope);const response=await api.current.read();if(active.current){setRecords(response.records);setLoaded(true);setMessage('');}}catch(e){if(active.current)setMessage(errorText(e));}finally{locked.current=false;if(active.current)setBusy(false);}}
- useEffect(()=>{active.current=true;void read();return()=>{active.current=false;};},[]);
- function close(){if(locked.current)return;if(pending.current&&!window.confirm('A request is unresolved. Check dedicated records before submitting another request. Close?'))return;p.onClose();}
- async function send(command:FinanceCommand){if(locked.current||!api.current)return;if(pending.current&&pending.current.requestId!==command.requestId)return;locked.current=true;pending.current=command;setBusy(true);try{const response=await api.current.write(command);pending.current=null;if(active.current){setRecords(response.records);if(command.action==='delete'&&command.payload.tableName==='requirementTemplates')setTemplateId('');setUncertain(false);setMessage(response.replayed?'Existing request confirmed.':'Saved.');}}catch(e){if(active.current){setUncertain(true);setMessage(`${errorText(e)} Retry the same request or refresh and review.`);}}finally{locked.current=false;if(active.current)setBusy(false);}}
- function assign(){try{const target=mode==='class'?{mode:'class' as const,classIds:[p.classId]}:{mode:'selected' as const,studentIds:selected};const payload={academicPeriodId:p.periodId,target,...(templateId?{templateId}:{template:createProspectusTemplate(name,p.requirements)})};if(!window.confirm('Assign requirements in the dedicated preview only? Existing notices and invoices will not change.'))return;void send({requestId:crypto.randomUUID(),action:'assign',payload});}catch(e){setMessage(errorText(e));}}
+ useEffect(()=>{active.current=true;
+  void (async()=>{try{const m=readFinancePortalMembership(p.scope.accountId);pendingKey.current=JSON.stringify(['eleeveon-finance-pending',p.scope,m.membershipId,p.classId,p.periodId]);const stored=sessionStorage.getItem(pendingKey.current);if(stored)pending.current=JSON.parse(stored) as FinanceCommand;}catch{/* No recoverable request. */}
+   await read();if(active.current&&pending.current){setUncertain(true);await send(pending.current);}
+  })();
+  return()=>{active.current=false;};},[]);
+ function close(){if(!locked.current)p.onClose();}
+ async function send(command:FinanceCommand){if(locked.current||!api.current)return;if(pending.current&&pending.current.requestId!==command.requestId)return;locked.current=true;remember(command);setBusy(true);try{const response=await api.current.write(command);remember(null);if(active.current){setRecords(response.records);if(command.action==='delete'&&command.payload.tableName==='requirementTemplates')setTemplateId('');setUncertain(false);setMessage(command.action==='delete'?'Deleted.':'Saved.');}}catch(e){if(active.current){const retry=temporaryFinanceError(e);if(!retry)remember(null);setUncertain(retry);setMessage(errorText(e));}}finally{locked.current=false;if(active.current)setBusy(false);}}
+ useEffect(()=>{const online=()=>{if(pending.current&&!locked.current)void send(pending.current);};window.addEventListener('online',online);return()=>window.removeEventListener('online',online);},[]);
+ function assign(){try{const target=mode==='class'?{mode:'class' as const,classIds:[p.classId]}:{mode:'selected' as const,studentIds:selected};const payload={academicPeriodId:p.periodId,target,...(templateId?{templateId}:{template:createProspectusTemplate(name,p.requirements)})};void send({requestId:crypto.randomUUID(),action:'assign',payload});}catch(e){setMessage(errorText(e));}}
  async function previewNotice(){if(locked.current||!api.current||!p.onPreviewNotice||!studentId||pending.current)return;locked.current=true;setBusy(true);try{const client=api.current;const response=await client.read();client.guard();if(active.current)p.onPreviewNotice(studentId,response.records,client.guard);}catch(e){if(active.current)setMessage(errorText(e));}finally{locked.current=false;if(active.current)setBusy(false);}}
  const templates=records.flatMap(r=>r.tableName==='requirementTemplates'&&r.row.active?[r.row]:[]);
  const requirements=records.flatMap(r=>r.tableName==='studentRequirements'&&r.row.classId===p.classId&&r.row.academicPeriodId===p.periodId&&r.row.studentId===studentId?[r.row]:[]);
@@ -23,9 +35,9 @@ export default function DedicatedRequirementsPreview(p:Props){
  const disabled=busy||uncertain||!loaded;
  function remove(tableName:'requirementTemplates'|'studentRequirements',id:string,version:number,name:string){if(!disabled&&window.confirm(`Delete ${name}? Existing invoices and receipts will not be changed.`))void send({requestId:crypto.randomUUID(),action:'delete',payload:{tableName,id,expectedVersion:version}});}
  const chosenTemplate=templates.find(t=>t.id===templateId);
- return <div className="ef-overlay"><section className="ef-sheet" role="dialog" aria-modal="true" aria-label="Dedicated requirements preview"><header><strong>Requirements · Preview</strong><button type="button" onClick={close} disabled={busy}>×</button></header>
+ return <div className="ef-overlay"><section className="ef-sheet" role="dialog" aria-modal="true" aria-label="Requirements"><header><strong>Requirements</strong><button type="button" onClick={close} disabled={busy}>×</button></header>
  <small className="ef-help">{p.className} · {p.periodName}. Dedicated records do not modify issued notices or fees.</small>{message&&<div className="ef-message" role="status">{message}</div>}
- <div className="ef-actions"><button type="button" onClick={()=>void read()} disabled={busy}>Refresh</button>{uncertain&&<><button type="button" disabled={busy} onClick={()=>{if(pending.current)void send(pending.current);}}>Retry same request</button><button type="button" disabled={busy} onClick={()=>{if(window.confirm('Have you refreshed and verified whether this request was saved?')){pending.current=null;setUncertain(false);setMessage('Review complete.');}}}>Resolve manually</button></>}</div>
+ <div className="ef-actions"><button type="button" onClick={()=>void read()} disabled={busy}>Refresh</button>{uncertain&&<><button type="button" disabled={busy} onClick={()=>{if(pending.current)void send(pending.current);}}>Try again</button></>}</div>
  <fieldset className="ef-target-scope" disabled={disabled}><legend>Assign template</legend><label className="ef-field"><span>Template</span><select value={templateId} onChange={e=>setTemplateId(e.target.value)}><option value="">Copy current class requirements</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
  {chosenTemplate&&<button type="button" disabled={disabled} onClick={()=>remove('requirementTemplates',chosenTemplate.id,chosenTemplate.version,chosenTemplate.name)}>Delete template</button>}{!templateId&&<label className="ef-field"><span>Template name</span><input maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></label>}
  <label className="ef-field"><span>Apply to</span><select value={mode} onChange={e=>setMode(e.target.value==='selected'?'selected':'class')}><option value="class">Entire class</option><option value="selected">Selected students</option></select></label>

@@ -42,8 +42,8 @@ export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {
       throw new Error("Cloud workspace bootstrap is unavailable for this account. Independent accounts use local school records. Local records remain unchanged.");
     }
   }
-  const isPush = route === "/sync/push" || route === "/sync/finance-assessment-preview/write";
-  const isPull = route === "/sync/pull" || route === "/sync/finance-assessment-preview/read";
+  const isPush = route === "/sync/push";
+  const isPull = route === "/sync/pull";
   if (isPush || isPull) {
     const accountId = getAccountId();
     if (!accountId) throw new Error("Cloud sync blocked: account is not selected.");
@@ -71,7 +71,7 @@ export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {
         throw new Error("Session changed during synchronization.");
       }
     };
-    const data = canRetrySyncRead(route, options.method)
+    const data = (canRetrySyncRead(route, options.method) || route === "/sync/finance-assessment-preview/read" || route === "/sync/finance-requirements-preview/read")
       ? await retrySyncRead(request, { signal: controller.signal, assertCurrent,
           online: () => typeof navigator === "undefined" || navigator.onLine })
       : await request();

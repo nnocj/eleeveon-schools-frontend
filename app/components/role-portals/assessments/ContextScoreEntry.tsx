@@ -2,6 +2,7 @@
 import React,{useEffect,useImperativeHandle,useRef,useState,forwardRef} from 'react';
 import type {Student,AssessmentStructureItem} from '../../../lib/db/db';
 import type {Scope,Draft} from '../../../lib/sync/financeAssessmentOutbox';
+import {financeActionMessage} from '../../../lib/sync/financePortalRequests';
 import {readFinanceAssessmentPreview} from '../../../lib/sync/financeAssessmentPreview';
 import {drainAssessmentDrafts} from '../../../lib/sync/financeAssessmentAutoDrain';
 import {openFinanceAssessmentScoreOutbox} from '../../../lib/sync/financeAssessmentOutboxPreview';
@@ -18,7 +19,7 @@ export const contextScorePreviewEnabled=!IS_INDEPENDENT_RUNTIME;
 export type ContextScoreActions={save:()=>void;refresh:()=>void;print:()=>void;canLeave:()=>boolean;editing:()=>boolean;excel:()=>void};
 type Props={scope:Scope;subject:SubjectScope;className:string;subjectName:string;legacyName:string;students:Student[];items:AssessmentStructureItem[];allowed:boolean;search:string;genderMatches:(student:Student)=>boolean;completionFilter:'all'|'empty'|'partial'|'complete';viewMode:'cards'|'table'|'summary';photoFor:(student:Student)=>string|undefined;onLegacy:()=>void;onBack:()=>void};
 type Box=Awaited<ReturnType<typeof openFinanceAssessmentScoreOutbox>>;
-const errorText=(e:unknown)=>e instanceof Error?e.message:'Request failed.';
+const errorText=financeActionMessage;
 export default forwardRef<ContextScoreActions,Props>(function ContextScoreEntry(p,ref){
  const [records,setRecords]=useState<RecordRow[]>([]),[drafts,setDrafts]=useState<Draft[]>([]),[choiceId,setChoiceId]=useState(''),[edits,setEdits]=useState<Record<string,string>>({});
  const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[message,setMessage]=useState(''),[started,setStarted]=useState(false);
@@ -26,7 +27,7 @@ export default forwardRef<ContextScoreActions,Props>(function ContextScoreEntry(
  const box=useRef<Box|null>(null),active=useRef(false),working=useRef(false),generation=useRef(getSessionGeneration());
  const guard=()=>{const s=p.scope;if(!active.current||!isSessionGenerationCurrent(generation.current)||isIndependentPwaRoute()||assertAccountId()!==s.accountId)throw Error('Workspace changed.');const m=readFinancePortalMembership(s.accountId);if(m.membershipId!==s.membershipId||m.role!==s.role||m.schoolId!==s.schoolId||m.branchId!==s.branchId)throw Error('Workspace changed.');};
  async function snapshot(){guard();const response=await readFinanceAssessmentPreview();guard();if(['accountId','membershipId','schoolId','branchId','role'].some(k=>response[k as keyof Scope]!==p.scope[k as keyof Scope]))throw Error('Unexpected workspace.');setRecords(response.records);setReady(true);}
- async function refresh(){if(working.current)return;if(Object.keys(edits).length){setMessage('Save or discard edits before refreshing.');return;}working.current=true;setBusy(true);setMessage('');try{guard();if(!box.current)box.current=await openFinanceAssessmentScoreOutbox();guard();setDrafts(await box.current.list());await snapshot();}catch(e){if(active.current)setMessage(errorText(e));}finally{working.current=false;if(active.current)setBusy(false);}}
+ async function refresh(){if(working.current)return;if(Object.keys(edits).length){setMessage('Save or discard edits before refreshing.');return;}working.current=true;setBusy(true);setMessage('');try{guard();if(!box.current)box.current=await openFinanceAssessmentScoreOutbox();guard();await snapshot();for(const d of await box.current.list())if(d.state!=='pending'&&d.command.payload.classSubjectId===p.subject.classSubjectId&&d.command.payload.academicPeriodId===p.subject.academicPeriodId){try{await box.current.acceptMatchingServerValue(d.command.localId);}catch{/* Only exact acknowledged matches are removed. */}}setDrafts(await box.current.list());}catch(e){if(active.current)setMessage(errorText(e));}finally{working.current=false;if(active.current)setBusy(false);}}
  useEffect(()=>{active.current=true;void refresh();return()=>{active.current=false;};},[]); // parent keys by membership, class subject, period and session scope
  useEffect(()=>{const workspace=document.querySelector<HTMLElement>('.role-shell.workspace-locked-scroll .app-content')||document.querySelector<HTMLElement>('.role-shell.branch-workspace-layout .app-content');if(workspace)workspace.scrollTop=0;else window.scrollTo(0,0);},[choiceId]);
  const dirty=Object.keys(edits).length>0;
@@ -43,7 +44,7 @@ export default forwardRef<ContextScoreActions,Props>(function ContextScoreEntry(
   const tick=async()=>{if(stopped||working.current||!box.current||!navigator.onLine||document.visibilityState!=='visible')return;
    const outbox=box.current;working.current=true;setBusy(true);
    try{guard();const sent=await drainAssessmentDrafts({assignmentId:choiceId,list:outbox.list,flushOne:id=>outbox.flushOne(id),guard,canRun:()=>!stopped&&navigator.onLine&&document.visibilityState==='visible',limit:10});guard();if(!stopped){setDrafts(await outbox.list());if(sent)await snapshot();}}
-   catch(e){if(active.current&&!stopped){try{setDrafts(await outbox.list());}catch{}setMessage(`Saved drafts retained. ${errorText(e)}`);}}
+   catch(e){if(active.current&&!stopped){try{setDrafts(await outbox.list());}catch{}setMessage(errorText(e));}}
    finally{working.current=false;if(active.current)setBusy(false);}
   };
   const interval=window.setInterval(()=>void tick(),30000);const online=()=>void tick();window.addEventListener('online',online);return()=>{stopped=true;window.clearInterval(interval);window.removeEventListener('online',online);};
@@ -57,10 +58,10 @@ export default forwardRef<ContextScoreActions,Props>(function ContextScoreEntry(
  async function save(){if(!choice||!allowed||working.current||!box.current)return;const outbox=box.current;working.current=true;setBusy(true);setMessage('');try{
   guard();const commands=Object.entries(edits).map(([key,v])=>{const s=roster.find(s=>items.some(i=>cellKey(String(s.id),String(i.id))===key));const i=s&&items.find(i=>cellKey(String(s.id),String(i.id))===key);if(!s||!i)throw Error('Candidate or item changed. Refresh before saving.');return {key,command:makeScoreCommand(choice,String(s.id),String(i.id),i.maxScore,v,scores.get(key),pending.get(key),()=>crypto.randomUUID())};});
   for(const {key,command} of commands){guard();await outbox.enqueue(command);if(active.current){setEdits(old=>{const next={...old};delete next[key];return next;});setDrafts(await outbox.list());}}
-  guard();const queued=(await outbox.list()).filter(d=>d.command.payload.contextSubjectId===choice.assignment.id&&d.state==='pending');let sent=0;
-  for(const d of queued){guard();if(!await outbox.flushOne(d.command.localId))break;guard();sent++;const c=d.command;setRecords(old=>[...old.filter(r=>!(r.tableName==='contextScores'&&r.row.id===c.localId)),{tableName:'contextScores',row:{...c.payload,id:c.localId,accountId:p.scope.accountId,schoolId:p.scope.schoolId,branchId:p.scope.branchId,version:c.expectedVersion+1}}]);setDrafts(await outbox.list());}
-  guard();const remaining=await outbox.list();setDrafts(remaining);await snapshot();const outstanding=remaining.filter(d=>d.command.payload.contextSubjectId===choice.assignment.id).length;setMessage(outstanding?`${outstanding} draft(s) retained; review or retry.`:sent?'Scores synchronized.':'No pending scores.');
- }catch(e){if(active.current){try{setDrafts(await outbox.list());}catch{/* workspace changed */}setMessage(`Check saved drafts. ${errorText(e)}`);}}finally{working.current=false;if(active.current)setBusy(false);}}
+  guard();const queued=(await outbox.list()).filter(d=>d.command.payload.contextSubjectId===choice.assignment.id&&d.state==='pending');
+  for(const d of queued){guard();if(!await outbox.flushOne(d.command.localId))break;guard();const c=d.command;setRecords(old=>[...old.filter(r=>!(r.tableName==='contextScores'&&r.row.id===c.localId)),{tableName:'contextScores',row:{...c.payload,id:c.localId,accountId:p.scope.accountId,schoolId:p.scope.schoolId,branchId:p.scope.branchId,version:c.expectedVersion+1}}]);setDrafts(await outbox.list());}
+  guard();const remaining=await outbox.list();setDrafts(remaining);const outstanding=remaining.filter(d=>d.command.payload.contextSubjectId===choice.assignment.id);setMessage(outstanding.some(d=>d.state!=='pending')?'Some scores changed on another device. Your edits are retained.':outstanding.length?'Scores saved on this device; not uploaded yet.':'Scores saved.');
+ }catch(e){if(active.current){try{setDrafts(await outbox.list());}catch{/* workspace changed */}setMessage(errorText(e));}}finally{working.current=false;if(active.current)setBusy(false);}}
  async function review(d:Draft){if(!box.current||working.current)return;working.current=true;setBusy(true);setMessage('');try{guard();await box.current.acceptMatchingServerValue(d.command.localId);setDrafts(await box.current.list());await snapshot();setMessage('Matching server score confirmed.');}catch(e){if(active.current)setMessage(errorText(e));}finally{working.current=false;if(active.current)setBusy(false);}}
  function print(){if(!choice||invalid||!ready)return;try{guard();printBranchTable({title:text(choice.context.name),subtitle:`${p.className} · ${p.subjectName} · Saved server scores`,columns:[{key:'student',label:'Students'},...items.map(i=>({key:String(i.id),label:`${i.name} /${i.maxScore}`}))],rows:visible.map(s=>({student:{text:s.fullName,detail:s.admissionNumber,image:p.photoFor(s)},...Object.fromEntries(items.map(i=>[String(i.id),displayValue(scores.get(cellKey(String(s.id),String(i.id))))||'—']))}))});}catch(e){setMessage(errorText(e));}}
  function workbookContext():WorkbookContext{guard();if(!choice||!ready||invalid||!items.length)throw Error('Select an available assessment first.');return {scope:p.scope,choice,roster,items,scores,pending};}

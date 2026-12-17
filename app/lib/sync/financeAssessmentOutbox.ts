@@ -29,9 +29,21 @@ export function createScoreOutbox(args:{scope:Scope;guard:()=>void;store:OutboxS
  async function enqueue(command:ScoreCommand){const c=validateScoreCommand(command);return change(d=>{const index=d.findIndex(x=>x.command.localId===c.localId||identity(x.command)===identity(c));if(index>=0){const old=d[index];if(old.state!=='pending'||old.command.localId!==c.localId||old.command.expectedVersion!==c.expectedVersion||!ids.every(k=>old.command.payload[k]===c.payload[k]))throw Error('Existing draft requires review');d[index]={...old,command:c};}else{if(d.length>=2000)throw Error('Outbox limit reached');d.push({command:c,state:'pending',queuedAt:args.now()});}});}
  // A fresh authenticated read precedes every submission. Missing or stale score
  // versions are not retried. Server still validates all current permissions.
- async function flushOne(localId?:string){args.guard();const snapshot=await args.read();args.guard();responseRows(scope,snapshot);const attemptId=args.newAttemptId();if(!attemptId)throw Error('Missing attempt identifier');const claimed=await change(d=>{if(d.some(x=>x.state==='sending'))return undefined;const x=d.find(x=>x.state==='pending'&&(!localId||x.command.localId===localId));if(!x)return undefined;const c=x.command;try{const row=authoritativeRow(scope,snapshot,c);if(c.expectedVersion===0?!!row:row?.version!==c.expectedVersion)throw Error('Server version changed');}catch{x.state='review';x.reason='Server score changed or is no longer visible';return undefined;}x.state='sending';x.attemptId=attemptId;return structuredClone(x);});if(!claimed)return false;
+ async function flushOne(localId?:string){args.guard();const snapshot=await args.read();args.guard();responseRows(scope,snapshot);const attemptId=args.newAttemptId();if(!attemptId)throw Error('Missing attempt identifier');let alreadySaved=false;const claimed=await change(d=>{if(d.some(x=>x.state==='sending'))return undefined;const x=d.find(x=>x.state==='pending'&&(!localId||x.command.localId===localId));if(!x)return undefined;const c=x.command;try{const row=authoritativeRow(scope,snapshot,c);if(matches(row,c)){d.splice(d.indexOf(x),1);alreadySaved=true;return undefined;}if(c.expectedVersion===0?!!row:row?.version!==c.expectedVersion)throw Error('Server version changed');}catch{x.state='review';x.reason='Server score changed or is no longer visible';return undefined;}x.state='sending';x.attemptId=attemptId;return structuredClone(x);});if(!claimed)return alreadySaved;
   try{args.guard();const response=await args.write(claimed.command);args.guard();if(!matches(authoritativeRow(scope,response,claimed.command),claimed.command))throw Error('Server acknowledgement could not be verified');await change(d=>{const i=d.findIndex(x=>x.attemptId===attemptId&&x.state==='sending');if(i<0)throw Error('Outbox claim lost');d.splice(i,1);});return true;}
-  catch(error){try{await change(d=>{const x=d.find(x=>x.attemptId===attemptId&&x.state==='sending');if(x){x.state='review';x.reason='Submission outcome uncertain; compare with server before resolving';}});}catch{/* session changed: sending remains durable; no automatic retry */}throw error;}
+  catch(error){
+   const e=error as {status?:number;statusCode?:number;isNetworkError?:boolean}|null;
+   const transient=Boolean(e?.isNetworkError)||[408,429,500,502,503,504].includes(Number(e?.status??e?.statusCode))||/Concurrent write|Network synchronization is unavailable offline/i.test(String(error));
+   try{
+    let confirmed=false;
+    if(transient){
+     try{confirmed=matches(authoritativeRow(scope,await args.read(),claimed.command),claimed.command);}catch{/* A stable ID/version makes the next attempt safe. */}
+    }
+    await change(d=>{const i=d.findIndex(x=>x.attemptId===attemptId&&x.state==='sending');if(i<0)return;if(confirmed){d.splice(i,1);return;}const x=d[i];x.state=transient?'pending':'review';x.reason=transient?undefined:'Score could not be saved; it may have changed on another device';delete x.attemptId;});
+    if(confirmed)return true;
+   }catch{/* session changed: sending remains durable; no automatic retry */}
+   throw error;
+  }
  }
  // Explicit review only. An interrupted sending state is not reset or retried.
  // Accepting a matching value acknowledges the current server value, not proof

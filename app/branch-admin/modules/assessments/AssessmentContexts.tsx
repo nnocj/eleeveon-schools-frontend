@@ -10,6 +10,7 @@ import {listActiveLocal} from '../../../lib/sync/syncUtils';
 import {readFinancePortalMembership} from '../../../lib/sync/financePortalMembership';
 import {readFinanceAssessmentPreview,writeFinanceAssessmentPreview,type FinanceAssessmentPreviewResponse} from '../../../lib/sync/financeAssessmentPreview';
 import {scopedRows,availableClassSubjects,availableStructures,eligibleCandidates,createContextCommand,createSubjectCommand,createCandidateCommand,lifecycleCommand,type ConfigRow,type ConfigScope,type ConfigCatalog,type ConfigDraft,type SubjectDraft,type ConfigCommand} from '../../../lib/assessments/contextConfiguration';
+import {financeActionMessage,temporaryFinanceError} from '../../../lib/sync/financePortalRequests';
 import AggregateRuleFields,{emptyAggregate} from './AggregateRuleFields';
 import {aggregateCommand,type Rule} from '../../../lib/assessments/aggregateConfiguration';
 import {assessmentApplicabilityCss} from '../Assessmentapplicability';
@@ -26,7 +27,7 @@ export default function AssessmentContexts(){
  const scope=useBranchWorkspaceScope();
  if(!assessmentContextsPreviewEnabled||isIndependentPwaRoute())return null;
  if(scope.restoring||!scope.membershipRestored||scope.branchLoading)return <div role="status">Loading…</div>;
- if(!scope.ready||scope.role!=='branch_admin'||!scope.accountId||!scope.schoolId||!scope.branchId||!scope.membership?.id)return <div role="status">{scope.error||'Unable to load assessments. Refresh the page.'}</div>;
+ if(!scope.ready||scope.role!=='branch_admin'||!scope.accountId||!scope.schoolId||!scope.branchId||!scope.membership?.id)return <div role="status">{scope.error||'Unable to load assessments.'}</div>;
  const ids={accountId:scope.accountId,schoolId:scope.schoolId,branchId:scope.branchId};
  return <Editor key={JSON.stringify([ids,scope.membership.id])} scope={ids} membershipId={String(scope.membership.id)}/>;
 }
@@ -41,8 +42,10 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
  const [editing,setEditing]=useState<ConfigRow|undefined>(),[draft,setDraft]=useState(freshDraft),[subjectDraft,setSubjectDraft]=useState(freshSubject);
  const [classId,setClassId]=useState(''),[studentId,setStudentId]=useState('');
  const active=useRef(false),inFlight=useRef(false);
+ const [message,setMessage]=useState('');
+ const pending=useRef<ConfigCommand|null>(null);
  const {accountId,schoolId,branchId}=scope;
- const assertScope=useCallback(()=>{const m=readFinancePortalMembership(accountId);if(m.membershipId!==membershipId||m.role!=='branch_admin'||m.schoolId!==schoolId||m.branchId!==branchId)throw Error('Workspace changed. Reopen Assessments.');},[accountId,membershipId,schoolId,branchId]);
+ const assertScope=useCallback(()=>{const m=readFinancePortalMembership(accountId);if(m.membershipId!==membershipId||m.role!=='branch_admin'||m.schoolId!==schoolId||m.branchId!==branchId)throw Error('Session changed.');},[accountId,membershipId,schoolId,branchId]);
  const refresh=useCallback(async()=>{
   assertScope();
   const tables=['academicPeriods','classes','subjects','classSubjects','assessmentStructures','gradingStructures','students','studentEnrollments','gradeRules'] as const;
@@ -58,12 +61,36 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
  },[accountId,schoolId,branchId,membershipId,assertScope]);
  const run=useCallback(async(command?:ConfigCommand)=>{
   if(inFlight.current)return;
-  inFlight.current=true;setBusy(true);setError('');
-  try{assertScope();if(command){await writeFinanceAssessmentPreview(command);if(active.current)setModal(null);}await refresh();}
-  catch(e){if(active.current){setReady(false);setError((command?'Save or refresh not confirmed. Refresh before retrying. ':'')+(e instanceof Error?e.message:'Request failed.'));}}
+  inFlight.current=true;setBusy(true);setError('');setMessage('');
+  let saved=false;
+  try{
+   assertScope();
+   if(command){
+    const old=pending.current;
+    if(old&&old.tableName===command.tableName&&old.expectedVersion===command.expectedVersion&&JSON.stringify(old.payload)===JSON.stringify(command.payload)&&(old.expectedVersion===0||old.localId===command.localId))command=old;
+    else if(old){setError('A save is still waiting for a connection. Try saving it again first.');return;}
+    pending.current=command;
+    const result=await writeFinanceAssessmentPreview(command);assertScope();saved=true;pending.current=null;
+    if(active.current){
+     const c=command;
+     setRecords(rows=>{
+      const remaining=rows.filter(r=>!(r.tableName===c.tableName&&r.row.id===c.localId)&&!(c.payload.delete===true&&c.tableName==='assessmentContexts'&&r.row.contextId===c.localId));
+      return c.payload.delete===true?remaining:[...remaining,...result.records.filter(r=>r.tableName===c.tableName&&r.row.id===c.localId)];
+     });
+     if(command.payload.delete===true&&command.tableName==='assessmentContexts')setSelected('');
+     setReady(true);setModal(null);setMessage(command.payload.delete===true?'Deleted.':'Saved.');
+    }
+   }
+   if(!command)await refresh();
+  }catch(e){if(active.current){
+   if(saved){console.warn('Assessment list refresh deferred',e);return;}
+   if(command&&!temporaryFinanceError(e))pending.current=null;
+   setError(financeActionMessage(e));
+   if(command&&!temporaryFinanceError(e)){try{await refresh();}catch{/* Keep the last successfully loaded list. */}}
+  }}
   finally{inFlight.current=false;if(active.current)setBusy(false);}
  },[assertScope,refresh]);
- useEffect(()=>{active.current=true;void run();return()=>{active.current=false;};},[run]);
+ useEffect(()=>{active.current=true;void run();const retry=()=>{if(pending.current)void run(pending.current);};window.addEventListener('online',retry);return()=>{active.current=false;window.removeEventListener('online',retry);};},[run]);
  const contexts=records.filter(r=>r.tableName==='assessmentContexts').map(r=>r.row);
  const ctx=contexts.find(r=>r.id===selected);
  const assignments=records.filter(r=>r.tableName==='assessmentContextSubjects'&&r.row.contextId===selected).map(r=>r.row);
@@ -86,8 +113,8 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
   if(modal==='subject'&&ctx)void run(createSubjectCommand(id,ctx,subjectDraft,catalog,editing));
   if(modal==='aggregate'&&ctx)void run(aggregateCommand(id,ctx,aggregateDraft,assignments,gradeRules,editing));
   if(modal==='candidate'&&ctx)void run(createCandidateCommand(id,ctx,classId,studentId,catalog,assignments));
- }catch(e){setError(e instanceof Error?e.message:'Invalid configuration.');}}
- function lifecycle(status:'open'|'closed'|'published'){if(!ctx||!canEdit)return;try{void run(lifecycleCommand(ctx,status,assignments,candidates));}catch(e){setError(e instanceof Error?e.message:'Invalid configuration.');}}
+ }catch(e){setError(financeActionMessage(e));}}
+ function lifecycle(status:'open'|'closed'|'published'){if(!ctx||!canEdit)return;try{void run(lifecycleCommand(ctx,status,assignments,candidates));}catch(e){setError(financeActionMessage(e));}}
  function remove(tableName:ConfigCommand['tableName'],row:ConfigRow,label:string){
   if(!canEdit||!Number.isSafeInteger(row.version)||Number(row.version)<1)return;
   if(!window.confirm(tableName==='assessmentContexts'?`Delete ${label} and all its unpublished scores and configuration? Regular term scores will not change.`:`Delete ${label}?`))return;
@@ -102,8 +129,9 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
  const option=(r:ConfigRow,name?:string)=><option key={text(r.id)} value={text(r.id)}>{name||text(r.name)||text(r.fullName)}</option>;
  return <main className="ba-page assessment-applicability-page" style={{'--ba-primary':settings?.primaryColor||'var(--primary-color)'} as React.CSSProperties}>
   <style>{assessmentApplicabilityCss}</style>
-  {error&&<section className="ba-warning" role="alert">{error}</section>}
-  {busy&&<div role="status">Loading…</div>}
+  {message&&<div role="status">{message}</div>}
+  {error&&<section className="ba-warning" role="alert">{error}{pending.current&&<button type="button" disabled={busy} onClick={()=>{if(pending.current)void run(pending.current);}}>Try again</button>}</section>}
+  {busy&&<div role="status">{ready?'Saving…':'Loading…'}</div>}
   {!ready&&!busy&&<section className="ba-state"><button type="button" className="ba-state-button" onClick={()=>void run()}>Refresh</button></section>}
   {ready&&(!ctx?<section className="ba-list applicability-list">
    {filtered.map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" onClick={()=>{setSelected(text(r.id));setSearch('');}}><span className="app-icon">📋</span><span className="student-main"><strong>{text(r.name)}</strong><small>{label(catalog.periods,r.academicPeriodId)} · {text(r.status)}</small></span><span className="student-side">›</span></button>)}
@@ -116,7 +144,7 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
   </>)}
   {modal&&<BranchViewportPortal themeSourceClass=".assessment-applicability-page" onEscape={close}><div className="ba-modal-backdrop"><form className="ba-modal" onSubmit={submit}>
    <div className="ba-modal-head"><h2>{modal==='context'?(editing?'Edit assessment':'New assessment'):modal==='subject'?'Subject':modal==='candidate'?'Candidate':modal==='filter'?'Filter':modal==='aggregate'?'Aggregate rule':'More'}</h2><button type="button" aria-label="Close dialog" onClick={close} disabled={busy}>✕</button></div>
-   {error&&<section className="ba-warning" role="alert">{error}</section>}
+   {error&&<section className="ba-warning" role="alert">{error}{pending.current&&<button type="button" disabled={busy} onClick={()=>{if(pending.current)void run(pending.current);}}>Try again</button>}</section>}
    {modal==='context'&&<div className="ba-form">
     <label className="wide"><span>Name</span><input required maxLength={160} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
     <label><span>Academic period</span><select required disabled={!!editing} value={draft.academicPeriodId} onChange={e=>setDraft({...draft,academicPeriodId:e.target.value})}><option value="">Select</option>{catalog.periods.map(r=>option(r))}</select></label>
@@ -136,9 +164,9 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
    {modal==='filter'&&<div className="ba-form"><label><span>Academic period</span><select value={periodFilter} onChange={e=>setPeriodFilter(e.target.value)}><option value="">All</option>{catalog.periods.map(r=>option(r))}</select></label><label><span>Status</span><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">All</option>{['draft','open','closed','published'].map(v=><option key={v}>{v}</option>)}</select></label></div>}
    {modal==='more'&&<div className="ba-menu-list">
     <button type="button" disabled={busy} onClick={()=>{setModal(null);void run();}}><b>Refresh</b></button>
-    {draftEditable&&<><button type="button" onClick={()=>openContext(ctx)}><b>Edit assessment</b></button><button type="button" disabled={!assignments.length} onClick={()=>openAggregate()}><b>Add aggregate rule</b></button><button type="button" disabled={!assignments.some(a=>a.candidateMode==='selected')} onClick={openCandidate}><b>Add candidate</b></button><button type="button" onClick={()=>{if(window.confirm('Open score entry? Assessment assignments are locked after opening in this preview.'))lifecycle('open');}}><b>Open score entry</b></button></>}
+    {draftEditable&&<><button type="button" onClick={()=>openContext(ctx)}><b>Edit assessment</b></button><button type="button" disabled={!assignments.length} onClick={()=>openAggregate()}><b>Add aggregate rule</b></button><button type="button" disabled={!assignments.some(a=>a.candidateMode==='selected')} onClick={openCandidate}><b>Add candidate</b></button><button type="button" onClick={()=>{if(window.confirm('Open score entry?'))lifecycle('open');}}><b>Open score entry</b></button></>}
     {canEdit&&ctx&&['draft','open','closed'].includes(String(ctx.status))&&<button type="button" onClick={()=>remove('assessmentContexts',ctx,text(ctx.name))}><b>Delete assessment</b></button>}
-    {canEdit&&ctx?.status==='open'&&<button type="button" onClick={()=>{if(window.confirm('Close score entry? Reopening is not available in this preview.'))lifecycle('closed');}}><b>Close score entry</b></button>}
+    {canEdit&&ctx?.status==='open'&&<button type="button" onClick={()=>{if(window.confirm('Close score entry?'))lifecycle('closed');}}><b>Close score entry</b></button>}
     {canEdit&&ctx?.status==='closed'&&<button type="button" onClick={()=>{if(window.confirm('Publish acknowledged results using the frozen grading configuration? This cannot be undone. Confirm that all teachers have synchronized their drafts.'))lifecycle('published');}}><b>Publish results</b></button>}
    </div>}
    <div className="ba-modal-actions">{draftEditable&&editing&&modal==='subject'&&<button type="button" onClick={()=>remove('assessmentContextSubjects',editing,label(catalog.subjects,editing.subjectId))}>Delete</button>}{draftEditable&&editing&&modal==='aggregate'&&<button type="button" onClick={()=>remove('aggregateRuleSets',editing,text(editing.name))}>Delete</button>}<button type="button" onClick={close} disabled={busy}>{modal==='filter'?'Done':'Close'}</button>{['context','subject','candidate','aggregate'].includes(modal)&&<button className="primary" type="submit" disabled={!canEdit}>Save</button>}</div>

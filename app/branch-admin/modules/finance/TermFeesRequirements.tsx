@@ -7,6 +7,7 @@
  * Non-cash requirements are always zero-value invoice items; delivery counts
  * are encoded in the existing description string and never change fee totals.
  */
+import { financeActionMessage } from '../../../lib/sync/financePortalRequests';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import DedicatedRequirementsPreview from "./DedicatedRequirementsPreview";
@@ -556,14 +557,14 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     try {
       const [latest, bills, lines]=await Promise.all([readRows<FeeStructure>("feeStructures"),readRows<StudentFeeInvoice>("studentFeeInvoices"),readRows<StudentFeeInvoiceItem>("studentFeeInvoiceItems")]);
       const stored=latest.find(r=>r.id===target.id&&isTenant(r,scope));
-      if(!stored||stored.version!==target.version||stored.updatedAt!==target.updatedAt)throw Error("Notice changed. Refresh and try again.");
+      if(!stored||stored.version!==target.version||stored.updatedAt!==target.updatedAt)throw Error("This notice was updated on another device.");
       const issued=bills.filter(r=>isTenant(r,scope)&&id(r.academicPeriodId)===periodId&&id(r.academicStructureId)===structureId&& (studentIds?selected.has(r.studentId):id(r.classId)===classId));
       if(issued.length||(!studentIds&&lines.some(r=>isTenant(r,scope)&&r.feeStructureId===stored.id)))throw Error("This notice has issued financial records. Existing invoices, payments and receipts must be preserved.");
       const expected={version:stored.version,updatedAt:stored.updatedAt,accountId:scope.accountId,schoolId:scope.schoolId,branchId:scope.branchId};
       if(studentIds) await updateLocal("feeStructures",stored.id,{items:(stored.items||[]).filter(item=>!(item.kind==='notice_meta'&&[...selected].some(s=>item.name===STUDENT_NOTICE_MARKER+s)))},expected);
       else await softDeleteLocal("feeStructures",stored.id,expected);
       setEditorOpen(false);setMoreOpen(false);setAppliedClassIds([]);await load(true);setMessage(studentIds?"Student notice overrides deleted.":"Notice deleted.");
-    } catch(error){setMessage(error instanceof Error?error.message:"Unable to delete notice.");await load(true);}
+    } catch(error){await load(true);setMessage(financeActionMessage(error));}
     finally{writeLockRef.current=false;setBusy(false);}
   };
   const saveNotice = async () => {
@@ -1247,7 +1248,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       <section role="dialog" aria-modal="true" aria-label="Finance actions" className="ef-sheet">
         <header><strong>More Actions</strong><button aria-label="Close menu" onClick={() => setMoreOpen(false)}>×</button></header>
         <div className="ef-more-actions">
-          {dedicatedAvailable && button("Dedicated Requirements (Preview)",()=>{setMoreOpen(false);setDedicatedOpen(true);},!classId||!periodId)}
+          {dedicatedAvailable && button("Requirements",()=>{setMoreOpen(false);setDedicatedOpen(true);},!classId||!periodId)}
           {button("Historical Review", () => { setMoreOpen(false); window.dispatchEvent(new Event("eleeveon:finance-historical-review")); })}
           {section === "notices" ? <>
             {button("Edit / Apply Term Notice", () => { setMoreOpen(false); openEditor(); })}

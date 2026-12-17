@@ -11,7 +11,7 @@ import {buildScoreWorkbook,planScoreWorkbook,type WorkbookContext} from '../../.
 import {downloadContextScoreExcel,readContextScoreExcel} from '../../../lib/assessments/contextScoreExcel';
 import {printBranchTable} from '../shell/BranchTablePrint';
 import {IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute} from '../../../lib/independent/runtimeMode';
-import {readSelectedPullMembership} from '../../../lib/sync/pullSync';
+import {readFinancePortalMembership} from '../../../lib/sync/financePortalMembership';
 import {assertAccountId} from '../../../lib/sync/syncConfig';
 import {getSessionGeneration,isSessionGenerationCurrent} from '../../../lib/auth/sessionGeneration';
 export const contextScorePreviewEnabled=!IS_INDEPENDENT_RUNTIME;
@@ -24,7 +24,7 @@ export default forwardRef<ContextScoreActions,Props>(function ContextScoreEntry(
  const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[message,setMessage]=useState(''),[started,setStarted]=useState(false);
  const [excelOpen,setExcelOpen]=useState(false),[excelBusy,setExcelBusy]=useState<string|null>(null);const fileInput=useRef<HTMLInputElement>(null);
  const box=useRef<Box|null>(null),active=useRef(false),working=useRef(false),generation=useRef(getSessionGeneration());
- const guard=()=>{const s=p.scope;if(!active.current||!isSessionGenerationCurrent(generation.current)||isIndependentPwaRoute()||assertAccountId()!==s.accountId)throw Error('Workspace changed.');const m=readSelectedPullMembership(s.accountId);if(m.membershipId!==s.membershipId||m.role!==s.role||m.schoolId!==s.schoolId||m.branchId!==s.branchId)throw Error('Workspace changed.');};
+ const guard=()=>{const s=p.scope;if(!active.current||!isSessionGenerationCurrent(generation.current)||isIndependentPwaRoute()||assertAccountId()!==s.accountId)throw Error('Workspace changed.');const m=readFinancePortalMembership(s.accountId);if(m.membershipId!==s.membershipId||m.role!==s.role||m.schoolId!==s.schoolId||m.branchId!==s.branchId)throw Error('Workspace changed.');};
  async function snapshot(){guard();const response=await readFinanceAssessmentPreview();guard();if(['accountId','membershipId','schoolId','branchId','role'].some(k=>response[k as keyof Scope]!==p.scope[k as keyof Scope]))throw Error('Unexpected workspace.');setRecords(response.records);setReady(true);}
  async function refresh(){if(working.current)return;if(Object.keys(edits).length){setMessage('Save or discard edits before refreshing.');return;}working.current=true;setBusy(true);setMessage('');try{guard();if(!box.current)box.current=await openFinanceAssessmentScoreOutbox();guard();setDrafts(await box.current.list());await snapshot();}catch(e){if(active.current)setMessage(errorText(e));}finally{working.current=false;if(active.current)setBusy(false);}}
  useEffect(()=>{active.current=true;void refresh();return()=>{active.current=false;};},[]); // parent keys by membership, class subject, period and session scope

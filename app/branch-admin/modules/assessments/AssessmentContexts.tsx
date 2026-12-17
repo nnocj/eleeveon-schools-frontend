@@ -7,7 +7,7 @@ import {useRegisterBranchWorkspaceToolbar} from '../../../components/role-portal
 import BranchViewportPortal from '../../../components/role-portals/shell/BranchViewportPortal';
 import {IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute} from '../../../lib/independent/runtimeMode';
 import {listActiveLocal} from '../../../lib/sync/syncUtils';
-import {readSelectedPullMembership} from '../../../lib/sync/pullSync';
+import {readFinancePortalMembership} from '../../../lib/sync/financePortalMembership';
 import {readFinanceAssessmentPreview,writeFinanceAssessmentPreview,type FinanceAssessmentPreviewResponse} from '../../../lib/sync/financeAssessmentPreview';
 import {scopedRows,availableClassSubjects,availableStructures,eligibleCandidates,createContextCommand,createSubjectCommand,createCandidateCommand,lifecycleCommand,type ConfigRow,type ConfigScope,type ConfigCatalog,type ConfigDraft,type SubjectDraft,type ConfigCommand} from '../../../lib/assessments/contextConfiguration';
 import AggregateRuleFields,{emptyAggregate} from './AggregateRuleFields';
@@ -25,7 +25,8 @@ type Modal='context'|'subject'|'candidate'|'filter'|'more'|'aggregate'|null;
 export default function AssessmentContexts(){
  const scope=useBranchWorkspaceScope();
  if(!assessmentContextsPreviewEnabled||isIndependentPwaRoute())return null;
- if(!scope.ready||scope.role!=='branch_admin'||!scope.accountId||!scope.schoolId||!scope.branchId||!scope.membership?.id)return <div role="status">Select the Branch Admin workspace.</div>;
+ if(scope.restoring||!scope.membershipRestored||scope.branchLoading)return <div role="status">Loading…</div>;
+ if(!scope.ready||scope.role!=='branch_admin'||!scope.accountId||!scope.schoolId||!scope.branchId||!scope.membership?.id)return <div role="status">{scope.error||'Unable to load assessments. Refresh the page.'}</div>;
  const ids={accountId:scope.accountId,schoolId:scope.schoolId,branchId:scope.branchId};
  return <Editor key={JSON.stringify([ids,scope.membership.id])} scope={ids} membershipId={String(scope.membership.id)}/>;
 }
@@ -41,7 +42,7 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
  const [classId,setClassId]=useState(''),[studentId,setStudentId]=useState('');
  const active=useRef(false),inFlight=useRef(false);
  const {accountId,schoolId,branchId}=scope;
- const assertScope=useCallback(()=>{const m=readSelectedPullMembership(accountId);if(m.membershipId!==membershipId||m.role!=='branch_admin'||m.schoolId!==schoolId||m.branchId!==branchId)throw Error('Workspace changed. Reopen Assessments.');},[accountId,membershipId,schoolId,branchId]);
+ const assertScope=useCallback(()=>{const m=readFinancePortalMembership(accountId);if(m.membershipId!==membershipId||m.role!=='branch_admin'||m.schoolId!==schoolId||m.branchId!==branchId)throw Error('Workspace changed. Reopen Assessments.');},[accountId,membershipId,schoolId,branchId]);
  const refresh=useCallback(async()=>{
   assertScope();
   const tables=['academicPeriods','classes','subjects','classSubjects','assessmentStructures','gradingStructures','students','studentEnrollments','gradeRules'] as const;

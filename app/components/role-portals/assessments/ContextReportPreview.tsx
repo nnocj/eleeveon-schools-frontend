@@ -2,7 +2,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {readFinanceAssessmentPreview,type FinanceAssessmentPreviewResponse} from '../../../lib/sync/financeAssessmentPreview';
 import {assertAccountId} from '../../../lib/sync/syncConfig';
-import {readSelectedPullMembership} from '../../../lib/sync/pullSync';
+import {readFinancePortalMembership} from '../../../lib/sync/financePortalMembership';
 import {getSessionGeneration,isSessionGenerationCurrent} from '../../../lib/auth/sessionGeneration';
 import {IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute} from '../../../lib/independent/runtimeMode';
 import {buildContextReport,reportChoices,aggregateRanks,type ReportData,type ContextReport,type SubjectResult} from '../../../lib/assessments/contextReportResults';
@@ -22,7 +22,7 @@ export default function ContextReportPreview(p:Props){
  const [layout,setLayout]=useState<StatementLayout>('detailed');
  const [formalSettings,setFormalSettings]=useState<FormalStatementSettings>(defaultFormalStatementSettings);
  const generation=useRef(getSessionGeneration()),identity=useRef<Scope|null>(null),mounted=useRef(false),working=useRef(false);
- function guard():Scope{if(!mounted.current||!contextReportEnabled||isIndependentPwaRoute()||!isSessionGenerationCurrent(generation.current)||assertAccountId()!==p.accountId)throw Error('Workspace changed.');const m=readSelectedPullMembership(p.accountId);if(m.role!==p.role||m.schoolId!==p.schoolId||m.branchId!==p.branchId||(p.role==='teacher'&&(!p.teacherId||m.teacherId!==p.teacherId)))throw Error('Workspace changed.');const s={accountId:p.accountId,schoolId:p.schoolId,branchId:p.branchId,membershipId:m.membershipId,role:p.role};if(identity.current&&identity.current.membershipId!==s.membershipId)throw Error('Workspace changed.');identity.current=s;return s;}
+ function guard():Scope{if(!mounted.current||!contextReportEnabled||isIndependentPwaRoute()||!isSessionGenerationCurrent(generation.current)||assertAccountId()!==p.accountId)throw Error('Workspace changed.');const m=readFinancePortalMembership(p.accountId);if(m.role!==p.role||m.schoolId!==p.schoolId||m.branchId!==p.branchId||(p.role==='teacher'&&(!p.teacherId||m.teacherId!==p.teacherId)))throw Error('Workspace changed.');const s={accountId:p.accountId,schoolId:p.schoolId,branchId:p.branchId,membershipId:m.membershipId,role:p.role};if(identity.current&&identity.current.membershipId!==s.membershipId)throw Error('Workspace changed.');identity.current=s;return s;}
  async function refresh(){if(working.current)return;working.current=true;setBusy(true);setMessage('');setSnapshot(null);try{const s=guard();const result=await readFinanceAssessmentPreview();guard();if(result.accountId!==s.accountId||result.schoolId!==s.schoolId||result.branchId!==s.branchId||result.membershipId!==s.membershipId||result.role!==s.role)throw Error('Unexpected workspace.');setSnapshot(result);}catch(e){if(mounted.current)setMessage(err(e));}finally{working.current=false;if(mounted.current)setBusy(false);}}
  useEffect(()=>{mounted.current=true;void refresh();return()=>{mounted.current=false;};},[]);
  // Recheck workspace during render and at print time; stale snapshot never follows a changed membership.

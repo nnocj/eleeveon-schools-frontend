@@ -42,6 +42,8 @@ import SubjectSetup from "./modules/SubjectSetup";
 import AssessmentSystems from "./modules/AssessmentSystems";
 import Assessmentapplicability from "./modules/Assessmentapplicability";
 import AssessmentContexts, { assessmentContextsPreviewEnabled } from "./modules/assessments/AssessmentContexts";
+import { useBranchWorkspaceScope } from "../hooks/useBranchWorkspaceScope";
+import { prefetchAssessmentEntry } from "../lib/sync/financeAssessmentPreview";
 import { isIndependentPwaRoute } from "../lib/independent/runtimeMode";
 import GradingSystems from "./modules/ZRGradingSystems";
 import Branchsettings from "./modules/Branchsettings";
@@ -478,6 +480,15 @@ function BranchSetupWorkspace(props: RouteProps) {
   const [openedEditor, setOpenedEditor] = React.useState<string | null>(null);
   const [allowContextEditor, setAllowContextEditor] = React.useState(false);
   React.useEffect(() => { setAllowContextEditor(assessmentContextsPreviewEnabled && !isIndependentPwaRoute()); }, []);
+  // Warm the same catalogue used by Enter Scores while the Setup cards are visible.
+  const workspace = useBranchWorkspaceScope();
+  const {accountId,schoolId,branchId,authenticated,role}=workspace;
+  const membershipId=String(workspace.membership?.id||"");
+  React.useEffect(()=>{
+    if(!allowContextEditor||!authenticated||role!=="branch_admin"||!accountId||!schoolId||!branchId||!membershipId)return;
+    const scope={accountId,schoolId,branchId,membershipId,role};
+    void prefetchAssessmentEntry(scope).catch(()=>{/* Never block opening Setup. */});
+  },[allowContextEditor,authenticated,role,accountId,schoolId,branchId,membershipId]);
   const setupRootRef = React.useRef<HTMLDivElement | null>(null);
   const [scrollRequest, setScrollRequest] = React.useState<{ key: string; tick: number } | null>(null);
 

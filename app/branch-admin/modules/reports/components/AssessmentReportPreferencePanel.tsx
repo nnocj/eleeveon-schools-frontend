@@ -1,7 +1,8 @@
 "use client";
 import React,{useEffect,useState,useRef} from "react";
-import {readFinanceAssessmentPreview} from "../../../../lib/sync/financeAssessmentPreview";
-import {getSessionGeneration,isSessionGenerationCurrent} from "../../../../lib/auth/sessionGeneration";
+import {readFinanceAssessmentPreview,readCachedAssessmentEntry,prefetchAssessmentEntry} from "../../../../lib/sync/financeAssessmentPreview";
+import {readFinancePortalMembership} from "../../../../lib/sync/financePortalMembership";
+import {getSessionGeneration,isSessionGenerationCurrent,subscribeToSessionGeneration} from "../../../../lib/auth/sessionGeneration";
 import {IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute} from "../../../../lib/independent/runtimeMode";
 import {useAssessmentPreferenceRows,saveAssessmentPreference} from "../../../../lib/assessments/contextReportPreferenceStore";
 import {cachedPreferenceContexts,preferenceContextList,findPreference,readPreferenceRow,emptyPreference,displayControls,labelControls,hierarchyModes,densityModes,templateCodes,setOverride, type PreferenceContext,type PreferenceScope,type PreferenceKind,type PreferenceRow,type DocumentPreference} from "../../../../lib/assessments/contextReportPreferences";
@@ -20,34 +21,61 @@ const templateName=(kind:PreferenceKind,code:string)=>kind==="student"?getStuden
 type Sample={student:any;subject:any;class:any;header:any};
 type Props={scope:PreferenceScope;periods:readonly {id?:string|number;name?:string}[];sample:Sample;children:React.ReactNode;onClose:()=>void};
 type Base={template:any;settings:any};
+function entryScope(scope:PreferenceScope){
+ try{
+  const m=readFinancePortalMembership(scope.accountId);
+  if(m.role!=="branch_admin"||m.schoolId!==scope.schoolId||m.branchId!==scope.branchId)return;
+  return {...scope,membershipId:m.membershipId,role:m.role};
+ }catch{return;}
+}
+function cachedCatalogue(scope:PreferenceScope){
+ const selected=entryScope(scope);
+ const cached=selected&&readCachedAssessmentEntry(selected);
+ return cached?preferenceContextList(cached.records,scope):null;
+}
 
 /** One scope selector within the existing Academic Document & Broadsheet Templates sheet. */
 export default function AssessmentReportPreferencePanel({scope,periods,sample,children,onClose}:Props){
  const enabled=!!scope.accountId&&!!scope.schoolId&&!!scope.branchId&&!IS_INDEPENDENT_RUNTIME&&!isIndependentPwaRoute();
  const {rows,ready,error}=useAssessmentPreferenceRows(scope,enabled);
  const [selection,setSelection]=useState("");
- const [catalog,setCatalog]=useState<PreferenceContext[]|null>(null);
+ const [catalog,setCatalog]=useState<PreferenceContext[]|null>(()=>cachedCatalogue(scope));
  const [loading,setLoading]=useState(false),[notice,setNotice]=useState("");
  const [kind,setKind]=useState<PreferenceKind>("student");
  const [editing,setEditing]=useState(false);
  const [saving,setSaving]=useState(false);
  const request=useRef(0);
  const workspace=JSON.stringify([scope.accountId,scope.schoolId,scope.branchId]);
- useEffect(()=>{request.current++;setSelection("");setCatalog(null);setNotice("");setKind("student");setEditing(false);
+ useEffect(()=>{request.current++;setSelection("");setCatalog(cachedCatalogue(scope));setNotice("");setKind("student");setEditing(false);
   return ()=>{request.current++;};},[workspace]);
- async function loadCatalog(){
+ async function loadCatalog(force=false){
   if(!enabled)return;
   const id=++request.current,generation=getSessionGeneration();setLoading(true);setNotice("");
   try{
+   const selected=entryScope(scope);
+   const cached=selected&&await prefetchAssessmentEntry(selected,force);
+   if(id!==request.current||!isSessionGenerationCurrent(generation))return;
+   if(cached){setCatalog(preferenceContextList(cached.records,scope));return;}
+   if(typeof navigator!=="undefined"&&!navigator.onLine)return;
    const result=await readFinanceAssessmentPreview();
    if(id!==request.current||!isSessionGenerationCurrent(generation))return;
-   if(result.role!=="branch_admin"||result.accountId!==scope.accountId||result.schoolId!==scope.schoolId||result.branchId!==scope.branchId)throw Error("Session changed.");
+   if(result.role!=="branch_admin"||result.accountId!==scope.accountId||result.schoolId!==scope.schoolId||result.branchId!==scope.branchId||!selected||result.membershipId!==selected.membershipId)throw Error("Session changed.");
    setCatalog(preferenceContextList(result.records,scope));
-  }catch{if(id===request.current&&isSessionGenerationCurrent(generation)){setCatalog(null);setNotice("Assessments are unavailable online. You can edit previously saved settings.");}}
+  }catch(e){if(id===request.current&&isSessionGenerationCurrent(generation)){
+   if([401,403].includes(Number((e as {status?:number})?.status))){setCatalog([]);setNotice("Assessment settings are unavailable.");}
+   else if(cachedCatalogue(scope)===null)setNotice("Assessments are unavailable online. You can edit previously saved settings.");
+  }}
   finally{if(id===request.current)setLoading(false);}
  }
  // Fetch once upon opening this existing sheet; do not block Continuous settings.
- useEffect(()=>{if(enabled)void loadCatalog();},[workspace,enabled]);
+ useEffect(()=>{
+  if(!enabled)return;
+  void loadCatalog();
+  const online=()=>void loadCatalog();
+  const unsubscribe=subscribeToSessionGeneration(()=>{request.current++;setCatalog([]);setSelection("");setLoading(false);});
+  window.addEventListener("online",online);
+  return()=>{unsubscribe();window.removeEventListener("online",online);};
+ },[workspace,enabled]);
  const contexts=catalog??cachedPreferenceContexts(rows,scope);
  const context=contexts.find(c=>c.id===selection);
  const periodName=(id:string)=>periods.find(p=>String(p.id)===id)?.name||"";
@@ -63,8 +91,8 @@ export default function AssessmentReportPreferencePanel({scope,periods,sample,ch
      {selection&&!context&&<option value={selection} disabled>Assessment unavailable</option>}
     </select>
    </label>
-   {loading&&<small role="status">Loading assessments…</small>}
-   {notice&&<small role="status">{notice} <button type="button" onClick={()=>void loadCatalog()}>Refresh</button></small>}
+   {loading&&catalog===null&&!contexts.length&&<small role="status">Preparing assessments…</small>}
+   {notice&&<small role="status">{notice} <button type="button" onClick={()=>void loadCatalog(true)}>Refresh</button></small>}
   </div>
   {!selection?children:!context?<p role="status">Choose an available assessment.</p>:
    <>

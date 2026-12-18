@@ -8,8 +8,11 @@ import BranchViewportPortal from '../../../components/role-portals/shell/BranchV
 import {IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute} from '../../../lib/independent/runtimeMode';
 import {listActiveLocal} from '../../../lib/sync/syncUtils';
 import {readFinancePortalMembership} from '../../../lib/sync/financePortalMembership';
-import {readFinanceAssessmentPreview,writeFinanceAssessmentPreview,type FinanceAssessmentPreviewResponse} from '../../../lib/sync/financeAssessmentPreview';
+import {readFinanceAssessmentPreview,writeFinanceAssessmentPreview,readCachedAssessmentEntry,prefetchAssessmentEntry} from '../../../lib/sync/financeAssessmentPreview';
 import {scopedRows,availableClassSubjects,availableStructures,eligibleCandidates,createContextCommand,createSubjectCommand,createCandidateCommand,lifecycleCommand,type ConfigRow,type ConfigScope,type ConfigCatalog,type ConfigDraft,type SubjectDraft,type ConfigCommand} from '../../../lib/assessments/contextConfiguration';
+import {getSessionGeneration,isSessionGenerationCurrent,subscribeToSessionGeneration} from '../../../lib/auth/sessionGeneration';
+import {assertAccountId} from '../../../lib/sync/syncConfig';
+import type {EntryRow} from '../../../lib/assessments/assessmentEntryCache';
 import {financeActionMessage,temporaryFinanceError} from '../../../lib/sync/financePortalRequests';
 import AggregateRuleFields,{emptyAggregate} from './AggregateRuleFields';
 import {aggregateCommand,type Rule} from '../../../lib/assessments/aggregateConfiguration';
@@ -35,29 +38,50 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
  const {settings}=useSettings();
  const [catalog,setCatalog]=useState(emptyCatalog);
  const [gradeRules,setGradeRules]=useState<ConfigRow[]>([]),[aggregateDraft,setAggregateDraft]=useState<Rule>(emptyAggregate);
- const [records,setRecords]=useState<FinanceAssessmentPreviewResponse['records']>([]);
- const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [initial]=useState(()=>readCachedAssessmentEntry({...scope,membershipId,role:'branch_admin'}));
+ const [records,setRecords]=useState<EntryRow[]>(()=>initial?.records.filter(r=>r.tableName!=='contextScores')??[]);
+ const [catalogReady,setCatalogReady]=useState(!!initial);
+ const [projectionReady,setProjectionReady]=useState(initial?.complete??false),[localReady,setLocalReady]=useState(false);
+ const ready=projectionReady&&localReady;
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [search,setSearch]=useState(''),[periodFilter,setPeriodFilter]=useState(''),[statusFilter,setStatusFilter]=useState('');
  const [selected,setSelected]=useState(''),[modal,setModal]=useState<Modal>(null);
  const [editing,setEditing]=useState<ConfigRow|undefined>(),[draft,setDraft]=useState(freshDraft),[subjectDraft,setSubjectDraft]=useState(freshSubject);
  const [classId,setClassId]=useState(''),[studentId,setStudentId]=useState('');
- const active=useRef(false),inFlight=useRef(false);
+ const active=useRef(false),inFlight=useRef(false),refreshRequest=useRef(0),generation=useRef(getSessionGeneration());
  const [message,setMessage]=useState('');
  const pending=useRef<ConfigCommand|null>(null);
  const {accountId,schoolId,branchId}=scope;
- const assertScope=useCallback(()=>{const m=readFinancePortalMembership(accountId);if(m.membershipId!==membershipId||m.role!=='branch_admin'||m.schoolId!==schoolId||m.branchId!==branchId)throw Error('Session changed.');},[accountId,membershipId,schoolId,branchId]);
- const refresh=useCallback(async()=>{
+ const assertScope=useCallback(()=>{if(!isSessionGenerationCurrent(generation.current)||assertAccountId()!==accountId)throw Error('Session changed.');const m=readFinancePortalMembership(accountId);if(m.membershipId!==membershipId||m.role!=='branch_admin'||m.schoolId!==schoolId||m.branchId!==branchId)throw Error('Session changed.');},[accountId,membershipId,schoolId,branchId]);
+ const refresh=useCallback(async(force=false)=>{
   assertScope();
+  const request=++refreshRequest.current;
+  const scope={accountId,schoolId,branchId},entryScope={...scope,membershipId,role:'branch_admin'};
+  const current=()=>active.current&&request===refreshRequest.current&&isSessionGenerationCurrent(generation.current);
   const tables=['academicPeriods','classes','subjects','classSubjects','assessmentStructures','gradingStructures','students','studentEnrollments','gradeRules'] as const;
-  const [response,rows]=await Promise.all([readFinanceAssessmentPreview(),Promise.all(tables.map(t=>listActiveLocal<ConfigRow>(t,{accountId,schoolId,branchId})))]);
-  assertScope();
-  if(response.accountId!==accountId||response.schoolId!==schoolId||response.branchId!==branchId||response.membershipId!==membershipId||response.role!=='branch_admin')throw Error('Unexpected workspace response.');
-  if(!active.current)return;
-  const values=rows.map(r=>scopedRows(r,{accountId,schoolId,branchId}));
-  setCatalog({periods:values[0],classes:values[1],subjects:values[2],classSubjects:values[3],structures:values[4],gradings:values[5],students:values[6],enrollments:values[7]});
-  setGradeRules(values[8]);
-  setRecords(response.records.filter(r=>scopedRows([r.row],{accountId,schoolId,branchId}).length>0&&r.tableName!=='contextScores'));
-  setReady(true);
+  // Load local class/period labels independently; never wait for a Cloud call to render cards.
+  const local=Promise.all(tables.map(t=>listActiveLocal<ConfigRow>(t,scope))).then(rows=>{
+   assertScope();if(!current())return;
+   const values=rows.map(r=>scopedRows(r,scope));
+   setCatalog({periods:values[0],classes:values[1],subjects:values[2],classSubjects:values[3],structures:values[4],gradings:values[5],students:values[6],enrollments:values[7]});
+   setGradeRules(values[8]);setLocalReady(true);
+  });
+  const remote=(async()=>{
+   let snapshot=await prefetchAssessmentEntry(entryScope,force);
+   assertScope();if(!current())return;
+   // If the optional cache is unavailable, retain the ordinary authorized read path.
+   if(!snapshot?.complete&&typeof navigator!=='undefined'&&navigator.onLine){
+    const response=await readFinanceAssessmentPreview();assertScope();if(!current())return;
+    if(response.accountId!==accountId||response.schoolId!==schoolId||response.branchId!==branchId||response.membershipId!==membershipId||response.role!=='branch_admin')throw Error('Unexpected workspace response.');
+    snapshot={records:response.records,complete:true,capturedAt:Date.now()};
+   }
+   if(!current())return;
+   if(snapshot){
+    setRecords(snapshot.records.filter(r=>scopedRows([r.row],scope).length>0&&['assessmentContexts','assessmentContextSubjects','assessmentContextCandidates','aggregateRuleSets'].includes(r.tableName)));
+    setCatalogReady(true);setProjectionReady(snapshot.complete);
+   }else if(typeof navigator!=='undefined'&&!navigator.onLine)setError('Connect once to load assessments.');
+  })();
+  await Promise.all([local,remote]);
  },[accountId,schoolId,branchId,membershipId,assertScope]);
  const run=useCallback(async(command?:ConfigCommand)=>{
   if(inFlight.current)return;
@@ -66,6 +90,7 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
   try{
    assertScope();
    if(command){
+    refreshRequest.current++; // An earlier background response cannot undo a saved configuration.
     const old=pending.current;
     if(old&&old.tableName===command.tableName&&old.expectedVersion===command.expectedVersion&&JSON.stringify(old.payload)===JSON.stringify(command.payload)&&(old.expectedVersion===0||old.localId===command.localId))command=old;
     else if(old){setError('A save is still waiting for a connection. Try saving it again first.');return;}
@@ -78,19 +103,37 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
       return c.payload.delete===true?remaining:[...remaining,...result.records.filter(r=>r.tableName===c.tableName&&r.row.id===c.localId)];
      });
      if(command.payload.delete===true&&command.tableName==='assessmentContexts')setSelected('');
-     setReady(true);setModal(null);setMessage(command.payload.delete===true?'Deleted.':'Saved.');
+     setProjectionReady(true);setCatalogReady(true);setModal(null);setMessage(command.payload.delete===true?'Deleted.':'Saved.');
     }
    }
-   if(!command)await refresh();
+   if(!command)await refresh(true);
   }catch(e){if(active.current){
+   if([401,403].includes(Number((e as {status?:number})?.status))){setRecords([]);setCatalogReady(false);setProjectionReady(false);}
    if(saved){console.warn('Assessment list refresh deferred',e);return;}
    if(command&&!temporaryFinanceError(e))pending.current=null;
    setError(financeActionMessage(e));
-   if(command&&!temporaryFinanceError(e)){try{await refresh();}catch{/* Keep the last successfully loaded list. */}}
+   if(command&&!temporaryFinanceError(e)){try{await refresh(true);}catch{/* Keep the last successfully loaded list. */}}
   }}
   finally{inFlight.current=false;if(active.current)setBusy(false);}
  },[assertScope,refresh]);
- useEffect(()=>{active.current=true;void run();const retry=()=>{if(pending.current)void run(pending.current);};window.addEventListener('online',retry);return()=>{active.current=false;window.removeEventListener('online',retry);};},[run]);
+ useEffect(()=>{
+  active.current=true;
+  const reset=()=>{refreshRequest.current++;setRecords([]);setCatalogReady(false);setProjectionReady(false);setLocalReady(false);setCatalog(emptyCatalog);setGradeRules([]);setSelected('');setModal(null);};
+  const sessionChanged=()=>{if(!isSessionGenerationCurrent(generation.current))reset();};
+  const unsubscribe=subscribeToSessionGeneration(sessionChanged);
+  const onStorage=(e:StorageEvent)=>{if(e.key==='eleeveon_session_generation'||e.key==='eleeveon_logout_in_progress')sessionChanged();};
+  const warm=()=>{if(!isSessionGenerationCurrent(generation.current)||inFlight.current||pending.current)return;
+   void refresh().catch(e=>{if(!active.current||!isSessionGenerationCurrent(generation.current))return;
+    const denied=[401,403].includes(Number((e as {status?:number})?.status));
+    if(denied){reset();setError(financeActionMessage(e));}
+    else if(!readCachedAssessmentEntry({accountId,schoolId,branchId,membershipId,role:'branch_admin'}))setError(financeActionMessage(e));
+   });
+  };
+  warm();
+  const retry=()=>{if(pending.current)void run(pending.current);else warm();};
+  window.addEventListener('online',retry);window.addEventListener('focus',warm);window.addEventListener('storage',onStorage);
+  return()=>{active.current=false;refreshRequest.current++;unsubscribe();window.removeEventListener('online',retry);window.removeEventListener('focus',warm);window.removeEventListener('storage',onStorage);};
+ },[run,refresh,accountId,schoolId,branchId,membershipId]);
  const contexts=records.filter(r=>r.tableName==='assessmentContexts').map(r=>r.row);
  const ctx=contexts.find(r=>r.id===selected);
  const assignments=records.filter(r=>r.tableName==='assessmentContextSubjects'&&r.row.contextId===selected).map(r=>r.row);
@@ -131,16 +174,18 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
   <style>{assessmentApplicabilityCss}</style>
   {message&&<div role="status">{message}</div>}
   {error&&<section className="ba-warning" role="alert">{error}{pending.current&&<button type="button" disabled={busy} onClick={()=>{if(pending.current)void run(pending.current);}}>Try again</button>}</section>}
-  {busy&&<div role="status">{ready?'Saving…':'Loading…'}</div>}
-  {!ready&&!busy&&<section className="ba-state"><button type="button" className="ba-state-button" onClick={()=>void run()}>Refresh</button></section>}
-  {ready&&(!ctx?<section className="ba-list applicability-list">
-   {filtered.map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" onClick={()=>{setSelected(text(r.id));setSearch('');}}><span className="app-icon">📋</span><span className="student-main"><strong>{text(r.name)}</strong><small>{label(catalog.periods,r.academicPeriodId)} · {text(r.status)}</small></span><span className="student-side">›</span></button>)}
+  {busy&&pending.current&&<div role="status">Saving…</div>}
+  {!catalogReady&&!error&&<div role="status">Preparing assessments…</div>}
+  {!catalogReady&&error&&!busy&&<section className="ba-state"><button type="button" className="ba-state-button" onClick={()=>void run()}>Refresh</button></section>}
+  {catalogReady&&(!ctx?<section className="ba-list applicability-list">
+   {filtered.map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" onClick={()=>{setSelected(text(r.id));setSearch('');}}><span className="app-icon">📋</span><span className="student-main"><strong>{text(r.name)}</strong><small>{localReady?label(catalog.periods,r.academicPeriodId)+' · ':''}{text(r.status)}</small></span><span className="student-side">›</span></button>)}
    {!filtered.length&&<div className="ba-empty">No assessments.</div>}
   </section>:<>
    <section className="ba-applicability-class-nav"><button className="ba-applicability-class-back" type="button" onClick={()=>{setSelected('');setSearch('');}}><span className="ba-applicability-back-arrow">←</span><span className="ba-applicability-back-label">Assessments</span></button><strong className="ba-applicability-class-name">{text(ctx.name)}</strong><span className="ba-applicability-class-count">{text(ctx.status)}</span></section>
-   <section className="ba-list applicability-list">{assignments.filter(a=>matches(`${label(catalog.classes,a.classId)} ${label(catalog.subjects,a.subjectId)}`)).map(a=><button key={text(a.id)} type="button" className="student-row applicability-row" disabled={!draftEditable} onClick={()=>openSubject(a)}><span className="app-icon">🔗</span><span className="student-main"><strong>{label(catalog.classes,a.classId)} · {label(catalog.subjects,a.subjectId)}</strong><small>{label(catalog.structures,a.assessmentStructureId)}{a.gradingStructureId?' · '+label(catalog.gradings,a.gradingStructureId):''}</small></span><span className="student-side">{a.candidateMode==='selected'?candidates.filter(c=>c.classId===a.classId).length:'All'}</span></button>)}</section>
-   {!assignments.length&&<div className="ba-empty">No subjects assigned.</div>}
-   {aggregates.length>0&&<section className="ba-list applicability-list">{aggregates.filter(r=>matches(`${text(r.name)} ${label(catalog.classes,r.classId)}`)).map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" disabled={!draftEditable} onClick={()=>openAggregate(r)}><span className="app-icon">∑</span><span className="student-main"><strong>{text(r.name)}</strong><small>{label(catalog.classes,r.classId)} · {r.metric==='gradePoints'?'Grade points':'Percentage'}</small></span><span className="student-side">›</span></button>)}</section>}
+   {!projectionReady&&<small role="status">{typeof navigator!=='undefined'&&!navigator.onLine?'Connect to edit assessment settings.':'Preparing assessment details…'}</small>}
+   <section className="ba-list applicability-list">{assignments.filter(a=>matches(`${label(catalog.classes,a.classId)} ${label(catalog.subjects,a.subjectId)}`)).map(a=><button key={text(a.id)} type="button" className="student-row applicability-row" disabled={!draftEditable} onClick={()=>openSubject(a)}><span className="app-icon">🔗</span><span className="student-main"><strong>{label(catalog.classes,a.classId)} · {label(catalog.subjects,a.subjectId)}</strong><small>{label(catalog.structures,a.assessmentStructureId)}{a.gradingStructureId?' · '+label(catalog.gradings,a.gradingStructureId):''}</small></span><span className="student-side">{a.candidateMode==='selected'?(projectionReady?candidates.filter(c=>c.classId===a.classId).length:'Selected'):'All'}</span></button>)}</section>
+   {projectionReady&&!assignments.length&&<div className="ba-empty">No subjects assigned.</div>}
+   {projectionReady&&aggregates.length>0&&<section className="ba-list applicability-list">{aggregates.filter(r=>matches(`${text(r.name)} ${label(catalog.classes,r.classId)}`)).map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" disabled={!draftEditable} onClick={()=>openAggregate(r)}><span className="app-icon">∑</span><span className="student-main"><strong>{text(r.name)}</strong><small>{label(catalog.classes,r.classId)} · {r.metric==='gradePoints'?'Grade points':'Percentage'}</small></span><span className="student-side">›</span></button>)}</section>}
   </>)}
   {modal&&<BranchViewportPortal themeSourceClass=".assessment-applicability-page" onEscape={close}><div className="ba-modal-backdrop"><form className="ba-modal" onSubmit={submit}>
    <div className="ba-modal-head"><h2>{modal==='context'?(editing?'Edit assessment':'New assessment'):modal==='subject'?'Subject':modal==='candidate'?'Candidate':modal==='filter'?'Filter':modal==='aggregate'?'Aggregate rule':'More'}</h2><button type="button" aria-label="Close dialog" onClick={close} disabled={busy}>✕</button></div>

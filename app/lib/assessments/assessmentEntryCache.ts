@@ -14,7 +14,7 @@ const fields:Record<string,readonly string[]> = {
  assessmentContexts:["id",...rowFields,"academicPeriodId","name","shortName","status","order","opensAt","closesAt","active","isDeleted","version"],
  assessmentContextSubjects:["id",...rowFields,"contextId","academicPeriodId","classId","classSubjectId","subjectId","assessmentStructureId","gradingStructureId","candidateMode","active","isDeleted","version"],
 };
-const entryTables=new Set([...Object.keys(fields),"assessmentContextCandidates","contextScores"]);
+const entryTables=new Set([...Object.keys(fields),"assessmentContextCandidates","contextScores","aggregateRuleSets"]);
 const str=(v:unknown)=>typeof v==="string"&&v.length>0&&v.length<=160;
 export function entryIdentityKey(i:EntryIdentity):string {
  if(!scopeFields.every(k=>str(i[k]))||!["branch_admin","teacher"].includes(i.role)||

@@ -115,6 +115,7 @@ type DrawerMode = "fee" | "invoice" | "payment";
 type InvoiceTarget = "single_student" | "selected_class" | "matching_students";
 
 type InvoiceRow = AnyRow & {
+  status?: string;
   amountPaid: number;
   balance: number;
   computedStatus: "issued" | "part_paid" | "paid" | "overdue" | "cancelled";

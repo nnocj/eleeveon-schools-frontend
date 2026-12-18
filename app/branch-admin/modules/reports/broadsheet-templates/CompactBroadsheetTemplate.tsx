@@ -54,6 +54,7 @@ import {
   visibleBroadsheetAssessmentColumns,
   broadsheetAssessmentColumnLabel,
   broadsheetAssessmentCellText,
+  assessmentBroadsheetScore,
 } from "./broadsheet-template-utils";
 
 import BroadsheetCompactHeader from "../shared/headers/broadsheets/BroadsheetCompactHeader";
@@ -403,8 +404,8 @@ export default function CompactBroadsheetTemplate({
             kind={kind}
             branding={branding}
             settings={resolvedSettings}
-            title={kindTitle(kind)}
-            subtitle={details.subtitle}
+            title={("assessmentDocumentTitle" in dataset && dataset.assessmentDocumentTitle) || kindTitle(kind)}
+            subtitle={details.subtitle + ("assessmentStatusLabel" in dataset && dataset.assessmentStatusLabel ? " • " + dataset.assessmentStatusLabel : "")}
             academicStructureName={
               details.academicStructureName ||
               headerContext.academicStructureName
@@ -522,17 +523,17 @@ function SubjectMode({
             { label: "Students", value: dataset.students.length },
             {
               label: "Highest Score",
-              value: `${formatNumber(dataset.highestScore, 1)}%`,
+              value: formatPercent(dataset.highestScore, 1),
               show: settings.showBroadsheetHighestScore !== false,
             },
             {
               label: "Lowest Score",
-              value: `${formatNumber(dataset.lowestScore, 1)}%`,
+              value: formatPercent(dataset.lowestScore, 1),
               show: settings.showBroadsheetLowestScore !== false,
             },
             {
               label: "Class Average",
-              value: `${formatNumber(dataset.classAverage, 1)}%`,
+              value: formatPercent(dataset.classAverage, 1),
               show: settings.showBroadsheetClassAverage !== false,
             },
           ]}
@@ -684,7 +685,7 @@ function SubjectMode({
                       fontWeight: 850,
                     }}
                   >
-                    {formatPercent(student.percentage, 1)}
+                    {assessmentBroadsheetScore(student,true)}
                   </td>
                 )}
                 {settings.showBroadsheetGrade !== false && (
@@ -695,7 +696,7 @@ function SubjectMode({
                       fontWeight: 900,
                     }}
                   >
-                    {student.grade || "-"}
+                    {student.assessmentOutcomeStatus && student.assessmentOutcomeStatus !== "complete" && settings.showBroadsheetPercentage === false ? assessmentBroadsheetScore(student) : student.grade || "-"}
                   </td>
                 )}
                 {settings.showBroadsheetGPA !== false && (
@@ -751,17 +752,17 @@ function ClassMode({
             { label: "Subjects", value: dataset.subjectColumns.length },
             {
               label: "Highest Average",
-              value: `${formatNumber(dataset.highestAverage, 1)}%`,
+              value: formatPercent(dataset.highestAverage, 1),
               show: settings.showBroadsheetClassHighestAverage !== false,
             },
             {
               label: "Lowest Average",
-              value: `${formatNumber(dataset.lowestAverage, 1)}%`,
+              value: formatPercent(dataset.lowestAverage, 1),
               show: settings.showBroadsheetClassLowestAverage !== false,
             },
             {
               label: "Class Average",
-              value: `${formatNumber(dataset.classAverage, 1)}%`,
+              value: formatPercent(dataset.classAverage, 1),
             },
           ]}
         />
@@ -797,6 +798,9 @@ function ClassMode({
 
               {settings.showBroadsheetTotal !== false && (
                 <th style={styles.th}>Total</th>
+              )}
+              {dataset.assessmentAggregateLabel && settings.showBroadsheetTotal !== false && (
+                <th style={styles.th}>{dataset.assessmentAggregateLabel}</th>
               )}
               {settings.showBroadsheetAverage !== false && (
                 <th style={styles.th}>Average</th>
@@ -844,7 +848,7 @@ function ClassMode({
                       >
                         {cell ? (
                           <>
-                            <strong>{formatNumber(cell.percentage, 1)}</strong>
+                            <strong>{assessmentBroadsheetScore(cell)}</strong>
                             {settings.showBroadsheetSubjectGrades && (
                               <div style={{ marginTop: 1, fontSize: "0.96em" }}>
                                 {cell.grade || "-"}
@@ -867,6 +871,11 @@ function ClassMode({
                     }}
                   >
                     {formatNumber(student.total, 1)}
+                  </td>
+                )}
+                {dataset.assessmentAggregateLabel && settings.showBroadsheetTotal !== false && (
+                  <td style={{ ...styles.td, textAlign: "center", fontWeight: 850 }}>
+                    {formatNumber(student.assessmentAggregateValue, 1)}
                   </td>
                 )}
                 {settings.showBroadsheetAverage !== false && (
@@ -932,15 +941,15 @@ function AnnualMode({
             { label: "Periods", value: dataset.totalPeriods },
             {
               label: "Highest Average",
-              value: `${formatNumber(dataset.highestAverage, 1)}%`,
+              value: formatPercent(dataset.highestAverage, 1),
             },
             {
               label: "Lowest Average",
-              value: `${formatNumber(dataset.lowestAverage, 1)}%`,
+              value: formatPercent(dataset.lowestAverage, 1),
             },
             {
               label: "Class Average",
-              value: `${formatNumber(dataset.classAverage, 1)}%`,
+              value: formatPercent(dataset.classAverage, 1),
             },
             {
               label: "Promote",

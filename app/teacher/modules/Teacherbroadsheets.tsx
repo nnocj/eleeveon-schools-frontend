@@ -1,7 +1,6 @@
 "use client";
 
-import ContextReportPreview, { contextReportEnabled } from "../../components/role-portals/assessments/ContextReportPreview";
-import { isIndependentPwaRoute as isContextReportIndependentRoute } from "../../lib/independent/runtimeMode";
+import { useContextReportWorkspace } from "../../components/role-portals/assessments/ContextReportWorkspace";
 import type { ReportData as ContextReportData } from "../../lib/assessments/contextReportResults";
 import type { Row as ContextReportRow } from "../../lib/assessments/contextScoreEntry";
 
@@ -383,7 +382,6 @@ export default function Teacherbroadsheets() {
   const [search, setSearch] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [contextReportOpen, setContextReportOpen] = useState(false);
   // Choose a populated subject/period once per selected branch, unless the
   // school administrator has deliberately selected their own filters.
   const automaticSubjectScopeRef = React.useRef("");
@@ -1574,99 +1572,38 @@ export default function Teacherbroadsheets() {
         ? Boolean(output.classBroadsheet)
         : Boolean(cumulativeOutput.annualBroadsheet));
 
-  const activeBroadsheetKind = broadsheetKindFromMode(mode);
-  const activeBroadsheetReportType = broadsheetReportTypeFromMode(mode);
-
-  const activeBroadsheetAssignment = useMemo(() => {
-    const rows = reportCardTemplateAssignments.filter(
-      (row: any) =>
-        String(row.reportType || "") === activeBroadsheetReportType &&
-        row.active !== false &&
-        sameOptionalId(row.scopeId, branchId) &&
-        (!row.scopeType || row.scopeType === "branch"),
-    );
-
-    return rows.find((row: any) => row.isDefault === true) || rows[0] || null;
-  }, [activeBroadsheetReportType, branchId, reportCardTemplateAssignments]);
-
-  const activeBroadsheetTemplate = useMemo(() => {
-    const assignedTemplateId = idOf(activeBroadsheetAssignment?.templateId);
-    const assignedTemplateCode = templateCodeOf(activeBroadsheetAssignment);
-
-    const scopedTemplates = reportCardTemplates.filter(
-      (row: any) =>
-        String(row.reportType || "") === activeBroadsheetReportType &&
-        row.active !== false,
-    );
-
-    return (
-      scopedTemplates.find(
-        (row: any) =>
-          Boolean(assignedTemplateId) && idOf(row.id) === assignedTemplateId,
-      ) ||
-      scopedTemplates.find(
-        (row: any) =>
-          assignedTemplateCode && templateCodeOf(row) === assignedTemplateCode,
-      ) ||
-      scopedTemplates.find((row: any) => row.isDefault === true) ||
-      scopedTemplates[0] ||
-      getBroadsheetTemplateDefinition("broadsheet_classic")
-    );
-  }, [
-    activeBroadsheetAssignment,
-    activeBroadsheetReportType,
-    reportCardTemplates,
-  ]);
-
-  const activeBroadsheetSettingsRow = useMemo(() => {
-    const assignedSettingsId = idOf(
-      activeBroadsheetAssignment?.templateSettingsId,
-    );
-    const templateId = idOf((activeBroadsheetTemplate as any)?.id);
-    const templateCode = templateCodeOf(activeBroadsheetTemplate as any);
-
-    const scopedSettings = reportCardTemplateSettings.filter(
-      (row: any) =>
-        String(row.reportType || "") === activeBroadsheetReportType &&
-        row.active !== false,
-    );
-
-    return (
-      scopedSettings.find(
-        (row: any) =>
-          Boolean(assignedSettingsId) && idOf(row.id) === assignedSettingsId,
-      ) ||
-      scopedSettings.find(
-        (row: any) =>
-          Boolean(templateId) && idOf(row.templateId) === templateId,
-      ) ||
-      scopedSettings.find(
-        (row: any) =>
-          templateCode && templateCodeOf(row as any) === templateCode,
-      ) ||
-      scopedSettings[0] ||
-      null
-    );
-  }, [
-    activeBroadsheetAssignment,
-    activeBroadsheetReportType,
-    activeBroadsheetTemplate,
-    reportCardTemplateSettings,
-  ]);
-
-  const activeBroadsheetSettings = useMemo(
-    () =>
-      resolveBroadsheetTemplateSettings({
-        kind: activeBroadsheetKind,
-        template: activeBroadsheetTemplate,
-        settings: activeBroadsheetSettingsRow,
-      }),
-    [
-      activeBroadsheetKind,
-      activeBroadsheetSettingsRow,
-      activeBroadsheetTemplate,
-    ],
-  );
+  // Resolve each kind with the same Branch Settings assignment rules as
+  // Continuous broadsheets. Named-assessment filters do not mutate mode.
+  const broadsheetConfigs = useMemo(() => {
+    function config(kind: BroadsheetKind) {
+      const reportType = broadsheetReportTypeFromMode(
+        kind === "class" ? "class-broadsheet" : kind === "annual" ? "annual-broadsheet" : "subject-broadsheet");
+      const assignments = reportCardTemplateAssignments.filter(
+        (row: any) => String(row.reportType || "") === reportType && row.active !== false &&
+          sameOptionalId(row.scopeId, branchId) && (!row.scopeType || row.scopeType === "branch"));
+      const assignment = assignments.find((row: any) => row.isDefault === true) || assignments[0] || null;
+      const assignedTemplateId = idOf(assignment?.templateId);
+      const assignedTemplateCode = templateCodeOf(assignment);
+      const scopedTemplates = reportCardTemplates.filter(
+        (row: any) => String(row.reportType || "") === reportType && row.active !== false);
+      const template = scopedTemplates.find((row: any) => Boolean(assignedTemplateId) && idOf(row.id) === assignedTemplateId) ||
+        scopedTemplates.find((row: any) => assignedTemplateCode && templateCodeOf(row) === assignedTemplateCode) ||
+        scopedTemplates.find((row: any) => row.isDefault === true) || scopedTemplates[0] ||
+        getBroadsheetTemplateDefinition("broadsheet_classic");
+      const assignedSettingsId = idOf(assignment?.templateSettingsId);
+      const templateId = idOf((template as any)?.id);
+      const templateCode = templateCodeOf(template as any);
+      const scopedSettings = reportCardTemplateSettings.filter(
+        (row: any) => String(row.reportType || "") === reportType && row.active !== false);
+      const settingsRow = scopedSettings.find((row: any) => Boolean(assignedSettingsId) && idOf(row.id) === assignedSettingsId) ||
+        scopedSettings.find((row: any) => Boolean(templateId) && idOf(row.templateId) === templateId) ||
+        scopedSettings.find((row: any) => templateCode && templateCodeOf(row as any) === templateCode) ||
+        scopedSettings[0] || null;
+      return { template, settings: resolveBroadsheetTemplateSettings({kind, template, settings:settingsRow}) };
+    }
+    return {subject:config("subject"),class:config("class"),annual:config("annual")};
+  }, [branchId, reportCardTemplateAssignments, reportCardTemplates, reportCardTemplateSettings]);
+  const {template:activeBroadsheetTemplate,settings:activeBroadsheetSettings} = broadsheetConfigs[broadsheetKindFromMode(mode)];
 
   const studentPhotoById = useMemo(() => {
     const map = new Map<string, string>();
@@ -1712,7 +1649,26 @@ export default function Teacherbroadsheets() {
     } as T;
   }
 
+  const assessmentView = useContextReportWorkspace({
+    accountId: String(accountId || ""), schoolId: String(schoolId || ""), branchId: String(branchId || ""),
+    role: "teacher", teacherId: String(teacherId || ""), mode: "class", 
+    enabled: Boolean(authenticated && !accountLoading && !contextLoading && !settingsLoading && teacherAccess.ready && teacherAccess.permitted),
+    filterOpen, primary, printZoneId: BROADSHEET_PRINT_ZONE_ID,
+    schoolName: schools.find(s => String(s.id) === String(schoolId))?.name || "",
+    branchName: branches.find(b => String(b.id) === String(branchId))?.name || "",
+    schoolLogo: schoolBranchSettings.find(s => String(s.schoolId) === String(schoolId) && String(s.branchId) === String(branchId))?.logo ||
+      branches.find(b => String(b.id) === String(branchId))?.logo ||
+      schools.find(s => String(s.id) === String(schoolId))?.logo,
+    periods: academicPeriods as unknown as ContextReportRow[],
+    data: { structures: assessmentStructures, items: assessmentStructureItems, gradeRules, students,
+      classes, subjects, classSubjects, classTeachers, enrollments: studentEnrollments } as unknown as ContextReportData,
+    preferredClass: filters.classId, preferredStudent: filters.studentId,
+    broadsheet: {kind: mode === "class-broadsheet" ? "class" : "subject", preferredSubject: filters.classSubjectId,
+      engineDataset: {...dataset, classes, students, classSubjects, studentEnrollments}, configs:broadsheetConfigs },
+  });
+
   const triggerBroadsheetPrint = () => {
+    if (assessmentView.active) { assessmentView.print(); return; }
     if (!canPrint) return;
 
     printReportTarget({
@@ -1868,6 +1824,7 @@ export default function Teacherbroadsheets() {
     >
       <style>{css}</style>
 
+      {assessmentView.active ? assessmentView.preview : <>
       {hasCoreSetup && sheetHasContent ? (
         <section className="ba-print-card">
           <BranchReportPreview printZoneId={BROADSHEET_PRINT_ZONE_ID} naturalWidth={1122}>
@@ -1878,10 +1835,14 @@ export default function Teacherbroadsheets() {
         <ReportNotice primary={primary} icon="📊" title="No broadsheet for this selection"
           text="Choose another assigned class, subject or reporting period with available assessment results using Filter." />
       )}
+      </>}
 
       {filterOpen && (
         <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setFilterOpen(false)}>
         <FilterSheet
+          assessmentControls={assessmentView.controls}
+          assessmentActive={assessmentView.active}
+          resetAssessment={assessmentView.reset}
           mode={mode}
           filters={filters}
           academicStructures={academicStructures}
@@ -1901,16 +1862,11 @@ export default function Teacherbroadsheets() {
         </BranchViewportPortal>
       )}
 
-      {contextReportOpen && contextReportEnabled && !isContextReportIndependentRoute() && accountId && schoolId && branchId && (
-        <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setContextReportOpen(false)}>
-          <ContextReportPreview key={[accountId,schoolId,branchId,teacherId].join(":")} accountId={String(accountId)} schoolId={String(schoolId)} branchId={String(branchId)} role="teacher" teacherId={String(teacherId || "")} mode="class" schoolName={schools.find(s => String(s.id) === String(schoolId))?.name || ""} branchName={branches.find(b => String(b.id) === String(branchId))?.name || ""} periods={academicPeriods as unknown as ContextReportRow[]} data={{structures:assessmentStructures,items:assessmentStructureItems,gradeRules,students,classes,subjects,classSubjects,classTeachers,enrollments:studentEnrollments} as unknown as ContextReportData} onClose={() => setContextReportOpen(false)} />
-        </BranchViewportPortal>
-      )}
 
       {moreOpen && (
         <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setMoreOpen(false)}>
         <MoreSheet
-          onContextReport={contextReportEnabled && !isContextReportIndependentRoute() ? () => { setMoreOpen(false); setContextReportOpen(true); } : undefined}
+          assessmentActive={assessmentView.active}
           mode={mode}
           setMode={(nextMode) => {
             changeMode(nextMode);
@@ -1920,7 +1876,8 @@ export default function Teacherbroadsheets() {
           allowClass={canClass}
           onRefresh={async () => {
             setMoreOpen(false);
-            await load();
+            if (assessmentView.active) await assessmentView.refresh();
+            else await load();
           }}
           onPrint={() => {
             setMoreOpen(false);
@@ -2002,6 +1959,9 @@ function SliderIcon() {
 }
 
 function FilterSheet({
+  assessmentControls,
+  assessmentActive,
+  resetAssessment,
   mode,
   filters,
   academicStructures,
@@ -2018,6 +1978,9 @@ function FilterSheet({
   setSearch,
   onClose,
 }: {
+  assessmentControls?: React.ReactNode;
+  assessmentActive: boolean;
+  resetAssessment: () => void;
   mode: BroadsheetMode;
   allowSubject: boolean;
   allowClass: boolean;
@@ -2044,10 +2007,7 @@ function FilterSheet({
         <div className="ba-sheet-head">
           <div>
             <h2>Filters</h2>
-            <p>
-              Choose the broadsheet scope. Branch stays locked to the assigned
-              branch.
-            </p>
+            <p>Choose an assessment and reporting scope.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close filters">
             ✕
@@ -2055,6 +2015,8 @@ function FilterSheet({
         </div>
 
         <div className="ba-form compact">
+          {assessmentControls}
+          {!assessmentActive && <>
           <label className="ba-v4-find"><span>Search</span>
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a student, subject or class" />
           </label>
@@ -2188,12 +2150,14 @@ function FilterSheet({
               <option value="score">Score</option>
             </select>
           </label>
+          </>}
         </div>
 
         <div className="ba-sheet-actions">
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              if (assessmentActive) { resetAssessment(); return; }
               setFilters((prev) => ({
                 ...prev,
                 academicStructureId: undefined,
@@ -2202,8 +2166,8 @@ function FilterSheet({
                 classSubjectId: undefined,
                 studentId: undefined,
                 sortMode: "position",
-              }))
-            }
+              }));
+            }}
           >
             Clear
           </button>
@@ -2217,7 +2181,7 @@ function FilterSheet({
 }
 
 function MoreSheet({
-  onContextReport,
+  assessmentActive,
   mode,
   setMode,
   allowSubject,
@@ -2226,7 +2190,7 @@ function MoreSheet({
   onPrint,
   onClose,
 }: {
-  onContextReport?: () => void;
+  assessmentActive: boolean;
   mode: BroadsheetMode;
   setMode: (mode: BroadsheetMode) => void;
   allowSubject: boolean;
@@ -2279,8 +2243,7 @@ function MoreSheet({
         </div>
 
         <div className="ba-menu-list">
-          {onContextReport && <button type="button" onClick={onContextReport}><span>☷</span><b>Assessment broadsheets</b></button>}
-          {options.filter((option) => option.mode === "subject-broadsheet" ? allowSubject : allowClass).map((option) => (
+          {!assessmentActive && options.filter((option) => option.mode === "subject-broadsheet" ? allowSubject : allowClass).map((option) => (
             <button
               key={option.mode}
               type="button"

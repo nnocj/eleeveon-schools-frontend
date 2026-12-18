@@ -31,6 +31,7 @@ import {
   normalizeTemplateKey,
 } from "../shared/ReportTemplateTypes";
 
+import { SchoolBeceResultsTemplate, SchoolWassceResultsTemplate } from "./SchoolExaminationResultTemplate";
 import ClassicFormalTemplate from "./ClassicFormalTemplate";
 import BorderedTraditionalTemplate from "./BorderedTraditionalTemplate";
 import CompactPrintTemplate from "./CompactPrintTemplate";
@@ -177,6 +178,15 @@ export const STUDENT_REPORT_TEMPLATE_REGISTRY: StudentReportTemplateRegistryItem
     },
   ];
 
+/** Separate registry preserves the current Continuous and cumulative galleries. */
+export const ASSESSMENT_RESULT_TEMPLATE_REGISTRY: StudentReportTemplateRegistryItem[] = [
+  { ...getStudentReportTemplateDefinitionByCode("school_bece_results"),
+    component: SchoolBeceResultsTemplate, fileName: "SchoolExaminationResultTemplate.tsx" },
+  { ...getStudentReportTemplateDefinitionByCode("school_wassce_results"),
+    component: SchoolWassceResultsTemplate, fileName: "SchoolExaminationResultTemplate.tsx" },
+];
+const ALL_STUDENT_REPORT_TEMPLATES = [...STUDENT_REPORT_TEMPLATE_REGISTRY, ...ASSESSMENT_RESULT_TEMPLATE_REGISTRY];
+
 // ======================================================
 // RESOLVERS
 // ======================================================
@@ -196,7 +206,7 @@ export function getStudentReportTemplateRegistryItem(
   );
 
   return (
-    STUDENT_REPORT_TEMPLATE_REGISTRY.find((item) => {
+    ALL_STUDENT_REPORT_TEMPLATES.find((item) => {
       const code = normalizeRegistryKey(item.code);
       const layoutKey = normalizeRegistryKey(item.layoutKey);
       const aliases = (item.aliases || []).map(normalizeRegistryKey);
@@ -244,7 +254,7 @@ export function isStudentReportTemplateAvailable(
 ) {
   const key = normalizeRegistryKey(codeOrLayoutKey);
 
-  return STUDENT_REPORT_TEMPLATE_REGISTRY.some((item) => {
+  return ALL_STUDENT_REPORT_TEMPLATES.some((item) => {
     const code = normalizeRegistryKey(item.code);
     const layoutKey = normalizeRegistryKey(item.layoutKey);
     const aliases = (item.aliases || []).map(normalizeRegistryKey);

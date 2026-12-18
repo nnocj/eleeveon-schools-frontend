@@ -116,11 +116,12 @@ export default function KindergartenHeader({
             lineHeight: 1.15,
             textTransform: "uppercase",
             letterSpacing: 0.22,
+            ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
           }}
         >
           {title}
           <div style={{ marginTop: 2, fontSize: compact ? 9.6 : 10.1, color: "#78716c", fontWeight: 850 }}>
-            Kindergarten progress record
+            {dataset?.assessmentDocument ? "School assessment results" : "Kindergarten progress record"}
           </div>
         </div>
 

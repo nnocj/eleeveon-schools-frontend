@@ -150,11 +150,12 @@ export default function MontessoriHeader({
             lineHeight: 1.15,
             textTransform: "uppercase",
             letterSpacing: 0.22,
+            ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
           }}
         >
           {title}
           <div style={{ marginTop: 2, fontSize: compact ? 9.6 : 10.2, color: "#6f6a5f", fontWeight: 760 }}>
-            calm early-years learning record
+            {dataset?.assessmentDocument ? "School assessment results" : "calm early-years learning record"}
           </div>
         </div>
       </div>

@@ -268,6 +268,7 @@ export default function ModernCleanHeader({
                 lineHeight: 1.12,
                 fontWeight: 950,
                 textTransform: "uppercase",
+                ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
               }}
             >
               {title}

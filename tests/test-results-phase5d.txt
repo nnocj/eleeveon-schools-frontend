@@ -1,0 +1,1192 @@
+TAP version 13
+# Subtest: four required and two best yield 12
+ok 1 - four required and two best yield 12
+  ---
+  duration_ms: 7.697287
+  type: 'test'
+  ...
+# Subtest: three required and three best configurable
+ok 2 - three required and three best configurable
+  ---
+  duration_ms: 0.494987
+  type: 'test'
+  ...
+# Subtest: highest percentage mean
+ok 3 - highest percentage mean
+  ---
+  duration_ms: 0.542702
+  type: 'test'
+  ...
+# Subtest: missing option is incomplete, not a misleading aggregate
+ok 4 - missing option is incomplete, not a misleading aggregate
+  ---
+  duration_ms: 0.427572
+  type: 'test'
+  ...
+# Subtest: absence differs from zero
+ok 5 - absence differs from zero
+  ---
+  duration_ms: 0.323971
+  type: 'test'
+  ...
+# Subtest: duplicate subject cannot be counted twice
+ok 6 - duplicate subject cannot be counted twice
+  ---
+  duration_ms: 0.371889
+  type: 'test'
+  ...
+# Subtest: duplicate result rejected
+ok 7 - duplicate result rejected
+  ---
+  duration_ms: 0.188643
+  type: 'test'
+  ...
+# Subtest: invalid best count rejected
+ok 8 - invalid best count rejected
+  ---
+  duration_ms: 0.221892
+  type: 'test'
+  ...
+# Subtest: ties follow configured order
+ok 9 - ties follow configured order
+  ---
+  duration_ms: 0.929653
+  type: 'test'
+  ...
+# Subtest: branch recipients exclude inactive
+ok 10 - branch recipients exclude inactive
+  ---
+  duration_ms: 0.953529
+  type: 'test'
+  ...
+# Subtest: whole class and multiple classes
+ok 11 - whole class and multiple classes
+  ---
+  duration_ms: 0.7865
+  type: 'test'
+  ...
+# Subtest: selected student recipients
+ok 12 - selected student recipients
+  ---
+  duration_ms: 0.33191
+  type: 'test'
+  ...
+# Subtest: reject stale or unknown student
+ok 13 - reject stale or unknown student
+  ---
+  duration_ms: 0.457559
+  type: 'test'
+  ...
+# Subtest: partial receipts and reversals
+ok 14 - partial receipts and reversals
+  ---
+  duration_ms: 0.518937
+  type: 'test'
+  ...
+# Subtest: waived requirement and overdelivery
+ok 15 - waived requirement and overdelivery
+  ---
+  duration_ms: 0.171013
+  type: 'test'
+  ...
+# Subtest: duplicate reversal rejected
+ok 16 - duplicate reversal rejected
+  ---
+  duration_ms: 0.168822
+  type: 'test'
+  ...
+# Subtest: candidate store indexes valid and tenant scoped
+ok 17 - candidate store indexes valid and tenant scoped
+  ---
+  duration_ms: 4.228986
+  type: 'test'
+  ...
+# Subtest: released Cloud v1/v2/v3 and Independent v1 maps unchanged byte-for-byte in canonical representation
+ok 18 - released Cloud v1/v2/v3 and Independent v1 maps unchanged byte-for-byte in canonical representation
+  ---
+  duration_ms: 293.489072
+  type: 'test'
+  ...
+# Subtest: Cloud v4 adds exactly the 17 candidate stores without removing or changing old stores
+ok 19 - Cloud v4 adds exactly the 17 candidate stores without removing or changing old stores
+  ---
+  duration_ms: 45.330979
+  type: 'test'
+  ...
+# Subtest: Cloud version registrations preserve hierarchy upgrade on v3 only
+ok 20 - Cloud version registrations preserve hierarchy upgrade on v3 only
+  ---
+  duration_ms: 23.023893
+  type: 'test'
+  ...
+# Subtest: Independent v1 remains active; candidate v2 only adds the 17 stores and is never registered
+ok 21 - Independent v1 remains active; candidate v2 only adds the 17 stores and is never registered
+  ---
+  duration_ms: 31.344379
+  type: 'test'
+  ...
+# Subtest: all 17 staging stores registered for Cloud, excluded from Independent and blocked from push/pull/bootstrap
+ok 22 - all 17 staging stores registered for Cloud, excluded from Independent and blocked from push/pull/bootstrap
+  ---
+  duration_ms: 3.669137
+  type: 'test'
+  ...
+# Subtest: legacy preview retains receipts, source identity and quantities without mutating inputs
+ok 23 - legacy preview retains receipts, source identity and quantities without mutating inputs
+  ---
+  duration_ms: 0.853301
+  type: 'test'
+  ...
+# Subtest: monetary charges and deleted items are not converted
+ok 24 - monetary charges and deleted items are not converted
+  ---
+  duration_ms: 0.375014
+  type: 'test'
+  ...
+# Subtest: other branch items are not exposed and other branch invoices do not authorize a receipt
+ok 25 - other branch items are not exposed and other branch invoices do not authorize a receipt
+  ---
+  duration_ms: 0.278409
+  type: 'test'
+  ...
+# Subtest: inconsistent receipt count blocks automatic conversion
+ok 26 - inconsistent receipt count blocks automatic conversion
+  ---
+  duration_ms: 1.439906
+  type: 'test'
+  ...
+# Subtest: malformed and missing history is reported rather than invented
+ok 27 - malformed and missing history is reported rather than invented
+  ---
+  duration_ms: 1.64956
+  type: 'test'
+  ...
+# Subtest: duplicate ids and missing academic scope require reconciliation
+ok 28 - duplicate ids and missing academic scope require reconciliation
+  ---
+  duration_ms: 0.425471
+  type: 'test'
+  ...
+# Subtest: empty account scope rejected
+ok 29 - empty account scope rejected
+  ---
+  duration_ms: 0.367006
+  type: 'test'
+  ...
+# Subtest: actual released Independent layout can be rehearsed as strictly additive
+ok 30 - actual released Independent layout can be rehearsed as strictly additive
+  ---
+  duration_ms: 109.779312
+  type: 'test'
+  ...
+# Subtest: same 17 candidate tables on browser, server and schema; all blocked from generic sync
+ok 31 - same 17 candidate tables on browser, server and schema; all blocked from generic sync
+  ---
+  duration_ms: 4.233133
+  type: 'test'
+  ...
+# Subtest: inactive or different authenticated membership denied
+ok 32 - inactive or different authenticated membership denied
+  ---
+  duration_ms: 1.101081
+  type: 'test'
+  ...
+# Subtest: teacher sees only linked subject and candidate; zero score valid
+ok 33 - teacher sees only linked subject and candidate; zero score valid
+  ---
+  duration_ms: 2.810616
+  type: 'test'
+  ...
+# Subtest: teacher cannot see or write any finance record
+ok 34 - teacher cannot see or write any finance record
+  ---
+  duration_ms: 1.124432
+  type: 'test'
+  ...
+# Subtest: teacher cannot manage assessment configuration or computed reports
+ok 35 - teacher cannot manage assessment configuration or computed reports
+  ---
+  duration_ms: 0.815263
+  type: 'test'
+  ...
+# Subtest: branch admin scope restricted to exact account, school and branch
+ok 36 - branch admin scope restricted to exact account, school and branch
+  ---
+  duration_ms: 0.500027
+  type: 'test'
+  ...
+# Subtest: unassigned teacher cannot read or score
+ok 37 - unassigned teacher cannot read or score
+  ---
+  duration_ms: 0.493219
+  type: 'test'
+  ...
+# Subtest: class teacher can read class results, not enter another subject teacher score
+ok 38 - class teacher can read class results, not enter another subject teacher score
+  ---
+  duration_ms: 6.624094
+  type: 'test'
+  ...
+# Subtest: student enrollment checked by exact class and period
+ok 39 - student enrollment checked by exact class and period
+  ---
+  duration_ms: 1.020662
+  type: 'test'
+  ...
+# Subtest: selected candidates require matching active candidate record
+ok 40 - selected candidates require matching active candidate record
+  ---
+  duration_ms: 1.686205
+  type: 'test'
+  ...
+# Subtest: closed, draft, published, future and expired contexts cannot receive scores
+ok 41 - closed, draft, published, future and expired contexts cannot receive scores
+  ---
+  duration_ms: 3.277474
+  type: 'test'
+  ...
+# Subtest: score bounds and non-scored statuses validated
+ok 42 - score bounds and non-scored statuses validated
+  ---
+  duration_ms: 0.555517
+  type: 'test'
+  ...
+# Subtest: wrong structure, calculated item or ambiguous link fails
+ok 43 - wrong structure, calculated item or ambiguous link fails
+  ---
+  duration_ms: 1.603778
+  type: 'test'
+  ...
+# Subtest: identity cannot be moved and duplicate score IDs rejected
+ok 44 - identity cannot be moved and duplicate score IDs rejected
+  ---
+  duration_ms: 0.481791
+  type: 'test'
+  ...
+# Subtest: assessment display name has no effect on computation permissions
+ok 45 - assessment display name has no effect on computation permissions
+  ---
+  duration_ms: 0.247222
+  type: 'test'
+  ...
+# Subtest: native additive rehearsal preserves old definitions, adds 17 stores, never authorizes activation
+ok 46 - native additive rehearsal preserves old definitions, adds 17 stores, never authorizes activation
+  ---
+  duration_ms: 18.707673
+  type: 'test'
+  ...
+# Subtest: wrong version, missing store, changed index, removed store fail closed
+ok 47 - wrong version, missing store, changed index, removed store fail closed
+  ---
+  duration_ms: 3.585335
+  type: 'test'
+  ...
+# Subtest: read-only inspection rejects missing database without opening it
+ok 48 - read-only inspection rejects missing database without opening it
+  ---
+  duration_ms: 0.688962
+  type: 'test'
+  ...
+# Subtest: read-only inspection refuses upgrade and aborts transaction
+ok 49 - read-only inspection refuses upgrade and aborts transaction
+  ---
+  duration_ms: 0.365861
+  type: 'test'
+  ...
+# Subtest: locked context, subject or previously published score cannot be edited
+ok 50 - locked context, subject or previously published score cannot be edited
+  ---
+  duration_ms: 0.520846
+  type: 'test'
+  ...
+# Subtest: preview requires opt-in AND exact account allowlist
+ok 51 - preview requires opt-in AND exact account allowlist
+  ---
+  duration_ms: 3.942693
+  type: 'test'
+  ...
+# Subtest: school-defined name stored without hardcoded assessment type
+ok 52 - school-defined name stored without hardcoded assessment type
+  ---
+  duration_ms: 0.534298
+  type: 'test'
+  ...
+# Subtest: draft creation requires real period and branch admin
+ok 53 - draft creation requires real period and branch admin
+  ---
+  duration_ms: 0.820713
+  type: 'test'
+  ...
+# Subtest: cannot inject tenant, privilege, deletion or computed fields
+ok 54 - cannot inject tenant, privilege, deletion or computed fields
+  ---
+  duration_ms: 0.609247
+  type: 'test'
+  ...
+# Subtest: subject configuration validates actual class, subject, structure and grading links
+ok 55 - subject configuration validates actual class, subject, structure and grading links
+  ---
+  duration_ms: 1.654547
+  type: 'test'
+  ...
+# Subtest: selected student must have an active matching enrollment
+ok 56 - selected student must have an active matching enrollment
+  ---
+  duration_ms: 0.578645
+  type: 'test'
+  ...
+# Subtest: context must have subjects before opening; cannot silently mutate an open assessment
+ok 57 - context must have subjects before opening; cannot silently mutate an open assessment
+  ---
+  duration_ms: 0.574616
+  type: 'test'
+  ...
+# Subtest: assigned teacher can write independent score with selected candidate; no legacy table writes
+ok 58 - assigned teacher can write independent score with selected candidate; no legacy table writes
+  ---
+  duration_ms: 1.542457
+  type: 'test'
+  ...
+# Subtest: unknown, unassigned or revoked teacher cannot write; class teacher read only
+ok 59 - unknown, unassigned or revoked teacher cannot write; class teacher read only
+  ---
+  duration_ms: 1.100125
+  type: 'test'
+  ...
+# Subtest: zero score retained; absence has no numeric score; nonfinite values rejected
+ok 60 - zero score retained; absence has no numeric score; nonfinite values rejected
+  ---
+  duration_ms: 1.491251
+  type: 'test'
+  ...
+# Subtest: strict expected-version check, identity conflict and cross-branch prior record
+ok 61 - strict expected-version check, identity conflict and cross-branch prior record
+  ---
+  duration_ms: 0.868064
+  type: 'test'
+  ...
+# Subtest: preview reads only authorized context records, hides draft and strips unexpected fields
+ok 62 - preview reads only authorized context records, hides draft and strips unexpected fields
+  ---
+  duration_ms: 3.432118
+  type: 'test'
+  ...
+# Subtest: new routes present and generic registry still blocks candidates; explicit membership and transaction integration
+ok 63 - new routes present and generic registry still blocks candidates; explicit membership and transaction integration
+  ---
+  duration_ms: 3.548485
+  type: 'test'
+  ...
+# Subtest: school-defined score draft zero and absence preserved; malformed values and extra fields rejected
+ok 64 - school-defined score draft zero and absence preserved; malformed values and extra fields rejected
+  ---
+  duration_ms: 4.176387
+  type: 'test'
+  ...
+# Subtest: offline draft can be persisted and reopened through another outbox instance without transport
+ok 65 - offline draft can be persisted and reopened through another outbox instance without transport
+  ---
+  duration_ms: 2.575309
+  type: 'test'
+  ...
+# Subtest: draft edits keep original expected version and identity; duplicates rejected
+ok 66 - draft edits keep original expected version and identity; duplicates rejected
+  ---
+  duration_ms: 1.052608
+  type: 'test'
+  ...
+# Subtest: only matching acknowledgement removes a draft
+ok 67 - only matching acknowledgement removes a draft
+  ---
+  duration_ms: 2.793402
+  type: 'test'
+  ...
+# Subtest: fresh read detects stale versions or revoked visibility before attempting write
+ok 68 - fresh read detects stale versions or revoked visibility before attempting write
+  ---
+  duration_ms: 1.003501
+  type: 'test'
+  ...
+# Subtest: wrong account response cannot claim or write draft
+ok 69 - wrong account response cannot claim or write draft
+  ---
+  duration_ms: 0.928936
+  type: 'test'
+  ...
+# Subtest: lost acknowledgement stays in review, never retries; explicit matching server reconciliation
+ok 70 - lost acknowledgement stays in review, never retries; explicit matching server reconciliation
+  ---
+  duration_ms: 5.896984
+  type: 'test'
+  ...
+# Subtest: malformed or mismatched acknowledgement cannot remove draft
+ok 71 - malformed or mismatched acknowledgement cannot remove draft
+  ---
+  duration_ms: 0.899503
+  type: 'test'
+  ...
+# Subtest: two tabs share atomic claim; only one request sends
+ok 72 - two tabs share atomic claim; only one request sends
+  ---
+  duration_ms: 1.457987
+  type: 'test'
+  ...
+# Subtest: session changes during send retain interrupted draft and forbid further operations
+ok 73 - session changes during send retain interrupted draft and forbid further operations
+  ---
+  duration_ms: 2.059974
+  type: 'test'
+  ...
+# Subtest: membership isolation and pending-only discard
+ok 74 - membership isolation and pending-only discard
+  ---
+  duration_ms: 1.097093
+  type: 'test'
+  ...
+# Subtest: Independent archive rehearsal preserves original and requires verified recovery
+ok 75 - Independent archive rehearsal preserves original and requires verified recovery
+  ---
+  duration_ms: 17.431208
+  type: 'test'
+  ...
+# Subtest: wrong account, database, native version, missing/duplicate store or key layout blocks archive rehearsal
+ok 76 - wrong account, database, native version, missing/duplicate store or key layout blocks archive rehearsal
+  ---
+  duration_ms: 0.518273
+  type: 'test'
+  ...
+# Subtest: selected student targeting rejects empty, duplicate, or off-class identifiers
+ok 77 - selected student targeting rejects empty, duplicate, or off-class identifiers
+  ---
+  duration_ms: 2.501717
+  type: 'test'
+  ...
+# Subtest: batch overrides preserve class fees and unselected student override
+ok 78 - batch overrides preserve class fees and unselected student override
+  ---
+  duration_ms: 0.484965
+  type: 'test'
+  ...
+# Subtest: reapplying same selected recipients does not duplicate overrides
+ok 79 - reapplying same selected recipients does not duplicate overrides
+  ---
+  duration_ms: 0.386948
+  type: 'test'
+  ...
+# Subtest: metadata cannot create a monetary charge or replace another student
+ok 80 - metadata cannot create a monetary charge or replace another student
+  ---
+  duration_ms: 0.610471
+  type: 'test'
+  ...
+# Subtest: imported paid balance used only when settled payment lines absent
+ok 81 - imported paid balance used only when settled payment lines absent
+  ---
+  duration_ms: 0.313919
+  type: 'test'
+  ...
+# Subtest: balance cents rounded and overpayment never becomes debt
+ok 82 - balance cents rounded and overpayment never becomes debt
+  ---
+  duration_ms: 1.924129
+  type: 'test'
+  ...
+# Subtest: invalid balance values not printed as valid debt
+ok 83 - invalid balance values not printed as valid debt
+  ---
+  duration_ms: 0.392301
+  type: 'test'
+  ...
+# Subtest: existing shared toolbar retained; group action is explicit and period-scoped
+ok 84 - existing shared toolbar retained; group action is explicit and period-scoped
+  ---
+  duration_ms: 2.280956
+  type: 'test'
+  ...
+# Subtest: template roundtrip preserves custom names, units, optional flags and instructions
+ok 85 - template roundtrip preserves custom names, units, optional flags and instructions
+  ---
+  duration_ms: 3.367185
+  type: 'test'
+  ...
+# Subtest: class source excludes all fee lines, student metadata, IDs and receipt state
+ok 86 - class source excludes all fee lines, student metadata, IDs and receipt state
+  ---
+  duration_ms: 1.091182
+  type: 'test'
+  ...
+# Subtest: strict file parser rejects unknown version, injected monetary/identity data, invalid items
+ok 87 - strict file parser rejects unknown version, injected monetary/identity data, invalid items
+  ---
+  duration_ms: 5.842744
+  type: 'test'
+  ...
+# Subtest: invalid source data does not silently truncate quantity or fabricate a name
+ok 88 - invalid source data does not silently truncate quantity or fabricate a name
+  ---
+  duration_ms: 0.716298
+  type: 'test'
+  ...
+# Subtest: fresh draft IDs, zero amounts and no reused ledger itemKey
+ok 89 - fresh draft IDs, zero amounts and no reused ledger itemKey
+  ---
+  duration_ms: 8.057151
+  type: 'test'
+  ...
+# Subtest: selected students across classes become separate assignments and exact recipient rows
+ok 90 - selected students across classes become separate assignments and exact recipient rows
+  ---
+  duration_ms: 1.254645
+  type: 'test'
+  ...
+# Subtest: class and branch selection materialize only active, exact-scope period roster
+ok 91 - class and branch selection materialize only active, exact-scope period roster
+  ---
+  duration_ms: 1.146288
+  type: 'test'
+  ...
+# Subtest: unavailable recipients and duplicate IDs are rejected before writes
+ok 92 - unavailable recipients and duplicate IDs are rejected before writes
+  ---
+  duration_ms: 3.232973
+  type: 'test'
+  ...
+# Subtest: reusing a stored template preserves its ID, revision and original item IDs without reinsertion
+ok 93 - reusing a stored template preserves its ID, revision and original item IDs without reinsertion
+  ---
+  duration_ms: 3.56922
+  type: 'test'
+  ...
+# Subtest: reuse rejects overlapping recipients, inactive template, wrong scope or invalid item order
+ok 94 - reuse rejects overlapping recipients, inactive template, wrong scope or invalid item order
+  ---
+  duration_ms: 4.056896
+  type: 'test'
+  ...
+# Subtest: portal integration preserves existing shared toolbar and only updates the requirements draft
+ok 95 - portal integration preserves existing shared toolbar and only updates the requirements draft
+  ---
+  duration_ms: 3.044676
+  type: 'test'
+  ...
+# Subtest: legacy append preserves existing event, metadata and count
+ok 96 - legacy append preserves existing event, metadata and count
+  ---
+  duration_ms: 5.60826
+  type: 'test'
+  ...
+# Subtest: legacy receipt rejects malformed history and mismatched totals without repairing
+ok 97 - legacy receipt rejects malformed history and mismatched totals without repairing
+  ---
+  duration_ms: 0.855925
+  type: 'test'
+  ...
+# Subtest: legacy receipt rejects overdelivery, decimals, zero and non-finite values
+ok 98 - legacy receipt rejects overdelivery, decimals, zero and non-finite values
+  ---
+  duration_ms: 1.478308
+  type: 'test'
+  ...
+# Subtest: expected record guard protects stale receipt, scope and version
+ok 99 - expected record guard protects stale receipt, scope and version
+  ---
+  duration_ms: 0.795406
+  type: 'test'
+  ...
+# Subtest: transaction persists one template, assignment and exact selected student requirements
+ok 100 - transaction persists one template, assignment and exact selected student requirements
+  ---
+  duration_ms: 3.934294
+  type: 'test'
+  ...
+# Subtest: transaction rolls back whole assignment on failed insertion
+ok 101 - transaction rolls back whole assignment on failed insertion
+  ---
+  duration_ms: 1.744481
+  type: 'test'
+  ...
+# Subtest: stored template reused without duplicates, repeated assignment rejected
+ok 102 - stored template reused without duplicates, repeated assignment rejected
+  ---
+  duration_ms: 3.163732
+  type: 'test'
+  ...
+# Subtest: wrong role, wrong user and foreign roster rejected
+ok 103 - wrong role, wrong user and foreign roster rejected
+  ---
+  duration_ms: 0.969856
+  type: 'test'
+  ...
+# Subtest: dedicated receipts append and reverse with actor attribution, no double reversal
+ok 104 - dedicated receipts append and reverse with actor attribution, no double reversal
+  ---
+  duration_ms: 8.201375
+  type: 'test'
+  ...
+# Subtest: snapshot is append-only and detached from mutable document payload
+ok 105 - snapshot is append-only and detached from mutable document payload
+  ---
+  duration_ms: 4.958446
+  type: 'test'
+  ...
+# Subtest: existing UI uses strict append and expected version, history collapses; shared sync keeps original journal and transaction
+ok 106 - existing UI uses strict append and expected version, history collapses; shared sync keeps original journal and transaction
+  ---
+  duration_ms: 4.396207
+  type: 'test'
+  ...
+# Subtest: exact tenant filters exclude foreign, deleted and inactive local catalog rows
+ok 107 - exact tenant filters exclude foreign, deleted and inactive local catalog rows
+  ---
+  duration_ms: 5.952492
+  type: 'test'
+  ...
+# Subtest: school-defined draft name, order and optional fields roundtrip through backend
+ok 108 - school-defined draft name, order and optional fields roundtrip through backend
+  ---
+  duration_ms: 0.482957
+  type: 'test'
+  ...
+# Subtest: invalid names and order rejected; draft update preserves identity and advances revision
+ok 109 - invalid names and order rejected; draft update preserves identity and advances revision
+  ---
+  duration_ms: 1.16676
+  type: 'test'
+  ...
+# Subtest: only class subjects and structures matching the selected academic system and period are selectable
+ok 110 - only class subjects and structures matching the selected academic system and period are selectable
+  ---
+  duration_ms: 1.139217
+  type: 'test'
+  ...
+# Subtest: subject command uses existing structure IDs, with optional grading and versioned edits
+ok 111 - subject command uses existing structure IDs, with optional grading and versioned edits
+  ---
+  duration_ms: 1.065506
+  type: 'test'
+  ...
+# Subtest: candidate must be active in the exact class and period; selected class assignment required
+ok 112 - candidate must be active in the exact class and period; selected class assignment required
+  ---
+  duration_ms: 0.575945
+  type: 'test'
+  ...
+# Subtest: opening requires assignments and candidates on both client and backend; withdrawn students cannot satisfy opening
+ok 113 - opening requires assignments and candidates on both client and backend; withdrawn students cannot satisfy opening
+  ---
+  duration_ms: 1.893558
+  type: 'test'
+  ...
+# Subtest: server rejects cross-academic-system structure even with a forged client command
+ok 114 - server rejects cross-academic-system structure even with a forged client command
+  ---
+  duration_ms: 0.6216
+  type: 'test'
+  ...
+# Subtest: close preserves revision and all configuration fields
+ok 115 - close preserves revision and all configuration fields
+  ---
+  duration_ms: 0.59451
+  type: 'test'
+  ...
+# Subtest: shared toolbar, original viewport and CSS reuse; preview default off, Independent excluded
+ok 116 - shared toolbar, original viewport and CSS reuse; preview default off, Independent excluded
+  ---
+  duration_ms: 1.852121
+  type: 'test'
+  ...
+# Subtest: custom names and grade labels map exactly and compute four required plus best two
+ok 117 - custom names and grade labels map exactly and compute four required plus best two
+  ---
+  duration_ms: 4.154614
+  type: 'test'
+  ...
+# Subtest: three required and best three configurable
+ok 118 - three required and best three configurable
+  ---
+  duration_ms: 0.549725
+  type: 'test'
+  ...
+# Subtest: percentage sum or mean needs no grade mappings or grading structure
+ok 119 - percentage sum or mean needs no grade mappings or grading structure
+  ---
+  duration_ms: 0.537649
+  type: 'test'
+  ...
+# Subtest: mapping must cover every live grade, with no duplicates or foreign labels
+ok 120 - mapping must cover every live grade, with no duplicates or foreign labels
+  ---
+  duration_ms: 0.969612
+  type: 'test'
+  ...
+# Subtest: same grade label can carry different points in different grading structures
+ok 121 - same grade label can carry different points in different grading structures
+  ---
+  duration_ms: 0.736844
+  type: 'test'
+  ...
+# Subtest: reject overlapping, unknown, other-class and ambiguous subject IDs
+ok 122 - reject overlapping, unknown, other-class and ambiguous subject IDs
+  ---
+  duration_ms: 0.831119
+  type: 'test'
+  ...
+# Subtest: best N count must be a positive integer within group size
+ok 123 - best N count must be a positive integer within group size
+  ---
+  duration_ms: 1.059232
+  type: 'test'
+  ...
+# Subtest: server revalidates untrusted mappings, scopes and rule revisions
+ok 124 - server revalidates untrusted mappings, scopes and rule revisions
+  ---
+  duration_ms: 2.049263
+  type: 'test'
+  ...
+# Subtest: opening rechecks grade mapping and prevents later edits
+ok 125 - opening rechecks grade mapping and prevents later edits
+  ---
+  duration_ms: 2.484622
+  type: 'test'
+  ...
+# Subtest: teacher cannot write and cannot see a draft or unrelated class rule
+ok 126 - teacher cannot write and cannot see a draft or unrelated class rule
+  ---
+  duration_ms: 4.851373
+  type: 'test'
+  ...
+# Subtest: UI uses existing forms and shared More action; no separate stylesheet
+ok 127 - UI uses existing forms and shared More action; no separate stylesheet
+  ---
+  duration_ms: 0.907714
+  type: 'test'
+  ...
+# Subtest: choices use exact subject, scope, period, and configured name
+ok 128 - choices use exact subject, scope, period, and configured name
+  ---
+  duration_ms: 3.438178
+  type: 'test'
+  ...
+# Subtest: draft hidden, closed read only, and configured date and assigned write checks
+ok 129 - draft hidden, closed read only, and configured date and assigned write checks
+  ---
+  duration_ms: 0.84866
+  type: 'test'
+  ...
+# Subtest: selected students are restricted to eligible scoped roster
+ok 130 - selected students are restricted to eligible scoped roster
+  ---
+  duration_ms: 2.217816
+  type: 'test'
+  ...
+# Subtest: only configured explicit direct-entry items with valid max are writable
+ok 131 - only configured explicit direct-entry items with valid max are writable
+  ---
+  duration_ms: 4.769212
+  type: 'test'
+  ...
+# Subtest: zero, absence, exemption and blank pending are separate
+ok 132 - zero, absence, exemption and blank pending are separate
+  ---
+  duration_ms: 4.966704
+  type: 'test'
+  ...
+# Subtest: saved score reuses stable identity and exact version; unrelated row rejected
+ok 133 - saved score reuses stable identity and exact version; unrelated row rejected
+  ---
+  duration_ms: 0.862007
+  type: 'test'
+  ...
+# Subtest: score and draft views isolate session; duplicate score cells fail closed
+ok 134 - score and draft views isolate session; duplicate score cells fail closed
+  ---
+  duration_ms: 2.478498
+  type: 'test'
+  ...
+# Subtest: targeted queue flush sends only chosen assessment score
+ok 135 - targeted queue flush sends only chosen assessment score
+  ---
+  duration_ms: 2.902419
+  type: 'test'
+  ...
+# Subtest: both portals route shared actions to context instead of legacy score or Excel path
+ok 136 - both portals route shared actions to context instead of legacy score or Excel path
+  ---
+  duration_ms: 5.086555
+  type: 'test'
+  ...
+# Subtest: actual existing computation uses configured component weights and custom grades
+ok 137 - actual existing computation uses configured component weights and custom grades
+  ---
+  duration_ms: 33.132936
+  type: 'test'
+  ...
+# Subtest: custom required and best group uses grade mapping and returns counted IDs
+ok 138 - custom required and best group uses grade mapping and returns counted IDs
+  ---
+  duration_ms: 7.931142
+  type: 'test'
+  ...
+# Subtest: missing optional score blocks aggregate and ranks for incomplete cohort
+ok 139 - missing optional score blocks aggregate and ranks for incomplete cohort
+  ---
+  duration_ms: 2.377116
+  type: 'test'
+  ...
+# Subtest: zero is scored while absent and exempt are distinct
+ok 140 - zero is scored while absent and exempt are distinct
+  ---
+  duration_ms: 28.874767
+  type: 'test'
+  ...
+# Subtest: selected candidates and enrollment period are enforced; not applicable is not zero
+ok 141 - selected candidates and enrollment period are enforced; not applicable is not zero
+  ---
+  duration_ms: 2.262901
+  type: 'test'
+  ...
+# Subtest: class teacher scope, other branch and draft isolation
+ok 142 - class teacher scope, other branch and draft isolation
+  ---
+  duration_ms: 1.16734
+  type: 'test'
+  ...
+# Subtest: foreign session score ignored; duplicate and invalid scores fail closed
+ok 143 - foreign session score ignored; duplicate and invalid scores fail closed
+  ---
+  duration_ms: 9.997814
+  type: 'test'
+  ...
+# Subtest: all four active report modules use More and existing viewport without new CSS
+ok 144 - all four active report modules use More and existing viewport without new CSS
+  ---
+  duration_ms: 17.103119
+  type: 'test'
+  ...
+# Subtest: blank controlled workbook skips existing values and zero is an actual score
+ok 145 - blank controlled workbook skips existing values and zero is an actual score
+  ---
+  duration_ms: 4.107517
+  type: 'test'
+  ...
+# Subtest: existing acknowledged score version is bound and unchanged values do not write
+ok 146 - existing acknowledged score version is bound and unchanged values do not write
+  ---
+  duration_ms: 1.619971
+  type: 'test'
+  ...
+# Subtest: other membership, assessment, period, and configuration revision rejected
+ok 147 - other membership, assessment, period, and configuration revision rejected
+  ---
+  duration_ms: 0.478189
+  type: 'test'
+  ...
+# Subtest: invalid marks, formulas as strings, duplicate and foreign rows fail the whole plan
+ok 148 - invalid marks, formulas as strings, duplicate and foreign rows fail the whole plan
+  ---
+  duration_ms: 0.523651
+  type: 'test'
+  ...
+# Subtest: pending draft and changed component maximum protected
+ok 149 - pending draft and changed component maximum protected
+  ---
+  duration_ms: 0.266937
+  type: 'test'
+  ...
+# Subtest: grade-only statements retain absent, exempt, zero and missing grade distinctions
+ok 150 - grade-only statements retain absent, exempt, zero and missing grade distinctions
+  ---
+  duration_ms: 0.424689
+  type: 'test'
+  ...
+# Subtest: snapshot captures only selected student and detached computed result
+ok 151 - snapshot captures only selected student and detached computed result
+  ---
+  duration_ms: 1.244205
+  type: 'test'
+  ...
+# Subtest: open assessment, wrong branch, teacher export and missing student rejected
+ok 152 - open assessment, wrong branch, teacher export and missing student rejected
+  ---
+  duration_ms: 0.717268
+  type: 'test'
+  ...
+# Subtest: existing portal Excel action routes to shared context sheet; import never directly saves
+ok 153 - existing portal Excel action routes to shared context sheet; import never directly saves
+  ---
+  duration_ms: 16.227079
+  type: 'test'
+  ...
+# Subtest: school statement is opt-in and print engine escapes school and student content
+ok 154 - school statement is opt-in and print engine escapes school and student content
+  ---
+  duration_ms: 816.715974
+  type: 'test'
+  ...
+# Subtest: Excel adapter rejects formula cells and preserves context-only sheet path
+ok 155 - Excel adapter rejects formula cells and preserves context-only sheet path
+  ---
+  duration_ms: 0.83346
+  type: 'test'
+  ...
+# Subtest: formal statement uses school-defined grade, interpretation and assessment name; no marks by default
+ok 156 - formal statement uses school-defined grade, interpretation and assessment name; no marks by default
+  ---
+  duration_ms: 3.730787
+  type: 'test'
+  ...
+# Subtest: optional marks include zero; absence, exemption, not applicable and incomplete remain distinct
+ok 157 - optional marks include zero; absence, exemption, not applicable and incomplete remain distinct
+  ---
+  duration_ms: 0.719811
+  type: 'test'
+  ...
+# Subtest: school-controlled print fields are optional and no other student data leaks
+ok 158 - school-controlled print fields are optional and no other student data leaks
+  ---
+  duration_ms: 3.2943
+  type: 'test'
+  ...
+# Subtest: cross-branch or deleted person and draft or other branch assessment rejected
+ok 159 - cross-branch or deleted person and draft or other branch assessment rejected
+  ---
+  duration_ms: 0.686713
+  type: 'test'
+  ...
+# Subtest: incomplete aggregate never prints a fabricated number and optional overall results omitted
+ok 160 - incomplete aggregate never prints a fabricated number and optional overall results omitted
+  ---
+  duration_ms: 0.603119
+  type: 'test'
+  ...
+# Subtest: formal print includes explicit preview warning, escaped content and no unsafe image URI
+ok 161 - formal print includes explicit preview warning, escaped content and no unsafe image URI
+  ---
+  duration_ms: 0.601427
+  type: 'test'
+  ...
+# Subtest: formal layout is opt-in and legacy shared printer stays separate
+ok 162 - formal layout is opt-in and legacy shared printer stays separate
+  ---
+  duration_ms: 45.476983
+  type: 'test'
+  ...
+# Subtest: portable snapshot keeps layout options but not transient media URLs
+ok 163 - portable snapshot keeps layout options but not transient media URLs
+  ---
+  duration_ms: 0.911086
+  type: 'test'
+  ...
+# Subtest: both portals reuse existing resolved school branding and shared statement dialog
+ok 164 - both portals reuse existing resolved school branding and shared statement dialog
+  ---
+  duration_ms: 4.330657
+  type: 'test'
+  ...
+# Subtest: opening freezes only scoped configuration and minimal candidate identity; later mutations do not affect evidence
+ok 165 - opening freezes only scoped configuration and minimal candidate identity; later mutations do not affect evidence
+  ---
+  duration_ms: 25.019756
+  type: 'test'
+  ...
+# Subtest: new opening requires scoreable items and all assigned subjects have candidates
+ok 166 - new opening requires scoreable items and all assigned subjects have candidates
+  ---
+  duration_ms: 3.851545
+  type: 'test'
+  ...
+# Subtest: score entry rejects changed grade boundaries and later-added candidates but allows original zero
+ok 167 - score entry rejects changed grade boundaries and later-added candidates but allows original zero
+  ---
+  duration_ms: 2.869273
+  type: 'test'
+  ...
+# Subtest: closing blocks missing or pending subject results, explicit absence stays distinct
+ok 168 - closing blocks missing or pending subject results, explicit absence stays distinct
+  ---
+  duration_ms: 11.290872
+  type: 'test'
+  ...
+# Subtest: server publication uses frozen original grade boundaries, names and subject labels despite live changes
+ok 169 - server publication uses frozen original grade boundaries, names and subject labels despite live changes
+  ---
+  duration_ms: 3.130855
+  type: 'test'
+  ...
+# Subtest: server result computation matches existing frontend engine for unchanged frozen inputs
+ok 170 - server result computation matches existing frontend engine for unchanged frozen inputs
+  ---
+  duration_ms: 15.344658
+  type: 'test'
+  ...
+# Subtest: publication is admin-only, version checked, immutable, and unavailable for legacy records
+ok 171 - publication is admin-only, version checked, immutable, and unavailable for legacy records
+  ---
+  duration_ms: 6.186636
+  type: 'test'
+  ...
+# Subtest: read strips private freeze and only returns published snapshots within authorized teacher/class scope
+ok 172 - read strips private freeze and only returns published snapshots within authorized teacher/class scope
+  ---
+  duration_ms: 6.284444
+  type: 'test'
+  ...
+# Subtest: published report reads saved results without current grades, names or classes; incomplete or inconsistent cohort fails closed
+ok 173 - published report reads saved results without current grades, names or classes; incomplete or inconsistent cohort fails closed
+  ---
+  duration_ms: 7.175142
+  type: 'test'
+  ...
+# Subtest: service uses atomic context and snapshot write, shared report selects frozen results, and UI uses existing action
+ok 174 - service uses atomic context and snapshot write, shared report selects frozen results, and UI uses existing action
+  ---
+  duration_ms: 2.302411
+  type: 'test'
+  ...
+# Subtest: formal statement distinguishes published school results and preview without copying external certification
+ok 175 - formal statement distinguishes published school results and preview without copying external certification
+  ---
+  duration_ms: 7.830862
+  type: 'test'
+  ...
+# Subtest: server computation mirror matches the existing shared engine source and does not execute client outbox
+ok 176 - server computation mirror matches the existing shared engine source and does not execute client outbox
+  ---
+  duration_ms: 2.899607
+  type: 'test'
+  ...
+# Subtest: dedicated assignment creates only scoped dedicated rows for selected students
+ok 177 - dedicated assignment creates only scoped dedicated rows for selected students
+  ---
+  duration_ms: 5.173003
+  type: 'test'
+  ...
+# Subtest: class target resolves authoritative active roster, cross-branch selection fails
+ok 178 - class target resolves authoritative active roster, cross-branch selection fails
+  ---
+  duration_ms: 1.19128
+  type: 'test'
+  ...
+# Subtest: teachers and inactive or foreign memberships cannot read or write finance
+ok 179 - teachers and inactive or foreign memberships cannot read or write finance
+  ---
+  duration_ms: 0.792295
+  type: 'test'
+  ...
+# Subtest: same request replay does not create duplicate requirements; changed payload or membership rejects
+ok 180 - same request replay does not create duplicate requirements; changed payload or membership rejects
+  ---
+  duration_ms: 1.900919
+  type: 'test'
+  ...
+# Subtest: existing template reused; duplicate template recipient rejected
+ok 181 - existing template reused; duplicate template recipient rejected
+  ---
+  duration_ms: 1.468466
+  type: 'test'
+  ...
+# Subtest: receipt append, replay and reversal preserve original receipt; overdelivery rejected
+ok 182 - receipt append, replay and reversal preserve original receipt; overdelivery rejected
+  ---
+  duration_ms: 2.451026
+  type: 'test'
+  ...
+# Subtest: invalid payloads, snapshot writes and spoofed ledger fields are rejected
+ok 183 - invalid payloads, snapshot writes and spoofed ledger fields are rejected
+  ---
+  duration_ms: 1.427477
+  type: 'test'
+  ...
+# Subtest: draft drain only sends pending current assignment entries and bounds per pass
+ok 184 - draft drain only sends pending current assignment entries and bounds per pass
+  ---
+  duration_ms: 0.333508
+  type: 'test'
+  ...
+# Subtest: drain stops on conflict, connectivity loss or guard failure
+ok 185 - drain stops on conflict, connectivity loss or guard failure
+  ---
+  duration_ms: 0.44135
+  type: 'test'
+  ...
+# Subtest: server transaction and shared UI keep new finance path gated and separated from generic sync
+ok 186 - server transaction and shared UI keep new finance path gated and separated from generic sync
+  ---
+  duration_ms: 2.460891
+  type: 'test'
+  ...
+# Subtest: actual released Independent schema and actual scoped school allowlist rehearse 17 additive stores
+ok 187 - actual released Independent schema and actual scoped school allowlist rehearse 17 additive stores
+  ---
+  duration_ms: 65.149232
+  type: 'test'
+  ...
+# Subtest: reject a backup from a different database, account, archive format or native schema
+ok 188 - reject a backup from a different database, account, archive format or native schema
+  ---
+  duration_ms: 8.364861
+  type: 'test'
+  ...
+# Subtest: reject omitted, duplicate, extra school store or changed primary key
+ok 189 - reject omitted, duplicate, extra school store or changed primary key
+  ---
+  duration_ms: 129.524374
+  type: 'test'
+  ...
+# Subtest: reject malformed, duplicate or cross-account rows
+ok 190 - reject malformed, duplicate or cross-account rows
+  ---
+  duration_ms: 89.711216
+  type: 'test'
+  ...
+# Subtest: managed journal evidence must be present, account-bound and committed
+ok 191 - managed journal evidence must be present, account-bound and committed
+  ---
+  duration_ms: 90.730789
+  type: 'test'
+  ...
+# Subtest: reject changed live schema, version, removed baseline store or extra target additions
+ok 192 - reject changed live schema, version, removed baseline store or extra target additions
+  ---
+  duration_ms: 72.610157
+  type: 'test'
+  ...
+# Subtest: all dedicated populated tables block backup or migration omission; legacy tables unaffected
+ok 193 - all dedicated populated tables block backup or migration omission; legacy tables unaffected
+  ---
+  duration_ms: 0.869419
+  type: 'test'
+  ...
+# Subtest: no dedicated store has been added to journal or snapshot allowlists
+ok 194 - no dedicated store has been added to journal or snapshot allowlists
+  ---
+  duration_ms: 0.135215
+  type: 'test'
+  ...
+# Subtest: active backup and package migration paths invoke the omission guard before producing archives or candidates
+ok 195 - active backup and package migration paths invoke the omission guard before producing archives or candidates
+  ---
+  duration_ms: 0.865294
+  type: 'test'
+  ...
+# Subtest: encrypted preview checks session before and after decryption, live inspection and media verification
+ok 196 - encrypted preview checks session before and after decryption, live inspection and media verification
+  ---
+  duration_ms: 0.73428
+  type: 'test'
+  ...
+# Subtest: server-side Cloud migration refuses dedicated records before exporting the legacy subset
+ok 197 - server-side Cloud migration refuses dedicated records before exporting the legacy subset
+  ---
+  duration_ms: 1.502582
+  type: 'test'
+  ...
+1..197
+# tests 197
+# suites 0
+# pass 197
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2771.865494

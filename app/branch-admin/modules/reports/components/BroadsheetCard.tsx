@@ -153,10 +153,15 @@ export default function BroadsheetCard<K extends BroadsheetKind>({
     [selectedCode],
   );
 
-  const SelectedTemplate = useMemo(
+  const requestedTemplate = useMemo(
     () => getBroadsheetTemplateComponent(selectedCode),
     [selectedCode],
   );
+  // Four registry entries currently have no visual component. For separate
+  // assessments, use the full Classic table rather than losing result rows
+  // in the existing summary-only fallback. Continuous behavior is untouched.
+  const namedAssessment = !!dataset && "assessmentDocumentTitle" in dataset && !!dataset.assessmentDocumentTitle;
+  const SelectedTemplate = requestedTemplate || (namedAssessment ? getBroadsheetTemplateComponent("broadsheet_classic") : undefined);
 
   const branding = useMemo(() => resolveBroadsheetBranding(header), [header]);
 
@@ -319,7 +324,7 @@ export default function BroadsheetCard<K extends BroadsheetKind>({
           <span>
             {branding.schoolName}
             {branding.branchName ? ` · ${branding.branchName}` : ""}
-            {SelectedTemplate
+            {requestedTemplate
               ? ` · ${definition.name}`
               : ` · ${definition.name} fallback`}
           </span>

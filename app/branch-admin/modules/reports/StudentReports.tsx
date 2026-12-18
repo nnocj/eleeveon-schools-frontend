@@ -1,7 +1,6 @@
 "use client";
 
-import ContextReportPreview, { contextReportEnabled } from "../../../components/role-portals/assessments/ContextReportPreview";
-import { isIndependentPwaRoute as isContextReportIndependentRoute } from "../../../lib/independent/runtimeMode";
+import { useContextReportWorkspace } from "../../../components/role-portals/assessments/ContextReportWorkspace";
 import type { ReportData as ContextReportData } from "../../../lib/assessments/contextReportResults";
 import type { Row as ContextReportRow } from "../../../lib/assessments/contextScoreEntry";
 
@@ -289,7 +288,6 @@ export default function StudentReports() {
   const [search, setSearch] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [contextReportOpen, setContextReportOpen] = useState(false);
   const [filters, setFilters] = useState<ReportFiltersState>({
     branchId: branchId || undefined,
     academicStructureId: currentAcademicStructureId,
@@ -1257,6 +1255,7 @@ export default function StudentReports() {
       : Boolean(output.studentReport));
 
   const triggerReportPrint = () => {
+    if (assessmentView.active) { assessmentView.print(); return; }
     if (!canPrint) return;
 
     printReportTarget({
@@ -1466,6 +1465,24 @@ export default function StudentReports() {
   }
 
   // Branch Admin V4 toolbar; actual printable report target stays unchanged.
+  const assessmentView = useContextReportWorkspace({
+    accountId: String(accountId || ""), schoolId: String(schoolId || ""), branchId: String(branchId || ""),
+    role: "branch_admin", mode: "student", 
+    enabled: Boolean(authenticated && !accountLoading && !contextLoading && !settingsLoading),
+    filterOpen, primary, printZoneId: STUDENT_REPORT_PRINT_ZONE_ID,
+    schoolName: schools.find(s => String(s.id) === String(schoolId))?.name || "",
+    branchName: branches.find(b => String(b.id) === String(branchId))?.name || "",
+    schoolLogo: schoolBranchSettings.find(s => String(s.schoolId) === String(schoolId) && String(s.branchId) === String(branchId))?.logo ||
+      branches.find(b => String(b.id) === String(branchId))?.logo ||
+      schools.find(s => String(s.id) === String(schoolId))?.logo,
+    periods: academicPeriods as unknown as ContextReportRow[],
+    data: { structures: assessmentStructures, items: assessmentStructureItems, gradeRules, students,
+      classes, subjects, classSubjects, classTeachers, enrollments: studentEnrollments } as unknown as ContextReportData,
+    preferredClass: filters.classId, preferredStudent: filters.studentId,
+    studentReport: { engineDataset: dataset, template: activeReportTemplate,
+      settings: activeReportTemplateSettings, assignment: activeReportTemplateAssignment },
+  });
+
   useRegisterBranchWorkspaceToolbar("reportsWorkspace", {
     add: () => setFilterOpen(true),
     search: setSearch,
@@ -1488,7 +1505,7 @@ export default function StudentReports() {
             }
             template={activeReportTemplate}
             settings={activeReportTemplateSettings}
-            compact
+            compact={false}
             mobilePreview={false}
             pageBreakAfter={index < output.classReports.length - 1}
           />
@@ -1574,6 +1591,7 @@ export default function StudentReports() {
       {pageLoading && <div role="status" aria-live="polite" className="report-no-print" style={{padding:"6px 12px",fontSize:12,opacity:0.8}}>Loading local records…</div>}
 
 
+      {assessmentView.active ? assessmentView.preview : <>
       {!hasCompleteReportScope && (
         <section className="ba-v6-scope-picker report-no-print" aria-label="Select reporting context">
           <label>
@@ -1618,10 +1636,14 @@ export default function StudentReports() {
         </BranchReportPreview>
         </section>
       )}
+      </>}
 
       {filterOpen && (
         <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setFilterOpen(false)}>
         <FilterSheet
+          assessmentControls={assessmentView.controls}
+          assessmentActive={assessmentView.active}
+          resetAssessment={assessmentView.reset}
           mode={mode}
           filters={filters}
           academicStructures={academicStructures}
@@ -1638,19 +1660,14 @@ export default function StudentReports() {
         </BranchViewportPortal>
       )}
 
-      {contextReportOpen && contextReportEnabled && !isContextReportIndependentRoute() && accountId && schoolId && branchId && (
-        <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setContextReportOpen(false)}>
-          <ContextReportPreview key={[accountId,schoolId,branchId,"branch_admin"].join(":")} accountId={String(accountId)} schoolId={String(schoolId)} branchId={String(branchId)} role="branch_admin"  mode="student" schoolLogo={schoolBranchSettings.find(s => String(s.schoolId) === String(schoolId) && String(s.branchId) === String(branchId))?.logo || branches.find(b => String(b.id) === String(branchId))?.logo || schools.find(s => String(s.id) === String(schoolId))?.logo} schoolName={schools.find(s => String(s.id) === String(schoolId))?.name || ""} branchName={branches.find(b => String(b.id) === String(branchId))?.name || ""} periods={academicPeriods as unknown as ContextReportRow[]} data={{structures:assessmentStructures,items:assessmentStructureItems,gradeRules,students,classes,subjects,classSubjects,classTeachers,enrollments:studentEnrollments} as unknown as ContextReportData} onClose={() => setContextReportOpen(false)} />
-        </BranchViewportPortal>
-      )}
 
       {moreOpen && (
         <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setMoreOpen(false)}>
         <MoreSheet
-          onContextReport={contextReportEnabled && !isContextReportIndependentRoute() ? () => { setMoreOpen(false); setContextReportOpen(true); } : undefined}
           onRefresh={async () => {
             setMoreOpen(false);
-            await load();
+            if (assessmentView.active) await assessmentView.refresh();
+            else await load();
           }}
           onPrint={() => {
             setMoreOpen(false);
@@ -1736,6 +1753,9 @@ function SliderIcon() {
 }
 
 function FilterSheet({
+  assessmentControls,
+  assessmentActive,
+  resetAssessment,
   mode,
   filters,
   academicStructures,
@@ -1749,6 +1769,9 @@ function FilterSheet({
   setSearch,
   onClose,
 }: {
+  assessmentControls?: React.ReactNode;
+  assessmentActive: boolean;
+  resetAssessment: () => void;
   mode: ReportMode;
   filters: ReportFiltersState;
   academicStructures: AcademicStructure[];
@@ -1772,9 +1795,7 @@ function FilterSheet({
         <div className="ba-sheet-head">
           <div>
             <h2>Filters</h2>
-            <p>
-              Select academic structure, period and class to generate reports for the active branch.
-            </p>
+            <p>Choose an assessment and reporting scope.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close filters">
             ✕
@@ -1782,6 +1803,8 @@ function FilterSheet({
         </div>
 
         <div className="ba-form compact">
+          {assessmentControls}
+          {!assessmentActive && <>
           <label className="ba-v4-find"><span>Search</span>
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a student, subject or class" />
           </label>
@@ -1927,12 +1950,14 @@ function FilterSheet({
               <option value="score">Score</option>
             </select>
           </label>
+          </>}
         </div>
 
         <div className="ba-sheet-actions">
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              if (assessmentActive) { resetAssessment(); return; }
               setFilters((prev) => ({
                 ...prev,
                 academicStructureId: undefined,
@@ -1941,8 +1966,8 @@ function FilterSheet({
                 classSubjectId: undefined,
                 studentId: undefined,
                 sortMode: "position",
-              }))
-            }
+              }));
+            }}
           >
             Clear
           </button>
@@ -1956,12 +1981,10 @@ function FilterSheet({
 }
 
 function MoreSheet({
-  onContextReport,
   onRefresh,
   onPrint,
   onClose,
 }: {
-  onContextReport?: () => void;
   onRefresh: () => void | Promise<void>;
   onPrint: () => void;
   onClose: () => void;
@@ -1984,7 +2007,6 @@ function MoreSheet({
         </div>
 
         <div className="ba-menu-list">
-          {onContextReport && <button type="button" onClick={onContextReport}><span>☷</span><b>Assessment reports</b></button>}
           <button type="button" onClick={onPrint}>
             <span>⎙</span>
             <b>Print report</b>

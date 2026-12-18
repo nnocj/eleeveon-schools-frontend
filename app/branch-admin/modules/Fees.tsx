@@ -83,6 +83,9 @@ import {
   updateLocal,
 } from "../../lib/sync/syncUtils";
 
+import { deleteFeePayment } from "../../lib/finance/deleteFeePayment";
+import { isSettledFeePayment } from "../../lib/finance/paymentDeletionPlan";
+import { invoiceCancellationReason, isCancelledInvoice } from "../../lib/finance/issuedNoticeCancellation";
 import { useDataRevision } from "../../hooks/useDataRevision";
 import { useBackgroundLoader } from "../../hooks/useBackgroundLoader";
 type AnyRow = Record<string, any>;
@@ -114,7 +117,7 @@ type InvoiceTarget = "single_student" | "selected_class" | "matching_students";
 type InvoiceRow = AnyRow & {
   amountPaid: number;
   balance: number;
-  computedStatus: "issued" | "part_paid" | "paid" | "overdue";
+  computedStatus: "issued" | "part_paid" | "paid" | "overdue" | "cancelled";
 };
 
 type FeeForm = {
@@ -694,16 +697,12 @@ export default function FeesPage() {
       .map((invoice) => {
         const paidFromRows = payments
           .filter((payment) => sameId(payment.invoiceId, idOf(invoice)))
-          .filter((payment) =>
-            ["paid", "success", "succeeded"].includes(
-              String(payment.status || "paid").toLowerCase(),
-            ),
-          )
+          .filter(isSettledFeePayment)
           .reduce((sum, payment) => sum + n(payment.amount), 0);
         const amountPaid = Math.max(n(invoice.amountPaid), paidFromRows);
         const total = n(invoice.total);
-        const balance = Math.max(0, total - amountPaid);
-        const computedStatus = invoiceStatus(
+        const balance = isCancelledInvoice(invoice) ? 0 : Math.max(0, total - amountPaid);
+        const computedStatus = isCancelledInvoice(invoice) ? "cancelled" : invoiceStatus(
           total,
           amountPaid,
           invoice.dueDate,
@@ -716,11 +715,11 @@ export default function FeesPage() {
         } as InvoiceRow;
       })
       .filter(
-        (invoice) =>
-          status === "all" ||
-          String(invoice.status || invoice.computedStatus || "issued") ===
-            status ||
-          invoice.computedStatus === status,
+        (invoice) => isCancelledInvoice(invoice)
+          ? status === "cancelled"
+          : status === "all" ||
+            String(invoice.status || invoice.computedStatus || "issued") === status ||
+            invoice.computedStatus === status,
       )
       .filter(
         (invoice) =>
@@ -804,15 +803,16 @@ export default function FeesPage() {
   }, [classFilter, invoices, payments, query, studentMap]);
 
   const summary = useMemo(() => {
-    const total = invoiceRows.reduce(
+    const activeInvoices = invoiceRows.filter(row => !isCancelledInvoice(row));
+    const total = activeInvoices.reduce(
       (sum, invoice) => sum + n(invoice.total),
       0,
     );
-    const paid = invoiceRows.reduce(
+    const paid = activeInvoices.reduce(
       (sum, invoice) => sum + n(invoice.amountPaid),
       0,
     );
-    const balance = invoiceRows.reduce(
+    const balance = activeInvoices.reduce(
       (sum, invoice) => sum + n(invoice.balance),
       0,
     );
@@ -907,6 +907,7 @@ export default function FeesPage() {
   }
 
   function openPaymentDrawer(invoice?: AnyRow) {
+    if (isCancelledInvoice(invoice)) { showToast("error", "This invoice was cancelled."); return; }
     const invoiceId = invoice ? String(idOf(invoice)) : "";
     const balance = invoice
       ? n(
@@ -1499,6 +1500,7 @@ export default function FeesPage() {
     const amount = n(paymentForm.amount);
 
     if (!invoice) return setMessage("Select a valid invoice.");
+    if (isCancelledInvoice(invoice)) return setMessage("This invoice was cancelled.");
     if (amount <= 0) return setMessage("Enter a payment amount.");
 
     const previousPaid = n((invoice as any).amountPaid);
@@ -1509,6 +1511,12 @@ export default function FeesPage() {
 
     setSaving(true);
     try {
+      const freshInvoice = (await listActiveLocal<AnyRow>("studentFeeInvoices" as any)).find(
+        row => sameId(idOf(row), invoiceId) && sameScope(row, accountId, schoolId, branchId));
+      if (!freshInvoice || isCancelledInvoice(freshInvoice) ||
+          freshInvoice.version !== invoice.version || freshInvoice.updatedAt !== invoice.updatedAt) {
+        throw Error("This invoice changed. Reopen it to record payment.");
+      }
       await createLocal(
         "studentFeePayments" as any,
         {
@@ -1557,25 +1565,47 @@ export default function FeesPage() {
     }
   }
 
+  async function deletePayment(payment: AnyRow) {
+    if (!accountId || !schoolId || !branchId || saving) return;
+    if (!window.confirm("Delete this payment record? The invoice balance will be updated. This does not refund money.")) return;
+    setSaving(true);
+    try {
+      await deleteFeePayment({ accountId: String(accountId), schoolId: String(schoolId), branchId: String(branchId) }, String(idOf(payment)));
+      setSelectedInvoice(null);
+      showToast("success", "Payment deleted.");
+      await load();
+    } catch (error: any) {
+      showToast("error", error?.message || "Unable to delete payment.");
+      await load();
+    } finally { setSaving(false); }
+  }
+
   async function deleteInvoice(invoice: AnyRow) {
     const id = cleanId(idOf(invoice));
-    if (!id) return;
-    if (!window.confirm(`Delete invoice ${invoice.invoiceNumber || "record"}?`))
-      return;
+    if (!id || !accountId || !schoolId || !branchId || saving) return;
+    setSaving(true);
     try {
-      await softDeleteLocal("studentFeeInvoices" as any, id);
-      for (const item of invoiceItems.filter(
-        (row) => String(row.invoiceId) === id,
-      )) {
-        const itemId = cleanId(idOf(item));
-        if (itemId)
-          await softDeleteLocal("studentFeeInvoiceItems" as any, itemId);
-      }
+      const [bills, lines, paymentRows] = await Promise.all([
+        listActiveLocal<AnyRow>("studentFeeInvoices" as any),
+        listActiveLocal<AnyRow>("studentFeeInvoiceItems" as any),
+        listActiveLocal<AnyRow>("studentFeePayments" as any),
+      ]);
+      const current = bills.find(row => sameId(idOf(row), id) && sameScope(row, accountId, schoolId, branchId));
+      if (!current) throw Error("Invoice is no longer available.");
+      const reason = invoiceCancellationReason(current, lines, paymentRows);
+      if (reason) { showToast("error", reason); return; }
+      if (!window.confirm(`Delete invoice ${current.invoiceNumber || "record"}? It will be cancelled and removed from active billing.`)) return;
+      const saved = await updateLocal("studentFeeInvoices" as any, id, { status: "cancelled", balance: 0 } as AnyRow, {
+        accountId: current.accountId, schoolId: current.schoolId, branchId: current.branchId,
+        status: current.status, amountPaid: current.amountPaid, version: current.version,
+        updatedAt: current.updatedAt, isDeleted: current.isDeleted,
+      });
+      if (!saved) throw Error("Unable to delete invoice.");
       showToast("success", "Invoice deleted.");
       await load();
     } catch (error: any) {
       showToast("error", error?.message || "Failed to delete invoice.");
-    }
+    } finally { setSaving(false); }
   }
 
   async function deleteFeeStructure(fee: AnyRow) {
@@ -1783,6 +1813,7 @@ export default function FeesPage() {
 
       {view === "table" && activeSection === "payments" && (
         <PaymentTable
+          deletePayment={deletePayment}
           rows={filteredPayments}
           invoices={invoiceRows}
           studentMap={studentMap}
@@ -1869,6 +1900,7 @@ export default function FeesPage() {
             );
             return (
               <PaymentCard
+                deletePayment={deletePayment}
                 key={String(idOf(payment))}
                 payment={payment}
                 invoice={invoice}
@@ -1971,6 +2003,7 @@ export default function FeesPage() {
 
       {selectedInvoice && (
         <InvoiceSheet
+          deletePayment={deletePayment}
           invoice={selectedInvoice}
           studentName={
             studentMap.get(cleanId(selectedInvoice.studentId)) ||
@@ -2052,12 +2085,13 @@ function InvoiceCard({
         <button type="button" onClick={() => setSelectedInvoice(invoice)}>
           View
         </button>
-        <button type="button" onClick={() => openPaymentDrawer(invoice)}>
+        <button type="button" disabled={isCancelledInvoice(invoice)} onClick={() => openPaymentDrawer(invoice)}>
           Pay
         </button>
         <button
           type="button"
           className="danger"
+          disabled={isCancelledInvoice(invoice)}
           onClick={() => deleteInvoice(invoice)}
         >
           ⌫
@@ -2068,11 +2102,13 @@ function InvoiceCard({
 }
 
 function PaymentCard({
+  deletePayment,
   payment,
   invoice,
   studentName,
   currency,
 }: {
+  deletePayment: (payment: AnyRow) => void;
   payment: AnyRow;
   invoice?: AnyRow;
   studentName: string;
@@ -2096,6 +2132,7 @@ function PaymentCard({
         <Chip tone={paymentTone(payment.status)}>
           {payment.status || "paid"}
         </Chip>
+        <button type="button" className="danger" onClick={() => deletePayment(payment)}>Delete</button>
       </span>
     </article>
   );
@@ -2190,11 +2227,13 @@ function FeeStructureTable({
 }
 
 function PaymentTable({
+  deletePayment,
   rows,
   invoices,
   studentMap,
   currency,
 }: {
+  deletePayment: (payment: AnyRow) => void;
   rows: AnyRow[];
   invoices: AnyRow[];
   studentMap: Map<string, string>;
@@ -2213,6 +2252,7 @@ function PaymentTable({
               <th>Method</th>
               <th>Status</th>
               <th>Date</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -2249,6 +2289,7 @@ function PaymentTable({
                       payment.paidAt || payment.date || payment.createdAt,
                     )}
                   </td>
+                  <td><button type="button" className="danger" onClick={() => deletePayment(payment)}>Delete</button></td>
                 </tr>
               );
             })}
@@ -2341,6 +2382,7 @@ function TableView({
                       </button>
                       <button
                         type="button"
+                        disabled={isCancelledInvoice(invoice)}
                         onClick={() => openPaymentDrawer(invoice)}
                       >
                         Pay
@@ -2348,6 +2390,7 @@ function TableView({
                       <button
                         type="button"
                         className="danger"
+                        disabled={isCancelledInvoice(invoice)}
                         onClick={() => deleteInvoice(invoice)}
                       >
                         Delete
@@ -2966,7 +3009,7 @@ function PaymentDrawer({
               >
                 <option value="">Select invoice</option>
                 {invoices
-                  .filter((row) => n(row.balance) > 0)
+                  .filter((row) => !isCancelledInvoice(row) && n(row.balance) > 0)
                   .map((item) => (
                     <option key={String(idOf(item))} value={String(idOf(item))}>
                       {item.invoiceNumber} ·{" "}
@@ -3080,6 +3123,7 @@ function PaymentDrawer({
 }
 
 function InvoiceSheet({
+  deletePayment,
   invoice,
   studentName,
   className,
@@ -3089,6 +3133,7 @@ function InvoiceSheet({
   openPaymentDrawer,
   close,
 }: {
+  deletePayment: (payment: AnyRow) => void;
   invoice: AnyRow;
   studentName: string;
   className: string;
@@ -3145,6 +3190,7 @@ function InvoiceSheet({
               <span>
                 {payment.method} · {dateLabel(payment.paidAt || payment.date)}
               </span>
+              <button type="button" className="danger" onClick={() => deletePayment(payment)}>Delete</button>
             </article>
           ))}
           {!payments.length && <p>No payment records yet.</p>}
@@ -3156,6 +3202,7 @@ function InvoiceSheet({
           <button
             type="button"
             className="primary"
+            disabled={isCancelledInvoice(invoice)}
             onClick={() => openPaymentDrawer(invoice)}
           >
             Record Payment

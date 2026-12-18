@@ -241,7 +241,7 @@ export default function ClassicFormalHeader({
         style={{
           marginTop: compact ? 3 : 5,
           display: "grid",
-          gridTemplateColumns: "1fr auto 1fr",
+          gridTemplateColumns: dataset?.assessmentDocument ? "minmax(0,1fr) minmax(0,6fr) minmax(0,1fr)" : "1fr auto 1fr",
           alignItems: "center",
           gap: compact ? 5 : 7,
         }}
@@ -268,6 +268,7 @@ export default function ClassicFormalHeader({
             letterSpacing: 0.3,
             whiteSpace: "nowrap",
             textAlign: "center",
+            ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
           }}
         >
           {title}

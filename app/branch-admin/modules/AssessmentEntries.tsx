@@ -19,6 +19,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import ContextScoreEntry, { contextScorePreviewEnabled, type ContextScoreActions } from "../../components/role-portals/assessments/ContextScoreEntry";
+import { prefetchAssessmentEntry } from "../../lib/sync/financeAssessmentPreview";
 import { isIndependentPwaRoute as isContextIndependentRoute } from "../../lib/independent/runtimeMode";
 
 import { createPortal } from "react-dom";
@@ -345,6 +346,22 @@ export default function AssessmentEntries() {
   const [selectedClassId, setSelectedClassId] = useState<string>("");
   const [legacyAssessmentKey, setLegacyAssessmentKey] = useState("");
   const contextActions = React.useRef<ContextScoreActions>(null);
+
+  // Preload named assessments while the class/subject list is being prepared.
+  // The shared cache is scoped to the existing active membership, not this view.
+  const entryMembershipId = idOf(workspace.membership?.id);
+  useEffect(() => {
+    if (!contextScorePreviewEnabled || isContextIndependentRoute() ||
+        !authenticated || !accountId || !schoolId || !branchId ||
+        workspace.role !== "branch_admin" || !entryMembershipId) return;
+    const scope = {accountId, schoolId, branchId, membershipId:entryMembershipId, role:"branch_admin"};
+    const warm = () => {void prefetchAssessmentEntry(scope).catch(() => {/* Keep the last safe catalogue; never block Continuous. */});};
+    warm();
+    window.addEventListener("online", warm);
+    window.addEventListener("focus", warm);
+    return () => {window.removeEventListener("online", warm);window.removeEventListener("focus", warm);};
+  }, [authenticated,accountId,schoolId,branchId,workspace.role,entryMembershipId]);
+
 
   // V27: Class/subject navigation replaces the content inside the persistent
   // V19 workspace scroller. Without resetting that scroller, opening a subject

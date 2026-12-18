@@ -311,7 +311,19 @@ export interface NextAcademicPeriodInfo {
 // STUDENT SUBJECT RESULT
 // ======================================================
 
+/** Separate assessment outcome; absent on conventional continuous reports. */
+export type AssessmentOutcomeStatus = "complete" | "incomplete" | "absent" | "exempt" | "not-applicable";
+
+export interface AssessmentDocumentInfo {
+  contextId: string;
+  title: string;
+  statusLabel: string;
+  publishedAt?: number;
+  aggregates: { id: string; label: string; value?: number; countedSubjects: string[] }[];
+}
+
 export interface StudentSubjectResult {
+  assessmentOutcomeStatus?: AssessmentOutcomeStatus;
   classSubjectId: string;
   subjectId: string;
   subjectName: string;
@@ -389,6 +401,8 @@ export interface ComputedStudentReport {
 }
 
 export interface StudentReportCardDataset {
+  /** Present only for a separately configured assessment. */
+  assessmentDocument?: AssessmentDocumentInfo;
   header: ReportHeaderData;
   student?: Student;
   report?: ComputedStudentReport;
@@ -430,6 +444,7 @@ export interface StudentReportCardDataset {
 // ======================================================
 
 export interface SubjectBroadsheetStudentRow {
+  assessmentOutcomeStatus?: AssessmentOutcomeStatus;
   studentId: string;
   studentName: string;
   admissionNumber?: string;
@@ -445,6 +460,8 @@ export interface SubjectBroadsheetStudentRow {
 }
 
 export interface ComputedSubjectBroadsheet {
+  assessmentDocumentTitle?: string;
+  assessmentStatusLabel?: string;
   classSubjectId: string;
   classId: string;
   className: string;
@@ -468,6 +485,7 @@ export interface ComputedSubjectBroadsheet {
 // ======================================================
 
 export interface ClassBroadsheetSubjectCell {
+  assessmentOutcomeStatus?: AssessmentOutcomeStatus;
   classSubjectId: string;
   subjectId: string;
   subjectName: string;
@@ -481,6 +499,7 @@ export interface ClassBroadsheetSubjectCell {
 }
 
 export interface ClassBroadsheetStudentRow {
+  assessmentAggregateValue?: number;
   studentId: string;
   studentName: string;
   admissionNumber?: string;
@@ -496,6 +515,9 @@ export interface ClassBroadsheetStudentRow {
 }
 
 export interface ComputedClassBroadsheet {
+  assessmentAggregateLabel?: string;
+  assessmentDocumentTitle?: string;
+  assessmentStatusLabel?: string;
   classId: string;
   className: string;
 

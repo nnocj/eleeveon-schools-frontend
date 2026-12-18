@@ -17,6 +17,7 @@
  * - preserve the same PDF-like mobile preview and print behavior
  */
 
+import { AssessmentDocumentDetails, assessmentDocumentTitle, assessmentSubjectPercent } from "../shared/AssessmentDocumentDetails";
 import React, {
   useCallback,
   useEffect,
@@ -253,10 +254,8 @@ export default function CompactPrintTemplate({
   const fontFamily = branding.fontFamily || "Arial, sans-serif";
   const reportBackgroundImage = branding.reportCardBackgroundImage || "";
   const reportWatermark = branding.reportCardWatermark || branding.logo || "";
-  const reportSignatureImage =
-    signatures.officialSignatureImage ||
-    branding.reportCardSignatureImage ||
-    "";
+  const reportSignatureImage = dataset.assessmentDocument ? "" :
+    signatures.officialSignatureImage || branding.reportCardSignatureImage || "";
   const studentPhoto = studentInfo.studentPhoto || "";
 
   const label: React.CSSProperties = {
@@ -348,7 +347,7 @@ export default function CompactPrintTemplate({
     {
       key: "average",
       label: "Average",
-      value: `${formatNumber(report.average, 1)}%`,
+      value: dataset.assessmentDocument ? formatPercent(report.average, 1, "-") : `${formatNumber(report.average, 1)}%`,
       show: resolvedSettings.showAverage,
     },
     {
@@ -449,7 +448,7 @@ export default function CompactPrintTemplate({
          header={header}
          dataset={dataset}
          settings={resolvedSettings}
-         title="Compact Academic Report"
+         title={assessmentDocumentTitle(dataset, "Compact Academic Report")}
          primaryColor={primary}
          fontFamily={fontFamily}
          compact
@@ -472,6 +471,7 @@ export default function CompactPrintTemplate({
           ))}
         </section>
 
+        <AssessmentDocumentDetails dataset={dataset} primary={primary} />
         {summaryCards.length > 0 && (
           <section
             style={{
@@ -599,7 +599,7 @@ export default function CompactPrintTemplate({
                   })}
 
                   <td style={{ ...td, textAlign: "center", fontWeight: 900 }}>
-                    {formatPercent(subject.percentage, 1, "-")}
+                    {assessmentSubjectPercent(subject)}
                   </td>
 
                   {resolvedSettings.showGrade && (
@@ -854,7 +854,7 @@ export default function CompactPrintTemplate({
           }}
         >
           <span>
-            Official academic report generated for {branding.schoolName}
+            {dataset.assessmentDocument ? dataset.assessmentDocument.statusLabel : <>Official academic report generated for {branding.schoolName}</>}
           </span>
           <span>Powered by Eleeveon School Management System</span>
         </footer>

@@ -666,6 +666,28 @@ export const DEFAULT_STUDENT_REPORT_TEMPLATE_DEFINITIONS: StudentReportTemplateD
     },
   ];
 
+/** Named assessments only. Do not add these to the Continuous template gallery. */
+export const ASSESSMENT_RESULT_TEMPLATE_DEFINITIONS: StudentReportTemplateDefinition[] = [
+  {
+    code: "school_bece_results", layoutKey: "school_bece_results",
+    name: "Basic education results (BECE-style)",
+    description: "School-issued examination results with a formal bordered design.",
+    orientation: "portrait", paperSize: "A4", density: "comfortable", active: true,
+  },
+  {
+    code: "school_wassce_results", layoutKey: "school_wassce_results",
+    name: "Senior secondary results (WASSCE-style)",
+    description: "School-issued examination results with institutional letterhead.",
+    orientation: "portrait", paperSize: "A4", density: "comfortable", active: true,
+  },
+];
+
+export type SchoolExamResultTemplateCode = "school_bece_results" | "school_wassce_results";
+
+export function isSchoolExamResultTemplateCode(value: unknown): value is SchoolExamResultTemplateCode {
+  return value === "school_bece_results" || value === "school_wassce_results";
+}
+
 // ======================================================
 // HELPERS
 // ======================================================
@@ -803,7 +825,7 @@ export function getStudentReportTemplateDefinitionByCode(
   );
 
   return (
-    DEFAULT_STUDENT_REPORT_TEMPLATE_DEFINITIONS.find(
+    [...DEFAULT_STUDENT_REPORT_TEMPLATE_DEFINITIONS, ...ASSESSMENT_RESULT_TEMPLATE_DEFINITIONS].find(
       (item) =>
         normalizeTemplateKey(item.code) === normalized ||
         normalizeTemplateKey(item.layoutKey) === normalized,

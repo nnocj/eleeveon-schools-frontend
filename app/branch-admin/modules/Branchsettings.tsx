@@ -147,6 +147,7 @@ import {
 } from "./reports/broadsheet-templates";
 
 import StudentReportCard from "./reports/components/StudentReportCard";
+import AssessmentReportPreferencePanel from "./reports/components/AssessmentReportPreferencePanel";
 import CumulativeReportBook from "./reports/components/CumulativeReportBook";
 import CumulativeTranscriptCard from "./reports/components/CumulativeTranscriptCard";
 import BroadsheetCard from "./reports/components/BroadsheetCard";
@@ -3065,7 +3066,7 @@ export function BranchSettingsWorkspace({ view = "branch" }: { view?: "branch" |
       const dbReportTemplates = (
         reportTemplateRows as ReportTemplateRow[]
       ).filter((row: any) => {
-        if (row.isDeleted || row.active === false) return false;
+        if (row.isDeleted || row.active === false || row.reportType === "assessment_document_preferences") return false;
         if (row.accountId && row.accountId !== selectedAccountId) return false;
         if (row.schoolId && !sameId(row.schoolId, selectedSchoolId))
           return false;
@@ -5801,6 +5802,8 @@ export function BranchSettingsWorkspace({ view = "branch" }: { view?: "branch" |
 
       {sectionOpen === "reportTemplates" && (
         <ReportTemplateSheet
+          preferenceScope={{accountId:String(selectedAccountId||""),schoolId:String(selectedSchoolId||""),branchId:String(selectedBranchId||"")}}
+          preferencePeriods={academicPeriods}
           form={reportTemplateForm}
           templates={reportTemplates}
           settingsForm={form}
@@ -6961,6 +6964,8 @@ function AppearanceSheet({
 }
 
 function ReportTemplateSheet({
+  preferenceScope,
+  preferencePeriods,
   form,
   templates,
   settingsForm,
@@ -6971,6 +6976,8 @@ function ReportTemplateSheet({
   saveReportCardTemplateSettings,
   onClose,
 }: {
+  preferenceScope: {accountId:string;schoolId:string;branchId:string};
+  preferencePeriods: readonly {id?:string|number;name?:string}[];
   form: ReportTemplateForm;
   templates: ReportTemplateRow[];
   settingsForm: SettingsForm;
@@ -7733,6 +7740,8 @@ function ReportTemplateSheet({
           </button>
         </div>
 
+        <AssessmentReportPreferencePanel key={JSON.stringify(preferenceScope)} scope={preferenceScope} periods={preferencePeriods}
+          sample={{student:previewDataset,subject:subjectBroadsheetPreviewDataset,class:classBroadsheetPreviewDataset,header:broadsheetPreviewHeader}} onClose={onClose}>
         <div className="report-template-tab-groups">
           {reportTabGroups.map((group) => (
             <section key={group.title} className="report-template-tab-group">
@@ -8519,8 +8528,7 @@ function ReportTemplateSheet({
             className="primary"
             disabled={saving}
             onClick={async () => {
-              await saveReportCardTemplateSettings();
-              onClose();
+              if (await saveReportCardTemplateSettings()) onClose();
             }}
           >
             {saving
@@ -8538,6 +8546,7 @@ function ReportTemplateSheet({
                         : "Save Student Report"}
           </button>
         </div>
+        </AssessmentReportPreferencePanel>
       </section>
     </div></EleeveonFullscreenOverlay>
   );

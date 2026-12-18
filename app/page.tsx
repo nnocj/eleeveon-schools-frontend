@@ -16,12 +16,8 @@ import {
 import type { UserMembership } from "./lib/auth/roleRedirect";
 import { calculateStudentPrice, type StudentPricing } from "./lib/commercial/studentPricing";
 import PublicPurchaseConfigurator from "./components/commercial/PublicPurchaseConfigurator";
-
-type Capability = {
-  icon: string;
-  title: string;
-  description: string;
-};
+import PremiumSchoolsShowcase, {PremiumHero} from "./components/marketing/PremiumSchoolsShowcase";
+import {isPublicCloudPlan, publicFeatureKeys, publicFeatureLabel, publicDisplayName} from "./lib/commercial/publicCloudOffers";
 
 type BillingCycle = "monthly" | "termly" | "yearly";
 
@@ -103,120 +99,6 @@ const API_BASE_URL = (
   "http://localhost:4000"
 ).replace(/\/$/, "");
 
-const PLAN_FEATURE_LABELS: Record<string, string> = {
-  offlineSync: "Offline-first access",
-  cloudBackup: "Protected cloud backup",
-  reports: "Assessments, reports & broadsheets",
-  finance: "Fees, payments & finance",
-  attendance: "Student and staff attendance",
-  identityCards: "ID cards and digital passes",
-  identitySafety: "Pickup, visitors & school safety",
-  parentPortal: "Parent portal",
-  studentPortal: "Student portal",
-  teacherPortal: "Teacher workspace",
-  advancedAnalytics: "Advanced analytics",
-  apiAccess: "API and integration access",
-};
-
-const PLAN_FEATURE_ORDER: PlanFeatureKey[] = [
-  "offlineSync",
-  "cloudBackup",
-  "reports",
-  "attendance",
-  "identityCards",
-  "identitySafety",
-  "parentPortal",
-  "studentPortal",
-  "teacherPortal",
-  "finance",
-  "advancedAnalytics",
-  "apiAccess",
-];
-
-const PLATFORM_BENEFITS = [
-  {
-    title: "Reduce repeated work",
-    description:
-      "Enter school information once and reuse it across reports, portals and identity tools.",
-  },
-  {
-    title: "Keep working through weak internet",
-    description:
-      "Offline-first workflows help schools continue essential work and synchronize when connectivity returns.",
-  },
-  {
-    title: "Give every person a focused experience",
-    description:
-      "Owners, administrators, teachers, students and parents receive role-appropriate workspaces from one system.",
-  },
-  {
-    title: "Grow without replacing the platform",
-    description:
-      "Start with the package that fits today, then move to a larger plan as student numbers and school needs grow.",
-  },
-];
-
-const CAPABILITIES: Capability[] = [
-  {
-    icon: "◎",
-    title: "Offline-first operations",
-    description:
-      "Keep essential school work available on unreliable connections, then synchronize safely when connectivity returns.",
-  },
-  {
-    icon: "▦",
-    title: "Assessments and reports",
-    description:
-      "Manage scores, grading structures, report cards, broadsheets and reusable report templates from one connected system.",
-  },
-  {
-    icon: "◫",
-    title: "Connected school records",
-    description:
-      "Bring students, teachers, parents, classes, subjects, branches and academic structures into one source of truth.",
-  },
-  {
-    icon: "◌",
-    title: "Role-based workspaces",
-    description:
-      "Give owners, administrators, teachers, students and parents focused portals shaped around what each person needs.",
-  },
-  {
-    icon: "◇",
-    title: "Identity and attendance",
-    description:
-      "Support attendance, identity cards, QR workflows, access points, pickup, visitors and future verification systems.",
-  },
-];
-
-const WORKSPACES = [
-  {
-    label: "Owner",
-    detail: "Account-wide oversight",
-  },
-  {
-    label: "School Admin",
-    detail: "School-level coordination",
-  },
-  {
-    label: "Branch Admin",
-    detail: "Daily branch operations",
-  },
-  {
-    label: "Teacher",
-    detail: "Classes, attendance and assessments",
-  },
-  {
-    label: "Student",
-    detail: "Learning records and results",
-  },
-  {
-    label: "Parent",
-    detail: "Children and reports",
-  },
-];
-
-
 function normalizePlans(payload: unknown): Plan[] {
   if (Array.isArray(payload)) return payload as Plan[];
 
@@ -246,42 +128,8 @@ function planFeatureEnabled(plan: Plan, key: PlanFeatureKey): boolean {
   return Array.isArray(plan.features) && plan.features.includes(key);
 }
 
-function humanizeFeatureKey(key: string): string {
-  return (
-    PLAN_FEATURE_LABELS[key] ||
-    key
-      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-      .replace(/[_-]+/g, " ")
-      .replace(/\b\w/g, (character) => character.toUpperCase())
-  );
-}
-
-// Presentation only: do not change entitlements or quote validation.
-function isDeferredPublicFeature(key: string): boolean {
-  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return /website|publicpresence|communicat|announcement|messaging|calendar|transport|healthoffice|inventory/.test(normalized);
-}
-
 function planFeatureLabels(plan: Plan): string[] {
-  const known = PLAN_FEATURE_ORDER.filter((key) =>
-    planFeatureEnabled(plan, key),
-  ).map((key) => humanizeFeatureKey(String(key)));
-
-  const extras = Array.from(
-    new Set([
-      ...(Array.isArray(plan.features) ? plan.features : []),
-      ...(Array.isArray(plan.metadata?.featureKeys)
-        ? plan.metadata.featureKeys
-        : []),
-      ...Object.keys(plan.metadata?.featureFlags || {}).filter(
-        (key) => plan.metadata?.featureFlags?.[key] === true,
-      ),
-    ]),
-  )
-    .filter((key) => !PLAN_FEATURE_ORDER.includes(key) && !isDeferredPublicFeature(String(key)))
-    .map((key) => humanizeFeatureKey(String(key)));
-
-  return [...known, ...extras];
+  return publicFeatureKeys().filter(key=>planFeatureEnabled(plan,key)).map(key=>publicFeatureLabel(key)!);
 }
 
 function planPrice(plan: Plan, cycle: BillingCycle): number {
@@ -298,18 +146,10 @@ function planPrice(plan: Plan, cycle: BillingCycle): number {
 }
 
 function publicAmount(plan: Plan, cycle: BillingCycle, students: number): number {
+  if (plan.licenseModel === "trial") return 0;
   const pricing = plan.metadata?.pricing;
   if (pricing && pricing.mode !== "fixed") return calculateStudentPrice(pricing, students) ?? 0;
-  if (plan.licenseModel === "perpetual") return Number(plan.priceOneTime || 0);
-  if (plan.licenseModel === "trial") return 0;
   return planPrice(plan, cycle);
-}
-
-function packageLabel(plan: Plan): string {
-  if (plan.licenseModel === "trial") return "Free trial";
-  if (plan.deploymentMode === "independent_essentials") return "Independent Essentials";
-  if (plan.deploymentMode === "independent_multi_device") return "Independent Multi-device";
-  return "Eleeveon Cloud";
 }
 
 function billingCycleLabel(cycle: BillingCycle): string {
@@ -466,8 +306,6 @@ export default function Home() {
   const [plansError, setPlansError] = useState("");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("termly");
   const [studentCount, setStudentCount] = useState(200);
-  const [pricingPage, setPricingPage] = useState(0);
-  const [pricingCardsPerPage, setPricingCardsPerPage] = useState(1);
   const [signupPlan, setSignupPlan] = useState<Plan | null>(null);
   const [signupLoading, setSignupLoading] = useState(false);
   const [signupError, setSignupError] = useState("");
@@ -499,27 +337,6 @@ export default function Home() {
     setTheme(initial);
     setThemeReady(true);
   }, []);
-
-  useEffect(() => {
-    const updatePricingLayout = () => {
-      const width = window.innerWidth;
-
-      setPricingCardsPerPage(
-        width >= 1024 ? 3 : width >= 640 ? 2 : 1,
-      );
-    };
-
-    updatePricingLayout();
-    window.addEventListener("resize", updatePricingLayout);
-
-    return () => {
-      window.removeEventListener("resize", updatePricingLayout);
-    };
-  }, []);
-
-  useEffect(() => {
-    setPricingPage(0);
-  }, [billingCycle, pricingCardsPerPage, plans.length]);
 
   useEffect(() => {
     let cancelled = false;
@@ -559,7 +376,7 @@ export default function Home() {
         }
 
         const activePlans = normalizePlans(payload)
-          .filter((plan) => plan.active !== false && plan.metadata?.publicVisible !== false && plan.metadata?.visibility !== "private" && plan.licenseModel !== "complimentary" && plan.deploymentMode !== "private_hosted" && (!plan.availableAcquisitionModes?.length || plan.availableAcquisitionModes.some(m => ["self_service","trial","outright","installments"].includes(m))))
+          .filter(isPublicCloudPlan)
           .sort((a, b) => {
             const aOrder = Number(a.metadata?.displayOrder ?? 999);
             const bOrder = Number(b.metadata?.displayOrder ?? 999);
@@ -605,6 +422,7 @@ export default function Home() {
   };
 
   const openPublicSignup = (plan: Plan) => {
+    if (!isPublicCloudPlan(plan) || (plan.licenseModel!=="trial" && plan.maxStudents != null && studentCount > plan.maxStudents)) return;
     setSignupError("");
     setSignupPlan(plan);
   };
@@ -617,9 +435,8 @@ export default function Home() {
 
   const submitPublicSignup = async (googleCredential?: string) => {
     if (!signupPlan || signupLoading) return;
-    // A perpetual licence may be SELECTED here, but is not issued during registration.
-    // The dedicated independent workflow must verify purchase and activation.
-    if (signupPlan.licenseModel !== "trial" && signupPlan.licenseModel !== "subscription" && signupPlan.licenseModel !== "perpetual") {
+    // Public signup markets Cloud subscriptions and published trials only.
+    if (!isPublicCloudPlan(signupPlan) || (signupPlan.licenseModel!=="trial" && signupPlan.maxStudents != null && studentCount > signupPlan.maxStudents)) {
       setSignupError("This package cannot be selected through public registration.");
       return;
     }
@@ -777,10 +594,6 @@ export default function Home() {
         window.location.replace(new URL("/owner", window.location.origin).toString());
         return;
       }
-      if (signupPlan.licenseModel === "perpetual") {
-        window.location.replace(`/independent/start?planId=${encodeURIComponent(signupPlan.id)}`);
-        return;
-      }
       destination.searchParams.set("billingCycle", signupPlan.metadata?.pricing?.billingPeriod || billingCycle);
       destination.searchParams.set("students", String(studentCount));
       destination.searchParams.set("checkout", "1");
@@ -798,826 +611,100 @@ export default function Home() {
     }
   };
 
-  const pricingPageCount = Math.max(
-    1,
-    Math.ceil(plans.length / pricingCardsPerPage),
-  );
-
-  const safePricingPage = Math.min(
-    pricingPage,
-    pricingPageCount - 1,
-  );
-
-  const visiblePricingPlans = plans.slice(
-    safePricingPage * pricingCardsPerPage,
-    safePricingPage * pricingCardsPerPage +
-      pricingCardsPerPage,
-  );
-
-  const goToPricingPage = (page: number) => {
-    const normalized =
-      (page + pricingPageCount) % pricingPageCount;
-
-    setPricingPage(normalized);
-  };
-
+  const hasLegacyPlans=plans.length>0;
   return (
-    <main data-eleeveon-public-theme={themeReady ? theme : undefined} style={themeReady ? {colorScheme: theme} : undefined} className="min-h-screen overflow-hidden bg-white text-zinc-950 selection:bg-zinc-950 selection:text-white dark:bg-zinc-950 dark:text-white dark:selection:bg-white dark:selection:text-zinc-950">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-195 overflow-hidden">
-        <div className="absolute left-1/2 -top-85 h-170 w-170 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(47,111,237,0.17),rgba(47,111,237,0)_68%)]" />
-        <div className="absolute -right-55 top-48 h-120 w-120 rounded-full bg-[radial-gradient(circle,rgba(87,109,146,0.1),rgba(87,109,146,0)_70%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(24,24,27,0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgba(24,24,27,0.045)_1px,transparent_1px)] bg-size-[44px_44px] mask-[linear-gradient(to_bottom,black,transparent_82%)] dark:bg-[linear-gradient(to_right,rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.045)_1px,transparent_1px)]" />
-      </div>
-
-      <header className="relative z-10 border-b border-zinc-200/80 bg-white/75 backdrop-blur-xl dark:border-white/10 dark:bg-zinc-950/75">
-        <div className="mx-auto flex min-h-18 w-full max-w-7xl items-center justify-between px-5 sm:px-8">
-          <Link href="/" className="flex items-center gap-3">
-            <GridMark />
-            <div>
-              <div className="text-sm font-semibold tracking-tight">
-                Eleeveon
-              </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                Schools
-              </div>
-            </div>
+    <main data-eleeveon-public-theme={themeReady ? theme : undefined} style={themeReady ? {colorScheme:theme} : undefined} className="ps-site min-h-screen selection:bg-emerald-900 selection:text-white">
+      <header className="ps-header">
+        <div className="ps-wrap ps-header-inner">
+          <Link href="/" className="ps-header-brand">
+            <GridMark/><div><strong>Eleeveon Schools</strong><small>Cloud</small></div>
           </Link>
-
-          <nav className="hidden items-center gap-7 text-sm text-zinc-600 md:flex dark:text-zinc-300">
-            <a
-              href="#capabilities"
-              className="transition hover:text-zinc-950 dark:hover:text-white"
-            >
-              Capabilities
-            </a>
-            <a
-              href="#workspaces"
-              className="transition hover:text-zinc-950 dark:hover:text-white"
-            >
-              Workspaces
-            </a>
-            <a
-              href="#pricing"
-              className="transition hover:text-zinc-950 dark:hover:text-white"
-            >
-              Pricing
-            </a>
+          <nav aria-label="Main navigation" className="ps-nav">
+            <a href="#capabilities">Reports</a><a href="#workspaces">Experience</a><a href="#essentials">Essentials</a><a href="#pricing">Pricing</a>
           </nav>
-
-          <div className="flex items-center gap-2">
-            {themeReady ? (
-              <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            ) : (
-              <div className="h-10 w-10" aria-hidden="true" />
-            )}
-
-            <Link
-              href="/login"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-zinc-950 px-4 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
-            >
-              <span className="hidden sm:inline">Open workspace</span>
-              <span className="sm:hidden">Open</span>
-              <ArrowIcon />
-            </Link>
+          <div className="ps-header-actions">
+            {themeReady?<ThemeToggle theme={theme} onToggle={toggleTheme}/>:<span className="block h-10 w-10" aria-hidden="true"/>}
+            <Link href="/login" className="ps-signin">Sign in <ArrowIcon/></Link>
           </div>
         </div>
       </header>
 
-      <section className="relative z-10 mx-auto grid min-h-180 w-full max-w-7xl items-center gap-14 px-5 py-20 sm:px-8 lg:grid-cols-[1.04fr_0.96fr] lg:py-28">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-zinc-600 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            School work that continues—even when the internet does not
+      <PremiumHero/>
+      <PremiumSchoolsShowcase/>
+
+      <section id="pricing" className="ps-section ps-pricing">
+        <div className="ps-wrap">
+          <div className="ps-section-intro">
+            <h2 className="ps-display">A Cloud plan for your school.</h2>
+            <p>Choose your student capacity and available subscription period. Explore published prices and trial options, then continue through the existing secure account and payment flow.</p>
           </div>
-
-          <h1 className="mt-7 max-w-3xl text-5xl font-semibold tracking-[-0.055em] sm:text-6xl lg:text-7xl">
-            Run the whole school from one connected platform.
-          </h1>
-
-          <p className="mt-7 max-w-2xl text-lg leading-8 text-zinc-600 sm:text-xl dark:text-zinc-300">
-            Prepare reports faster, keep records connected and give every role
-            the right workspace—online or offline, across one school or many
-            branches.
-          </p>
-
-          <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/login"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-zinc-950 px-6 text-sm font-semibold text-white shadow-lg shadow-zinc-950/10 transition hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
-            >
-              Start with Eleeveon
-              <ArrowIcon />
-            </Link>
-
-            <a
-              href="#capabilities"
-              className="inline-flex h-12 items-center justify-center rounded-full border border-zinc-300 bg-white px-6 text-sm font-semibold text-zinc-800 transition hover:-translate-y-0.5 hover:bg-zinc-50 dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
-            >
-              See how it works
-            </a>
-          </div>
-
-          <div className="mt-10 flex flex-wrap gap-x-8 gap-y-3 text-sm text-zinc-500 dark:text-zinc-400">
-            <span>Offline-first</span>
-            <span>Multi-role</span>
-            <span>Multi-branch</span>
-            <span>Template-powered</span>
-          </div>
-        </div>
-
-        <div className="relative">
-          <div className="absolute -inset-10 -z-10 rounded-[40px] bg-[radial-gradient(circle_at_top,rgba(47,111,237,0.15),transparent_65%)] blur-2xl" />
-
-          <div className="overflow-hidden rounded-[30px] border border-zinc-200 bg-white shadow-2xl shadow-zinc-950/10 dark:border-white/10 dark:bg-zinc-900">
-            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-white/10">
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-red-400" />
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-              </div>
-              <div className="rounded-full bg-zinc-100 px-4 py-1.5 text-xs text-zinc-500 dark:bg-white/5 dark:text-zinc-400">
-                A connected school platform
-              </div>
-              <div className="w-12" />
-            </div>
-
-            <div className="relative min-h-130 overflow-hidden bg-zinc-50 p-6 dark:bg-zinc-950 sm:p-8">
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-[linear-gradient(to_right,rgba(24,24,27,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(24,24,27,0.04)_1px,transparent_1px)] bg-size-[32px_32px] dark:bg-[linear-gradient(to_right,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.035)_1px,transparent_1px)]"
-              />
-
-              <div className="relative">
-                <div className="mx-auto max-w-md text-center">
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#2f6fed]">
-                    One source of truth
-                  </p>
-                  <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
-                    School information moves through one connected system.
-                  </h2>
-                  <p className="mt-3 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                    This is a conceptual platform map—not a screenshot of the current application interface.
-                  </p>
+          <PublicPurchaseConfigurator apiBase={API_BASE_URL} cloudOnly/>
+          {plansLoading&&<p role="status" className="mt-5 text-sm">Loading current Cloud packages…</p>}
+          {plansError&&<div role="alert" className="ps-plan-panel mt-5"><p>Cloud packages could not be loaded. Try refreshing this page or sign in to your Owner workspace.</p></div>}
+          {hasLegacyPlans&&<>
+            <h3 id="published-packages" className="mt-12 text-2xl font-semibold tracking-tight">Published Cloud packages</h3>
+            <div className="ps-plan-panel mt-5 grid gap-6 sm:grid-cols-2">
+              <div>
+                <label htmlFor="school-student-count" className="block text-sm font-semibold">Student places</label>
+                <p className="mt-1 text-sm">Choose your school’s required capacity.</p>
+                <div className="mt-3 flex max-w-sm items-center gap-2">
+                  <button type="button" aria-label="Remove ten student places" onClick={()=>setStudentCount(n=>Math.max(1,n-10))} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border text-xl">−</button>
+                  <input id="school-student-count" className="h-11 min-w-0 flex-1 rounded-lg border bg-white px-3 text-zinc-950 dark:bg-zinc-900 dark:text-white"
+                    inputMode="numeric" type="number" min={1} max={1000000} step={1} value={studentCount} onChange={e=>{const value=Number(e.target.value);if(Number.isSafeInteger(value)&&value>=1&&value<=1000000)setStudentCount(value);}}/>
+                  <button type="button" aria-label="Add ten student places" onClick={()=>setStudentCount(n=>Math.min(1000000,n+10))} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border text-xl">+</button>
                 </div>
-
-                <div className="relative mx-auto mt-10 max-w-lg">
-                  <div className="absolute left-1/2 top-16 h-40 w-px -translate-x-1/2 bg-zinc-300 dark:bg-white/15" />
-                  <div className="absolute left-[18%] right-[18%] top-36 h-px bg-zinc-300 dark:bg-white/15" />
-
-                  <div className="relative z-10 mx-auto flex w-44 flex-col items-center rounded-3xl border border-zinc-200 bg-white p-5 text-center shadow-lg shadow-zinc-950/5 dark:border-white/10 dark:bg-zinc-900">
-                    <SchoolsBrandMark size={48} className="h-12 w-12 rounded-2xl object-contain" />
-                    <p className="mt-3 text-sm font-semibold">Eleeveon Schools</p>
-                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                      Shared school foundation
-                    </p>
+              </div>
+              <div>
+                <span className="block text-sm font-semibold">Billing period</span>
+                <div className="ps-segments mt-3" aria-label="Billing period">
+                  {(["termly","monthly","yearly"] as BillingCycle[]).map(cycle=><button key={cycle} type="button" aria-pressed={billingCycle===cycle} onClick={()=>setBillingCycle(cycle)}>{cycle==="termly"?"Termly · 4 months":cycle==="yearly"?"Yearly":"Monthly"}</button>)}
+                </div>
+                <p className="text-xs">Student-priced packages may have a fixed published billing period.</p>
+              </div>
+            </div>
+            <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {plans.map(plan=>{
+                const trial=plan.licenseModel==="trial";
+                const amount=publicAmount(plan,billingCycle,studentCount);
+                const overLimit=!trial&&plan.maxStudents!=null&&studentCount>plan.maxStudents;
+                const available=trial||(Number.isFinite(amount)&&amount>0);
+                const title=publicDisplayName(plan.name,trial);
+                const features=planFeatureLabels(plan);
+                const perStudent=plan.metadata?.pricing&&plan.metadata.pricing.mode!=="fixed";
+                return <article key={plan.id} className="ps-plan-panel flex flex-col">
+                  <h4 className="text-xl font-semibold">{title}</h4>
+                  <p className="mt-3 text-sm">{trial?"Try the Cloud experience with a published trial.":"A Cloud subscription for your school’s everyday work."}</p>
+                  <div className="mt-5">
+                    <strong className="text-3xl font-semibold tracking-tight">{overLimit?"Over capacity":available?formatMoney(amount,plan.currency||"GHS"):"Pricing unavailable"}</strong>
+                    {available&&!overLimit&&<span className="ml-2 text-xs">{trial?"trial access":perStudent?`/ ${plan.metadata?.pricing?.billingPeriod||"termly"}`:`/ ${billingCycleLabel(billingCycle)}`}</span>}
                   </div>
-
-                  <div className="relative z-10 mt-16 grid grid-cols-2 gap-3">
-                    {[
-                      ["Records", "Students · Staff · Classes"],
-                      ["Academics", "Assessment · Reports"],
-                      ["Operations", "Attendance · Identity"],
-                      ["People", "Role-based workspaces"],
-                    ].map(([title, detail]) => (
-                      <div
-                        key={title}
-                        className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-zinc-900"
-                      >
-                        <div className="h-1.5 w-8 rounded-full bg-[#2f6fed]" />
-                        <p className="mt-3 text-sm font-semibold">{title}</p>
-                        <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-                          {detail}
-                        </p>
-                      </div>
-                    ))}
+                  <div className="mt-5 grid grid-cols-2 gap-2">
+                    <PlanLimit value={plan.maxStudents} label="student places"/>
+                    <PlanLimit value={plan.maxBranches} label="branches"/>
                   </div>
-
-                  <div className="mt-5 rounded-2xl border border-dashed border-zinc-300 bg-white/70 px-4 py-3 text-center text-xs leading-5 text-zinc-500 backdrop-blur dark:border-white/15 dark:bg-white/3 dark:text-zinc-400">
-                    Individual portals use the same protected data foundation while presenting role-appropriate tools.
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section
-        id="capabilities"
-        className="relative z-10 border-y border-zinc-200 bg-zinc-50/80 dark:border-white/10 dark:bg-white/2.5"
-      >
-        <div className="mx-auto w-full max-w-7xl px-5 py-24 sm:px-8">
-          <div className="max-w-2xl">
-            <p className="text-sm font-semibold text-[#2f6fed]">
-              A connected operating system for schools
-            </p>
-            <h2 className="mt-3 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
-              Powerful where it matters. Quiet where it should be.
-            </h2>
-            <p className="mt-5 text-lg leading-8 text-zinc-600 dark:text-zinc-300">
-              Eleeveon is designed to reduce repeated work, preserve school
-              identity and make complex operations feel clear across devices
-              and roles.
-            </p>
-          </div>
-
-          <div className="mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {CAPABILITIES.map((capability) => (
-              <article
-                key={capability.title}
-                className="group rounded-3xl border border-zinc-200 bg-white p-6 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-zinc-950/5 dark:border-white/10 dark:bg-zinc-900/70"
-              >
-                <div className="grid h-11 w-11 place-items-center rounded-2xl bg-zinc-100 text-xl font-semibold transition group-hover:scale-105 dark:bg-white/10">
-                  {capability.icon}
-                </div>
-                <h3 className="mt-6 text-lg font-semibold">
-                  {capability.title}
-                </h3>
-                <p className="mt-3 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-                  {capability.description}
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section
-        id="workspaces"
-        className="relative z-10 mx-auto w-full max-w-7xl px-5 py-24 sm:px-8"
-      >
-        <div className="grid gap-14 lg:grid-cols-[0.8fr_1.2fr]">
-          <div>
-            <p className="text-sm font-semibold text-[#2f6fed]">
-              One platform, focused workspaces
-            </p>
-            <h2 className="mt-3 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
-              Everyone sees what helps them move forward.
-            </h2>
-            <p className="mt-5 text-lg leading-8 text-zinc-600 dark:text-zinc-300">
-              The platform shares one trusted data foundation while giving each
-              role a cleaner, more relevant experience.
-            </p>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            {WORKSPACES.map((workspace, index) => (
-              <article
-                key={workspace.label}
-                className="flex items-center gap-4 rounded-3xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900/60"
-              >
-                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-zinc-100 text-sm font-semibold text-zinc-500 dark:bg-white/10 dark:text-zinc-300">
-                  {String(index + 1).padStart(2, "0")}
-                </div>
-                <div>
-                  <h3 className="font-semibold">{workspace.label}</h3>
-                  <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                    {workspace.detail}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-
-      <section className="relative z-10 border-y border-zinc-200 bg-zinc-950 text-white dark:border-white/10 dark:bg-white dark:text-zinc-950">
-        <div className="mx-auto w-full max-w-7xl px-5 py-24 sm:px-8">
-          <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:items-end">
-            <div>
-              <p className="text-sm font-semibold text-blue-300 dark:text-[#2f6fed]">
-                Own it your way
-              </p>
-              <h2 className="mt-3 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
-                Choose how your school uses Eleeveon.
-              </h2>
-              <p className="mt-5 max-w-xl text-lg leading-8 text-white/70 dark:text-zinc-600">
-                Begin with connected cloud services, keep essential work
-                available offline, or discuss a version-locked desktop licence.
-                Your school can move forward without rebuilding its records.
-              </p>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-3">
-              {[
-                {
-                  label: "Cloud",
-                  title: "Connected everywhere",
-                  description:
-                    "Continuous updates, protected backup, remote access and connected portals.",
-                  points: ["Subscription", "Automatic updates", "Remote access"],
-                },
-                {
-                  label: "Desktop",
-                  title: "Own a fixed version",
-                  description:
-                    "A version-locked, capacity-limited installation for schools that prefer a one-time licence.",
-                  points: ["One-time licence", "Fixed version", "Paid upgrades"],
-                },
-                {
-                  label: "Hybrid",
-                  title: "Offline strength, cloud reach",
-                  description:
-                    "Keep working locally and synchronize safely when a connection becomes available.",
-                  points: ["Offline-first", "Cloud synchronization", "Migration-ready"],
-                },
-              ].map((option) => (
-                <article
-                  key={option.label}
-                  className="rounded-3xl border border-white/15 bg-white/7 p-6 backdrop-blur dark:border-zinc-200 dark:bg-zinc-50"
-                >
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-300 dark:text-[#2f6fed]">
-                    {option.label}
-                  </p>
-                  <h3 className="mt-3 text-xl font-semibold">{option.title}</h3>
-                  <p className="mt-3 text-sm leading-6 text-white/65 dark:text-zinc-600">
-                    {option.description}
-                  </p>
-                  <ul className="mt-5 space-y-2 text-sm text-white/80 dark:text-zinc-700">
-                    {option.points.map((point) => (
-                      <li key={point} className="flex items-center gap-2">
-                        <span className="h-1.5 w-1.5 rounded-full bg-blue-300 dark:bg-[#2f6fed]" />
-                        {point}
-                      </li>
-                    ))}
-                  </ul>
-                </article>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-10 rounded-3xl border border-white/15 bg-white/7 p-5 text-sm leading-6 text-white/70 dark:border-zinc-200 dark:bg-zinc-50 dark:text-zinc-600">
-            Select an Independent licence in the available purchase options to review its
-            one-time package and sign in or register. Cloud subscriptions retain
-            the existing payment flow. Independent licence payments remain
-            unavailable until verified perpetual checkout and installer delivery are ready.
-          </div>
-        </div>
-      </section>
-
-      <section
-        id="pricing"
-        className="relative z-10 border-y border-zinc-200 bg-zinc-50/80 dark:border-white/10 dark:bg-white/2.5"
-      >
-        <div className="mx-auto w-full max-w-7xl px-5 py-24 sm:px-8">
-          <div className="grid gap-10 lg:grid-cols-[1fr_auto] lg:items-end">
-            <div className="max-w-3xl">
-              <p className="text-sm font-semibold text-[#2f6fed]">Pricing</p>
-              <h2 className="mt-3 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
-                One core platform. A price that grows with your school.
-              </h2>
-              <p className="mt-5 text-lg leading-8 text-zinc-600 dark:text-zinc-300">
-                Choose by student capacity and branch needs. Every package keeps the
-                same connected Eleeveon foundation, while deployment features
-                such as offline access and cloud backup remain clearly shown
-                for each plan.
-              </p>
-            </div>
-
-            {(!hasPublishedConfigurations||plans.length>0)&&<div className="inline-flex w-full rounded-full border border-zinc-200 bg-white p-1 shadow-sm sm:w-auto dark:border-white/10 dark:bg-zinc-900">
-              {(["termly", "monthly", "yearly"] as BillingCycle[]).map((cycle) => (
-                <button
-                  key={cycle}
-                  type="button"
-                  onClick={() => setBillingCycle(cycle)}
-                  className={`flex-1 rounded-full px-5 py-2.5 text-sm font-semibold capitalize transition sm:flex-none ${
-                    billingCycle === cycle
-                      ? "bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
-                      : "text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
-                  }`}
-                >
-                  {cycle === "termly" ? "Termly · 4 months" : cycle}
-                </button>
-              ))}
-            </div>}
-          </div>
-          <PublicPurchaseConfigurator apiBase={API_BASE_URL}/>
-          {hasPublishedConfigurations&&plans.length>0&&<h3 className="mt-10 text-xl font-semibold">Existing packages and checkout</h3>}
-          {(!hasPublishedConfigurations||plans.length>0)&&<div className="mt-8 grid gap-5 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start dark:border-white/10 dark:bg-zinc-900">
-            <div>
-              <label htmlFor="school-student-count" className="block text-sm font-semibold">How many student places would you like to prepay?</label>
-              <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">Choose the student capacity you want to purchase, even before enrolling your first student. The server confirms the final amount at checkout.</p>
-              <div className="mt-4 flex max-w-sm items-center gap-2 rounded-2xl border border-zinc-300 bg-white p-2 shadow-sm dark:border-white/20 dark:bg-zinc-950">
-                <button type="button" aria-label="Remove ten student places" onClick={() => setStudentCount(n => Math.max(1, n - 10))} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-zinc-100 text-xl font-semibold hover:bg-zinc-200 dark:bg-white/10 dark:hover:bg-white/15">−</button>
-                <input id="school-student-count" inputMode="numeric" type="number" min="1" max="1000000" step="1" value={studentCount} onChange={(e) => setStudentCount(Math.max(1, Math.min(1000000, Math.floor(Number(e.target.value) || 1))))} className="min-w-0 flex-1 bg-transparent text-center text-2xl font-semibold outline-none" />
-                <button type="button" aria-label="Add ten student places" onClick={() => setStudentCount(n => Math.min(1000000, n + 10))} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-zinc-100 text-xl font-semibold hover:bg-zinc-200 dark:bg-white/10 dark:hover:bg-white/15">+</button>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2" aria-label="Popular student capacities">
-                {[50, 100, 200, 500].map(quantity => <button type="button" key={quantity} onClick={() => setStudentCount(quantity)} className={`rounded-full border px-4 py-2 text-xs font-semibold transition ${studentCount === quantity ? "border-[#2f6fed] bg-[#2f6fed] text-white" : "border-zinc-200 hover:border-[#2f6fed] dark:border-white/15"}`}>{quantity}</button>)}
-              </div>
-              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">Indicative price only. You can prepay before enrolling students. Your allowance activates only after the backend verifies payment.</p>
-            </div>
-            <div className="rounded-2xl border border-[#2f6fed]/20 bg-[#2f6fed]/5 p-5 dark:border-[#2f6fed]/30 dark:bg-[#2f6fed]/10" aria-live="polite" aria-atomic="true">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#2f6fed]">Your instant quotation</p>
-              {plansLoading ? (
-                <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">Loading current subscription prices…</p>
-              ) : plansError ? (
-                <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">Live quotations are unavailable right now. {plansError}</p>
-              ) : (
-                (() => {
-                  const studentPricedPlans = plans.filter(plan => plan.licenseModel === "subscription" && ["per_student", "tiered"].includes(plan.metadata?.pricing?.mode || ""));
-                  if (!studentPricedPlans.length) return <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-300">No student-priced Cloud subscription is currently published. See the packages below for other options.</p>;
-                  return <div className="mt-3 space-y-3">{studentPricedPlans.map(plan => {
-                    const exceedsLimit = plan.maxStudents != null && studentCount > plan.maxStudents;
-                    const amount = exceedsLimit ? null : publicAmount(plan, billingCycle, studentCount);
-                    return <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/70 pb-3 last:border-0 last:pb-0 dark:border-white/10">
-                      <div><p className="text-sm font-semibold">{plan.name}</p><p className="text-xs text-zinc-500 dark:text-zinc-400">{studentCount.toLocaleString()} students · {plan.metadata?.pricing?.billingPeriod || "termly"}</p></div>
-                      <strong className="text-2xl font-semibold tracking-tight">{amount === null ? "Over limit" : formatMoney(amount, plan.currency || "GHS")}</strong>
-                    </div>;
-                  })}</div>;
-                })()
-              )}
-              <a href="#published-packages" className="mt-4 inline-flex text-sm font-semibold text-[#2f6fed] hover:underline">Compare all package benefits ↓</a>
-            </div>
-          </div>}
-
-          <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {PLATFORM_BENEFITS.map((benefit, index) => (
-              <article
-                key={benefit.title}
-                className="rounded-3xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900/70"
-              >
-                <div className="grid h-9 w-9 place-items-center rounded-xl bg-zinc-100 text-xs font-semibold text-zinc-500 dark:bg-white/10 dark:text-zinc-300">
-                  {String(index + 1).padStart(2, "0")}
-                </div>
-                <h3 className="mt-5 font-semibold">{benefit.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                  {benefit.description}
-                </p>
-              </article>
-            ))}
-          </div>
-
-          <div id="published-packages" className="scroll-mt-24" />
-          {plansLoading ? (
-            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {Array.from({
-                length: pricingCardsPerPage,
-              }).map((_, item) => (
-                <div
-                  key={item}
-                  className="h-150 animate-pulse rounded-4xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900"
-                />
-              ))}
-            </div>
-          ) : plansError ? (
-            <div className="mt-12 rounded-3xl border border-amber-200 bg-amber-50 p-6 text-amber-950 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-100">
-              <h3 className="font-semibold">
-                Pricing is temporarily unavailable
-              </h3>
-              <p className="mt-2 text-sm leading-6 opacity-80">
-                {plansError} You can still enter Eleeveon Schools and
-                contact the team about the right package.
-              </p>
-            </div>
-          ) : plans.length ? (
-            <div className="mt-12">
-              <div className="relative">
-                {pricingPageCount > 1 ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        goToPricingPage(safePricingPage - 1)
-                      }
-                      aria-label="Show previous pricing packages"
-                      className="absolute left-0 top-1/2 z-20 hidden h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-zinc-200 bg-white text-xl shadow-lg transition hover:-translate-x-1/2 hover:-translate-y-[54%] hover:bg-zinc-50 lg:grid dark:border-white/10 dark:bg-zinc-900 dark:hover:bg-zinc-800"
-                    >
-                      ‹
+                  {features.length>0&&<ul className="ps-benefits !mt-5">{features.map(feature=><li key={feature}>{feature}</li>)}</ul>}
+                  <div className="mt-auto pt-6">
+                    <button type="button" className="ps-primary w-full disabled:cursor-not-allowed disabled:opacity-50" disabled={overLimit||!available} onClick={()=>openPublicSignup(plan)}>
+                      {overLimit?"Exceeds published capacity":!available?"Pricing not available":trial?"Start free trial":"Choose plan"} <ArrowIcon/>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        goToPricingPage(safePricingPage + 1)
-                      }
-                      aria-label="Show next pricing packages"
-                      className="absolute right-0 top-1/2 z-20 hidden h-11 w-11 translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-zinc-200 bg-white text-xl shadow-lg transition hover:translate-x-1/2 hover:-translate-y-[54%] hover:bg-zinc-50 lg:grid dark:border-white/10 dark:bg-zinc-900 dark:hover:bg-zinc-800"
-                    >
-                      ›
-                    </button>
-                  </>
-                ) : null}
-
-                <div
-                  className={`grid items-stretch gap-5 transition-all duration-300 ${
-                    pricingCardsPerPage === 3
-                      ? "lg:grid-cols-3"
-                      : pricingCardsPerPage === 2
-                        ? "sm:grid-cols-2"
-                        : "grid-cols-1"
-                  }`}
-                >
-                  {visiblePricingPlans.map((plan) => {
-                    const index = plans.findIndex(
-                      (item) => item.id === plan.id,
-                    );
-                    const features = planFeatureLabels(plan);
-                    const price = publicAmount(plan, billingCycle, studentCount);
-                    const studentPriced = plan.metadata?.pricing?.mode && plan.metadata.pricing.mode !== "fixed";
-                    const specialPurchase = plan.licenseModel === "perpetual";
-                    const trial = plan.licenseModel === "trial";
-                    const availableOnline = ["eleeveon_cloud", "connected"].includes(plan.deploymentMode || "") && !specialPurchase && (plan.maxStudents == null || studentCount <= plan.maxStudents);
-                    const currency = plan.currency || "GHS";
-                    const monthlyPrice = Number(
-                      plan.priceMonthly || 0,
-                    );
-                    const termlyPrice = planPrice(
-                      plan,
-                      "termly",
-                    );
-                    const yearlyPrice = Number(
-                      plan.priceYearly || 0,
-                    );
-                    const termlySaving =
-                      monthlyPrice * 4 - termlyPrice;
-                    const yearlySaving =
-                      monthlyPrice * 12 - yearlyPrice;
-                    const recommended =
-                      plan.metadata?.recommended === true ||
-                      index === Math.min(1, plans.length - 1);
-
-                    return (
-                      <article
-                        key={plan.id}
-                        className={`relative flex min-h-full flex-col overflow-hidden rounded-4xl border bg-white p-6 transition duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-zinc-950/8 dark:bg-zinc-900 ${
-                          recommended
-                            ? "border-[#2f6fed] shadow-xl shadow-[#2f6fed]/10"
-                            : "border-zinc-200 dark:border-white/10"
-                        }`}
-                      >
-                        {recommended ? (
-                          <div className="absolute right-5 top-5 rounded-full bg-[#2f6fed] px-3 py-1 text-xs font-semibold text-white">
-                            {plan.metadata?.badge || "Popular"}
-                          </div>
-                        ) : null}
-
-                        <div className="pr-20">
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2f6fed]">
-                            {packageLabel(plan)} · {plan.code}
-                          </p>
-                          <h3 className="mt-3 text-2xl font-semibold tracking-tight">
-                            {plan.name}
-                          </h3>
-                        </div>
-
-                        <p className="mt-4 min-h-18 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                          {plan.description ||
-                            "A flexible Eleeveon Schools package designed around your school’s size and operational needs."}
-                        </p>
-
-                        <div className="mt-5 flex flex-wrap gap-2">
-                          <span className="rounded-full bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-700 dark:bg-white/10 dark:text-zinc-200">
-                            {planFeatureEnabled(plan, "offlineSync")
-                              ? planFeatureEnabled(plan, "cloudBackup")
-                                ? "Hybrid-ready"
-                                : "Offline-enabled"
-                              : "Cloud-connected"}
-                          </span>
-                          {planFeatureEnabled(plan, "cloudBackup") ? (
-                            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#2f6fed] dark:bg-blue-500/10 dark:text-blue-300">
-                              Protected cloud backup
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div className="mt-6">
-                          <div className="flex items-end gap-2">
-                            <strong className="text-4xl font-semibold tracking-tighter">
-                              {formatMoney(price, currency)}
-                            </strong>
-                            <span className="pb-1 text-sm text-zinc-500 dark:text-zinc-400">
-                              {specialPurchase ? "one-time purchase" : trial ? "trial access" : studentPriced ? `/${plan.metadata?.pricing?.billingPeriod || "termly"}` : `/${billingCycleLabel(billingCycle)}`}
-                            </span>
-                          </div>
-
-                          {!studentPriced && !specialPurchase && !trial && billingCycle === "termly" &&
-                          termlySaving > 0 ? (
-                            <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                              Save{" "}
-                              {formatMoney(
-                                termlySaving,
-                                currency,
-                              )}{" "}
-                              compared with four monthly payments.
-                            </p>
-                          ) : !studentPriced && !specialPurchase && !trial && billingCycle === "yearly" &&
-                            yearlySaving > 0 ? (
-                            <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                              Save{" "}
-                              {formatMoney(
-                                yearlySaving,
-                                currency,
-                              )}{" "}
-                              compared with twelve monthly payments.
-                            </p>
-                          ) : (
-                            <p className="mt-2 text-xs text-zinc-400">
-                              One clear price for the enabled Eleeveon capabilities.
-                            </p>
-                          )}
-                        </div>
-
-                        {studentPriced ? <div className="mt-3 text-xs leading-5 text-zinc-500 dark:text-zinc-400"><p>Estimate for {studentCount.toLocaleString()} students · {plan.metadata?.pricing?.mode === "tiered" ? "progressive tiers" : "flat student rate"}. Final amount is confirmed by Eleeveon.</p>{plan.metadata?.pricing?.mode === "per_student" ? <p>GH₵{plan.metadata.pricing.perStudentRate} per student · minimum GH₵{plan.metadata.pricing.minimumAmount || 0}</p> : <p>{(plan.metadata?.pricing?.tiers || []).map(t => `${t.upTo == null ? "Additional students" : `Up to ${t.upTo}`} at GH₵${t.unitPrice}`).join(" · ")}</p>}</div> : null}
-                        {trial ? <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">Trial duration: {Number(plan.metadata?.trialDays || 14)} days. No upfront payment.</p> : null}
-                        <div className="mt-6 grid grid-cols-3 gap-2">
-                          <PlanLimit
-                            value={plan.maxStudents}
-                            label="students"
-                          />
-                          <PlanLimit
-                            value={plan.maxBranches}
-                            label="branches"
-                          />
-                          <PlanLimit
-                            value={plan.maxUsers}
-                            label="users"
-                          />
-                        </div>
-
-                        <div className="mt-7 border-t border-zinc-200 pt-6 dark:border-white/10">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-zinc-400">
-                            Included in this package
-                          </p>
-
-                          <ul className="mt-4 space-y-3">
-                            {features
-                              .slice(0, 10)
-                              .map((feature) => (
-                                <li
-                                  key={feature}
-                                  className="flex gap-3 text-sm leading-5 text-zinc-700 dark:text-zinc-200"
-                                >
-                                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
-                                    ✓
-                                  </span>
-                                  <span>{feature}</span>
-                                </li>
-                              ))}
-                          </ul>
-
-                          {features.length > 10 ? (
-                            <p className="mt-4 text-xs font-semibold text-[#2f6fed]">
-                              +{features.length - 10} more included
-                              capabilities
-                            </p>
-                          ) : null}
-                        </div>
-
-                        <div className="mt-auto pt-7">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (specialPurchase || availableOnline) {
-                                // Collect an account first; the selected plan is passed to the correct checkout.
-                                openPublicSignup(plan);
-                              }
-                            }}
-                            disabled={!availableOnline && !specialPurchase}
-                            className={`inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition hover:-translate-y-0.5 ${
-                              recommended
-                                ? "bg-[#2f6fed] text-white hover:bg-[#245ed0] disabled:opacity-50"
-                                : "bg-zinc-950 text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
-                            }`}
-                          >
-                            {specialPurchase ? `Choose ${plan.name}` : availableOnline ? (trial ? "Start free trial" : `Choose ${plan.name}`) : (studentPriced ? "Contact Eleeveon for capacity" : "Installation enquiry — coming soon")}
-                            <ArrowIcon />
-                          </button>
-                          <p className="mt-3 text-center text-xs text-zinc-400">
-                            {specialPurchase ? "Create an Owner account to review independent activation. Licence purchase requires verified checkout." : availableOnline ? "Create an owner account to continue." : "This package is visible for comparison; online purchase is not yet enabled."}
-                          </p>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {pricingPageCount > 1 ? (
-                <div className="mt-7 flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      goToPricingPage(safePricingPage - 1)
-                    }
-                    aria-label="Previous pricing page"
-                    className="mr-2 grid h-9 w-9 place-items-center rounded-full border border-zinc-200 bg-white text-lg shadow-sm transition hover:bg-zinc-50 lg:hidden dark:border-white/10 dark:bg-zinc-900 dark:hover:bg-zinc-800"
-                  >
-                    ‹
-                  </button>
-
-                  {Array.from({
-                    length: pricingPageCount,
-                  }).map((_, page) => (
-                    <button
-                      key={page}
-                      type="button"
-                      onClick={() =>
-                        goToPricingPage(page)
-                      }
-                      aria-label={`Show pricing page ${page + 1}`}
-                      aria-current={
-                        safePricingPage === page
-                          ? "true"
-                          : undefined
-                      }
-                      className={`h-2.5 rounded-full transition-all ${
-                        safePricingPage === page
-                          ? "w-8 bg-[#2f6fed]"
-                          : "w-2.5 bg-zinc-300 hover:bg-zinc-400 dark:bg-zinc-700 dark:hover:bg-zinc-600"
-                      }`}
-                    />
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      goToPricingPage(safePricingPage + 1)
-                    }
-                    aria-label="Next pricing page"
-                    className="ml-2 grid h-9 w-9 place-items-center rounded-full border border-zinc-200 bg-white text-lg shadow-sm transition hover:bg-zinc-50 lg:hidden dark:border-white/10 dark:bg-zinc-900 dark:hover:bg-zinc-800"
-                  >
-                    ›
-                  </button>
-                </div>
-              ) : null}
-
-              <p className="mt-3 text-center text-xs text-zinc-400">
-                {pricingCardsPerPage === 1
-                  ? "Use the dots or arrows to view each package."
-                  : pricingCardsPerPage === 2
-                    ? "Two packages are shown at a time."
-                    : "Three packages are shown at a time."}
-              </p>
+                  </div>
+                </article>;
+              })}
             </div>
-          ) : hasPublishedConfigurations ? null : (
-            <div className="mt-12 rounded-3xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-white/15 dark:bg-zinc-900">
-              <h3 className="font-semibold">
-                Packages are being prepared
-              </h3>
-              <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-                Active subscription plans will appear here
-                automatically when they are published from the
-                developer workspace.
-              </p>
-            </div>
-          )}
-
-          <div className="mt-10 grid gap-4 rounded-4xl border border-zinc-200 bg-white p-6 lg:grid-cols-[1fr_auto] lg:items-center dark:border-white/10 dark:bg-zinc-900">
-            <div>
-              <h3 className="text-xl font-semibold">
-                Start with the school you have today.
-              </h3>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                Choose according to current enrolment and branch count. You can move
-                upward later without recreating students, users, assessments
-                or reports.
-              </p>
-            </div>
-            <Link
-              href="/login"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-zinc-300 px-5 text-sm font-semibold transition hover:bg-zinc-50 dark:border-white/15 dark:hover:bg-white/5"
-            >
-              Open Eleeveon Schools
-              <ArrowIcon />
-            </Link>
+            <p className="mt-4 text-sm">Prices are indicative until confirmed by the existing server checkout. Student allowance activates only after the backend verifies payment.</p>
+          </>}
+          {!plansLoading&&!plansError&&!hasPublishedConfigurations&&!hasLegacyPlans&&<p className="ps-plan-panel mt-5">No additional Cloud packages are currently published. Check the configuration options above or sign in to your existing account.</p>}
+          <div className="ps-plan-panel mt-10 flex flex-wrap items-center justify-between gap-4">
+            <div><h3 className="text-xl font-semibold">Already using Eleeveon Schools?</h3><p className="mt-2 text-sm">Open the workspace you know.</p></div>
+            <Link className="ps-secondary" href="/login">Sign in <ArrowIcon/></Link>
           </div>
         </div>
       </section>
 
-
-
-      <footer className="relative z-10 border-t border-zinc-200 dark:border-white/10">
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-3">
-            <GridMark />
-            <div>
-              <p className="text-sm font-semibold">Eleeveon Systems</p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Technology for learning, creation and exploration.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-5 text-sm text-zinc-500 dark:text-zinc-400">
-            <a
-              href="https://eleeveon.com"
-              className="hover:text-zinc-950 dark:hover:text-white"
-            >
-              Eleeveon
-            </a>
-            <a href="https://eleeveon.com/products" className="hover:text-zinc-950 dark:hover:text-white">All products</a>
-            <a href="https://eleeveon.com/about" className="hover:text-zinc-950 dark:hover:text-white">About Eleeveon</a>
-            <a href="https://eleeveon.com/downloads" className="hover:text-zinc-950 dark:hover:text-white">Downloads</a>
-            <a
-              href="#pricing"
-              className="hover:text-zinc-950 dark:hover:text-white"
-            >
-              Pricing
-            </a>
-            <span>© {currentYear} Eleeveon Systems</span>
-          </div>
+      <footer className="ps-footer">
+        <div className="ps-wrap flex flex-col gap-6 py-9 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-3"><GridMark/><div><strong className="text-sm">Eleeveon Schools</strong><p className="text-xs">A product of Eleeveon Systems</p></div></div>
+          <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm"><a href="#capabilities">Reports</a><a href="#pricing">Cloud pricing</a><Link href="/login">Sign in</Link><a href="https://eleeveon.com">About Eleeveon</a><span>© {currentYear} Eleeveon Systems</span></nav>
         </div>
       </footer>
 
@@ -1641,10 +728,10 @@ export default function Home() {
                   id="public-signup-title"
                   className="mt-2 text-2xl font-semibold tracking-tight"
                 >
-                  Start with {signupPlan.name}
+                  Start with {publicDisplayName(signupPlan.name,signupPlan.licenseModel==="trial")}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                  Your selected package will be kept when creating your Owner account. Paid subscriptions require confirmed payment; independent licences require their own verified purchase and activation. You do not have to activate a Free Trial first.
+                  Your selected Cloud package will be kept when creating your Owner account. Paid subscriptions require confirmed payment. You do not need to start a trial first.
                 </p>
               </div>
 
@@ -1664,14 +751,14 @@ export default function Home() {
                 <span className="block text-[10px] uppercase tracking-wide text-zinc-400">
                   Package
                 </span>
-                <strong className="mt-1 block text-sm">{signupPlan.name}</strong>
+                <strong className="mt-1 block text-sm">{publicDisplayName(signupPlan.name,signupPlan.licenseModel==="trial")}</strong>
               </div>
               <div>
                 <span className="block text-[10px] uppercase tracking-wide text-zinc-400">
                   Billing
                 </span>
                 <strong className="mt-1 block text-sm capitalize">
-                  {signupPlan.licenseModel === "perpetual" ? "One-time" : signupPlan.metadata?.pricing?.billingPeriod || billingCycle}
+                  {signupPlan.licenseModel==="trial"?"Trial":signupPlan.metadata?.pricing?.billingPeriod || billingCycle}
                 </strong>
               </div>
               <div>
@@ -1687,7 +774,7 @@ export default function Home() {
               </div>
             </div>
 
-            {signupPlan.metadata?.pricing && signupPlan.metadata.pricing.mode !== "fixed" ? (
+            {signupPlan.licenseModel!=="trial" && signupPlan.metadata?.pricing && signupPlan.metadata.pricing.mode !== "fixed" ? (
               <div className="mt-4 rounded-2xl border border-[#2f6fed]/20 bg-[#2f6fed]/5 p-4 dark:bg-[#2f6fed]/10">
                 <p className="text-xs font-semibold text-[#2f6fed]">Prepaid student allowance</p>
                 <p className="mt-1 text-2xl font-semibold">{studentCount.toLocaleString()} places</p>
@@ -1810,9 +897,7 @@ export default function Home() {
             >
               {signupLoading
                 ? "Creating your account..."
-                : signupPlan.licenseModel === "perpetual"
-                  ? "Create Owner account and review licence"
-                  : Number(publicAmount(signupPlan, billingCycle, studentCount)) > 0
+                : Number(publicAmount(signupPlan, billingCycle, studentCount)) > 0
                   ? "Create Owner account and continue to checkout"
                   : "Create Owner account and continue"}
               {!signupLoading ? <ArrowIcon /> : null}
@@ -1822,7 +907,7 @@ export default function Home() {
 
             <p className="mt-3 text-center text-xs leading-5 text-zinc-400">
               Already registered?{" "}
-              <Link href={signupPlan.licenseModel === "perpetual" ? `/login?independentPlanId=${encodeURIComponent(signupPlan.id)}` : "/login"} className="font-semibold text-[#2f6fed]">
+              <Link href="/login" className="font-semibold text-[#2f6fed]">
                 Sign in
               </Link>{" "}
               and choose the package from your owner workspace.

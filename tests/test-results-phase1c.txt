@@ -1,0 +1,310 @@
+TAP version 13
+# Subtest: four required and two best yield 12
+ok 1 - four required and two best yield 12
+  ---
+  duration_ms: 5.067518
+  type: 'test'
+  ...
+# Subtest: three required and three best configurable
+ok 2 - three required and three best configurable
+  ---
+  duration_ms: 0.421896
+  type: 'test'
+  ...
+# Subtest: highest percentage mean
+ok 3 - highest percentage mean
+  ---
+  duration_ms: 0.838473
+  type: 'test'
+  ...
+# Subtest: missing option is incomplete, not a misleading aggregate
+ok 4 - missing option is incomplete, not a misleading aggregate
+  ---
+  duration_ms: 0.335524
+  type: 'test'
+  ...
+# Subtest: absence differs from zero
+ok 5 - absence differs from zero
+  ---
+  duration_ms: 0.242438
+  type: 'test'
+  ...
+# Subtest: duplicate subject cannot be counted twice
+ok 6 - duplicate subject cannot be counted twice
+  ---
+  duration_ms: 0.528855
+  type: 'test'
+  ...
+# Subtest: duplicate result rejected
+ok 7 - duplicate result rejected
+  ---
+  duration_ms: 0.207956
+  type: 'test'
+  ...
+# Subtest: invalid best count rejected
+ok 8 - invalid best count rejected
+  ---
+  duration_ms: 0.183667
+  type: 'test'
+  ...
+# Subtest: ties follow configured order
+ok 9 - ties follow configured order
+  ---
+  duration_ms: 1.285516
+  type: 'test'
+  ...
+# Subtest: branch recipients exclude inactive
+ok 10 - branch recipients exclude inactive
+  ---
+  duration_ms: 1.18911
+  type: 'test'
+  ...
+# Subtest: whole class and multiple classes
+ok 11 - whole class and multiple classes
+  ---
+  duration_ms: 0.423284
+  type: 'test'
+  ...
+# Subtest: selected student recipients
+ok 12 - selected student recipients
+  ---
+  duration_ms: 0.496984
+  type: 'test'
+  ...
+# Subtest: reject stale or unknown student
+ok 13 - reject stale or unknown student
+  ---
+  duration_ms: 0.285315
+  type: 'test'
+  ...
+# Subtest: partial receipts and reversals
+ok 14 - partial receipts and reversals
+  ---
+  duration_ms: 0.452499
+  type: 'test'
+  ...
+# Subtest: waived requirement and overdelivery
+ok 15 - waived requirement and overdelivery
+  ---
+  duration_ms: 0.143976
+  type: 'test'
+  ...
+# Subtest: duplicate reversal rejected
+ok 16 - duplicate reversal rejected
+  ---
+  duration_ms: 0.436311
+  type: 'test'
+  ...
+# Subtest: candidate store indexes valid and tenant scoped
+ok 17 - candidate store indexes valid and tenant scoped
+  ---
+  duration_ms: 2.788001
+  type: 'test'
+  ...
+# Subtest: released Cloud v1/v2/v3 and Independent v1 maps unchanged byte-for-byte in canonical representation
+ok 18 - released Cloud v1/v2/v3 and Independent v1 maps unchanged byte-for-byte in canonical representation
+  ---
+  duration_ms: 199.998474
+  type: 'test'
+  ...
+# Subtest: Cloud v4 adds exactly the 17 candidate stores without removing or changing old stores
+ok 19 - Cloud v4 adds exactly the 17 candidate stores without removing or changing old stores
+  ---
+  duration_ms: 29.017464
+  type: 'test'
+  ...
+# Subtest: Cloud version registrations preserve hierarchy upgrade on v3 only
+ok 20 - Cloud version registrations preserve hierarchy upgrade on v3 only
+  ---
+  duration_ms: 12.111002
+  type: 'test'
+  ...
+# Subtest: Independent v1 remains active; candidate v2 only adds the 17 stores and is never registered
+ok 21 - Independent v1 remains active; candidate v2 only adds the 17 stores and is never registered
+  ---
+  duration_ms: 24.998527
+  type: 'test'
+  ...
+# Subtest: all 17 staging stores registered for Cloud, excluded from Independent and blocked from push/pull/bootstrap
+ok 22 - all 17 staging stores registered for Cloud, excluded from Independent and blocked from push/pull/bootstrap
+  ---
+  duration_ms: 3.183271
+  type: 'test'
+  ...
+# Subtest: legacy preview retains receipts, source identity and quantities without mutating inputs
+ok 23 - legacy preview retains receipts, source identity and quantities without mutating inputs
+  ---
+  duration_ms: 1.403232
+  type: 'test'
+  ...
+# Subtest: monetary charges and deleted items are not converted
+ok 24 - monetary charges and deleted items are not converted
+  ---
+  duration_ms: 0.549096
+  type: 'test'
+  ...
+# Subtest: other branch items are not exposed and other branch invoices do not authorize a receipt
+ok 25 - other branch items are not exposed and other branch invoices do not authorize a receipt
+  ---
+  duration_ms: 0.253562
+  type: 'test'
+  ...
+# Subtest: inconsistent receipt count blocks automatic conversion
+ok 26 - inconsistent receipt count blocks automatic conversion
+  ---
+  duration_ms: 1.933996
+  type: 'test'
+  ...
+# Subtest: malformed and missing history is reported rather than invented
+ok 27 - malformed and missing history is reported rather than invented
+  ---
+  duration_ms: 1.086528
+  type: 'test'
+  ...
+# Subtest: duplicate ids and missing academic scope require reconciliation
+ok 28 - duplicate ids and missing academic scope require reconciliation
+  ---
+  duration_ms: 0.424481
+  type: 'test'
+  ...
+# Subtest: empty account scope rejected
+ok 29 - empty account scope rejected
+  ---
+  duration_ms: 0.470334
+  type: 'test'
+  ...
+# Subtest: actual released Independent layout can be rehearsed as strictly additive
+ok 30 - actual released Independent layout can be rehearsed as strictly additive
+  ---
+  duration_ms: 98.227064
+  type: 'test'
+  ...
+# Subtest: same 17 candidate tables on browser, server and schema; all blocked from generic sync
+ok 31 - same 17 candidate tables on browser, server and schema; all blocked from generic sync
+  ---
+  duration_ms: 3.208194
+  type: 'test'
+  ...
+# Subtest: inactive or different authenticated membership denied
+ok 32 - inactive or different authenticated membership denied
+  ---
+  duration_ms: 0.729822
+  type: 'test'
+  ...
+# Subtest: teacher sees only linked subject and candidate; zero score valid
+ok 33 - teacher sees only linked subject and candidate; zero score valid
+  ---
+  duration_ms: 1.272919
+  type: 'test'
+  ...
+# Subtest: teacher cannot see or write any finance record
+ok 34 - teacher cannot see or write any finance record
+  ---
+  duration_ms: 0.585093
+  type: 'test'
+  ...
+# Subtest: teacher cannot manage assessment configuration or computed reports
+ok 35 - teacher cannot manage assessment configuration or computed reports
+  ---
+  duration_ms: 0.436918
+  type: 'test'
+  ...
+# Subtest: branch admin scope restricted to exact account, school and branch
+ok 36 - branch admin scope restricted to exact account, school and branch
+  ---
+  duration_ms: 0.266224
+  type: 'test'
+  ...
+# Subtest: unassigned teacher cannot read or score
+ok 37 - unassigned teacher cannot read or score
+  ---
+  duration_ms: 1.188038
+  type: 'test'
+  ...
+# Subtest: class teacher can read class results, not enter another subject teacher score
+ok 38 - class teacher can read class results, not enter another subject teacher score
+  ---
+  duration_ms: 0.384892
+  type: 'test'
+  ...
+# Subtest: student enrollment checked by exact class and period
+ok 39 - student enrollment checked by exact class and period
+  ---
+  duration_ms: 0.769307
+  type: 'test'
+  ...
+# Subtest: selected candidates require matching active candidate record
+ok 40 - selected candidates require matching active candidate record
+  ---
+  duration_ms: 1.032842
+  type: 'test'
+  ...
+# Subtest: closed, draft, published, future and expired contexts cannot receive scores
+ok 41 - closed, draft, published, future and expired contexts cannot receive scores
+  ---
+  duration_ms: 0.654237
+  type: 'test'
+  ...
+# Subtest: score bounds and non-scored statuses validated
+ok 42 - score bounds and non-scored statuses validated
+  ---
+  duration_ms: 0.445521
+  type: 'test'
+  ...
+# Subtest: wrong structure, calculated item or ambiguous link fails
+ok 43 - wrong structure, calculated item or ambiguous link fails
+  ---
+  duration_ms: 0.363462
+  type: 'test'
+  ...
+# Subtest: identity cannot be moved and duplicate score IDs rejected
+ok 44 - identity cannot be moved and duplicate score IDs rejected
+  ---
+  duration_ms: 0.285482
+  type: 'test'
+  ...
+# Subtest: assessment display name has no effect on computation permissions
+ok 45 - assessment display name has no effect on computation permissions
+  ---
+  duration_ms: 0.137423
+  type: 'test'
+  ...
+# Subtest: native additive rehearsal preserves old definitions, adds 17 stores, never authorizes activation
+ok 46 - native additive rehearsal preserves old definitions, adds 17 stores, never authorizes activation
+  ---
+  duration_ms: 11.717893
+  type: 'test'
+  ...
+# Subtest: wrong version, missing store, changed index, removed store fail closed
+ok 47 - wrong version, missing store, changed index, removed store fail closed
+  ---
+  duration_ms: 1.783636
+  type: 'test'
+  ...
+# Subtest: read-only inspection rejects missing database without opening it
+ok 48 - read-only inspection rejects missing database without opening it
+  ---
+  duration_ms: 0.360026
+  type: 'test'
+  ...
+# Subtest: read-only inspection refuses upgrade and aborts transaction
+ok 49 - read-only inspection refuses upgrade and aborts transaction
+  ---
+  duration_ms: 0.319323
+  type: 'test'
+  ...
+# Subtest: locked context, subject or previously published score cannot be edited
+ok 50 - locked context, subject or previously published score cannot be edited
+  ---
+  duration_ms: 0.265377
+  type: 'test'
+  ...
+1..50
+# tests 50
+# suites 0
+# pass 50
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 839.83379

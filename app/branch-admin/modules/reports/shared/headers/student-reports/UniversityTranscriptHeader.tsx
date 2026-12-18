@@ -150,11 +150,12 @@ export default function UniversityTranscriptHeader({
             lineHeight: 1.15,
             textTransform: "uppercase",
             letterSpacing: 0.22,
+            ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
           }}
         >
           {title}
           <div style={{ marginTop: 2, fontSize: compact ? 9.6 : 10.2, color: "#4b5563", fontWeight: 760 }}>
-            office of academic records
+            {dataset?.assessmentDocument ? "School assessment results" : "office of academic records"}
           </div>
         </div>
       </div>

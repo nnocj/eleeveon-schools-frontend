@@ -82,6 +82,17 @@ export function formatPercent(
   return formatted === fallback ? fallback : `${formatted}%`;
 }
 
+/** Distinguish exam outcomes from a genuine scored zero. Existing
+ * Continuous cells (without an assessment status) keep their formatting. */
+export function assessmentBroadsheetScore(row:{percentage:number;assessmentOutcomeStatus?:string},percent=false):string {
+  const status=row.assessmentOutcomeStatus;
+  if(status==="incomplete")return "Incomplete";
+  if(status==="absent")return "Absent";
+  if(status==="exempt")return "Exempt";
+  if(status==="not-applicable")return "N/A";
+  return percent?formatPercent(row.percentage,1):formatNumber(row.percentage,1);
+}
+
 export function ordinal(value?: number | null): string {
   if (!value || !Number.isFinite(value)) return "-";
   const mod100 = value % 100;

@@ -216,6 +216,7 @@ export default function BorderedTraditionalHeader({
             lineHeight: 1.1,
             textTransform: "uppercase",
             letterSpacing: 0.42,
+            ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
           }}
         >
           {title}

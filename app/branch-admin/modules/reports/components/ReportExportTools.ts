@@ -266,6 +266,16 @@ function buildPrintLockCss(options: {
       print-color-adjust: exact !important;
     }
 
+    /* Named exam layouts keep the real A4 width but may continue on another
+       sheet for longer subject/paper lists. Never shrink them to fit. */
+    .school-examination-result-page {
+      overflow: visible !important;
+      page-break-inside: auto !important;
+      break-inside: auto !important;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+
     .report-page-break {
       page-break-after: always !important;
       break-after: page !important;

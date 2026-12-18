@@ -123,6 +123,7 @@ export default function SideProfileHeader({
             textTransform: "uppercase",
             letterSpacing: 0.22,
             boxShadow: "0 8px 16px rgba(15,23,42,.13)",
+            ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
           }}
         >
           {title}

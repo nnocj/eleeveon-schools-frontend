@@ -238,6 +238,7 @@ export default function LetterHeadPremiumHeader({
               textTransform: "uppercase",
               letterSpacing: 0.45,
               lineHeight: 1.12,
+              ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
             }}
           >
             {title}

@@ -206,6 +206,7 @@ export default function CompactPrintHeader({
             lineHeight: 1.1,
             textTransform: "uppercase",
             letterSpacing: 0.25,
+            ...(dataset?.assessmentDocument ? { whiteSpace: "normal", overflowWrap: "anywhere", minWidth: 0, maxWidth: "100%" } as const : {}),
           }}
         >
           {title}

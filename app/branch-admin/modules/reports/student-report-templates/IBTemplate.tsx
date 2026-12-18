@@ -19,6 +19,7 @@
  * - it only renders data produced by reports/engine/report-engine.ts
  */
 
+import { AssessmentDocumentDetails, assessmentDocumentTitle, assessmentSubjectPercent } from "../shared/AssessmentDocumentDetails";
 import React, {
   useCallback,
   useEffect,
@@ -260,10 +261,8 @@ export default function IBTemplate({
   const fontFamily = branding.fontFamily || "Arial, sans-serif";
   const reportBackgroundImage = branding.reportCardBackgroundImage || "";
   const reportWatermark = branding.reportCardWatermark || branding.logo || "";
-  const reportSignatureImage =
-    signatures.officialSignatureImage ||
-    branding.reportCardSignatureImage ||
-    "";
+  const reportSignatureImage = dataset.assessmentDocument ? "" :
+    signatures.officialSignatureImage || branding.reportCardSignatureImage || "";
   const studentPhoto = studentInfo.studentPhoto || "";
 
   const pageStyle = createReportPageStyle({
@@ -362,7 +361,7 @@ export default function IBTemplate({
     {
       key: "average",
       label: "Average",
-      value: `${formatNumber(report.average, 1)}%`,
+      value: dataset.assessmentDocument ? formatPercent(report.average, 1, "-") : `${formatNumber(report.average, 1)}%`,
       show: resolvedSettings.showAverage,
     },
     {
@@ -474,7 +473,7 @@ export default function IBTemplate({
           header={header}
           dataset={dataset}
           settings={resolvedSettings}
-          title="International Learner Progress Report"
+          title={assessmentDocumentTitle(dataset, "International Learner Progress Report")}
           compact={compact}
           primaryColor={primary}
           fontFamily={fontFamily}
@@ -685,7 +684,7 @@ export default function IBTemplate({
                       fontWeight: 950,
                     }}
                   >
-                    {formatPercent(subject.percentage, 1, "-")}
+                    {assessmentSubjectPercent(subject)}
                   </td>
                   {resolvedSettings.showGrade && (
                     <td style={{ ...tableStyles.td, textAlign: "center" }}>
@@ -726,6 +725,7 @@ export default function IBTemplate({
           </table>
         </div>
 
+        <AssessmentDocumentDetails dataset={dataset} primary={primary} />
         {summaryCards.length > 0 && (
           <section
             style={{
@@ -1037,8 +1037,8 @@ export default function IBTemplate({
           }}
         >
           <span>
-            Official international academic progress record for{" "}
-            {branding.schoolName}
+            {dataset.assessmentDocument ? dataset.assessmentDocument.statusLabel : <>Official international academic progress record for{" "}
+            {branding.schoolName}</>}
           </span>
           <span>Powered by Eleeveon School Management System</span>
         </footer>

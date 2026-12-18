@@ -9,7 +9,7 @@ import SupportUnreadRuntime from "./components/role-portals/SupportUnreadRuntime
 export const metadata: Metadata = {
   applicationName:"Eleeveon Schools",
   title:{default:"Eleeveon Schools",template:"%s · Eleeveon Schools"},
-  description:"A connected, offline-first school management workspace.",
+  description:"Eleeveon Schools Cloud — school-branded academic reports, focused workspaces, identity cards and financial essentials for schools.",
   manifest:"/manifest.json",
   icons:{icon:[{url:"/favicon.ico"},{url:"/icons/icon-192.png",sizes:"192x192",type:"image/png"},{url:"/icons/icon-512.png",sizes:"512x512",type:"image/png"}],shortcut:"/favicon.ico",apple:[{url:"/apple-touch-icon.png",sizes:"180x180",type:"image/png"}]},
   appleWebApp:{capable:true,statusBarStyle:"black-translucent",title:"Eleeveon Schools"},

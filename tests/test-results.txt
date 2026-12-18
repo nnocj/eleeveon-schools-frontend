@@ -1,0 +1,197 @@
+Strict TypeScript compile: Phase 1A modules, shared registry and legacy preview passed.
+=== Phase 1A ===
+TAP version 13
+# Subtest: four required and two best yield 12
+ok 1 - four required and two best yield 12
+  ---
+  duration_ms: 7.766132
+  type: 'test'
+  ...
+# Subtest: three required and three best configurable
+ok 2 - three required and three best configurable
+  ---
+  duration_ms: 0.324927
+  type: 'test'
+  ...
+# Subtest: highest percentage mean
+ok 3 - highest percentage mean
+  ---
+  duration_ms: 0.220953
+  type: 'test'
+  ...
+# Subtest: missing option is incomplete, not a misleading aggregate
+ok 4 - missing option is incomplete, not a misleading aggregate
+  ---
+  duration_ms: 0.148614
+  type: 'test'
+  ...
+# Subtest: absence differs from zero
+ok 5 - absence differs from zero
+  ---
+  duration_ms: 0.577177
+  type: 'test'
+  ...
+# Subtest: duplicate subject cannot be counted twice
+ok 6 - duplicate subject cannot be counted twice
+  ---
+  duration_ms: 0.326982
+  type: 'test'
+  ...
+# Subtest: duplicate result rejected
+ok 7 - duplicate result rejected
+  ---
+  duration_ms: 0.217707
+  type: 'test'
+  ...
+# Subtest: invalid best count rejected
+ok 8 - invalid best count rejected
+  ---
+  duration_ms: 0.122947
+  type: 'test'
+  ...
+# Subtest: ties follow configured order
+ok 9 - ties follow configured order
+  ---
+  duration_ms: 1.386035
+  type: 'test'
+  ...
+# Subtest: branch recipients exclude inactive
+ok 10 - branch recipients exclude inactive
+  ---
+  duration_ms: 0.547984
+  type: 'test'
+  ...
+# Subtest: whole class and multiple classes
+ok 11 - whole class and multiple classes
+  ---
+  duration_ms: 0.201635
+  type: 'test'
+  ...
+# Subtest: selected student recipients
+ok 12 - selected student recipients
+  ---
+  duration_ms: 0.138401
+  type: 'test'
+  ...
+# Subtest: reject stale or unknown student
+ok 13 - reject stale or unknown student
+  ---
+  duration_ms: 0.557392
+  type: 'test'
+  ...
+# Subtest: partial receipts and reversals
+ok 14 - partial receipts and reversals
+  ---
+  duration_ms: 0.244038
+  type: 'test'
+  ...
+# Subtest: waived requirement and overdelivery
+ok 15 - waived requirement and overdelivery
+  ---
+  duration_ms: 0.080003
+  type: 'test'
+  ...
+# Subtest: duplicate reversal rejected
+ok 16 - duplicate reversal rejected
+  ---
+  duration_ms: 0.087945
+  type: 'test'
+  ...
+# Subtest: candidate store indexes valid and tenant scoped
+ok 17 - candidate store indexes valid and tenant scoped
+  ---
+  duration_ms: 3.065892
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 137.723357
+=== Phase 1B ===
+TAP version 13
+# Subtest: released Cloud v1/v2/v3 and Independent v1 maps unchanged byte-for-byte in canonical representation
+ok 1 - released Cloud v1/v2/v3 and Independent v1 maps unchanged byte-for-byte in canonical representation
+  ---
+  duration_ms: 172.413737
+  type: 'test'
+  ...
+# Subtest: Cloud v4 adds exactly the 17 candidate stores without removing or changing old stores
+ok 2 - Cloud v4 adds exactly the 17 candidate stores without removing or changing old stores
+  ---
+  duration_ms: 59.679858
+  type: 'test'
+  ...
+# Subtest: Cloud version registrations preserve hierarchy upgrade on v3 only
+ok 3 - Cloud version registrations preserve hierarchy upgrade on v3 only
+  ---
+  duration_ms: 34.269031
+  type: 'test'
+  ...
+# Subtest: Independent v1 remains active; candidate v2 only adds the 17 stores and is never registered
+ok 4 - Independent v1 remains active; candidate v2 only adds the 17 stores and is never registered
+  ---
+  duration_ms: 23.594002
+  type: 'test'
+  ...
+# Subtest: all 17 staging stores registered for Cloud, excluded from Independent and blocked from push/pull/bootstrap
+ok 5 - all 17 staging stores registered for Cloud, excluded from Independent and blocked from push/pull/bootstrap
+  ---
+  duration_ms: 7.692639
+  type: 'test'
+  ...
+# Subtest: legacy preview retains receipts, source identity and quantities without mutating inputs
+ok 6 - legacy preview retains receipts, source identity and quantities without mutating inputs
+  ---
+  duration_ms: 1.433645
+  type: 'test'
+  ...
+# Subtest: monetary charges and deleted items are not converted
+ok 7 - monetary charges and deleted items are not converted
+  ---
+  duration_ms: 0.419082
+  type: 'test'
+  ...
+# Subtest: other branch items are not exposed and other branch invoices do not authorize a receipt
+ok 8 - other branch items are not exposed and other branch invoices do not authorize a receipt
+  ---
+  duration_ms: 0.273752
+  type: 'test'
+  ...
+# Subtest: inconsistent receipt count blocks automatic conversion
+ok 9 - inconsistent receipt count blocks automatic conversion
+  ---
+  duration_ms: 1.415202
+  type: 'test'
+  ...
+# Subtest: malformed and missing history is reported rather than invented
+ok 10 - malformed and missing history is reported rather than invented
+  ---
+  duration_ms: 0.942363
+  type: 'test'
+  ...
+# Subtest: duplicate ids and missing academic scope require reconciliation
+ok 11 - duplicate ids and missing academic scope require reconciliation
+  ---
+  duration_ms: 1.279412
+  type: 'test'
+  ...
+# Subtest: empty account scope rejected
+ok 12 - empty account scope rejected
+  ---
+  duration_ms: 0.324761
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 886.145416

@@ -26,7 +26,7 @@ export function createSubjectCommand(id:string,ctx:ConfigRow,draft:SubjectDraft,
  const cs=one(availableClassSubjects(ctx,catalog),draft.classSubjectId);one(availableStructures(ctx,catalog),draft.assessmentStructureId);
  if(draft.gradingStructureId)one(catalog.gradings,draft.gradingStructureId);
  if(!['all','selected'].includes(draft.candidateMode))throw Error('Choose a valid candidate mode.');
- if(previous&&(previous.id!==id||previous.contextId!==ctx.id||previous.classSubjectId!==cs.id))throw Error('Assignment identity cannot change.');
+ if(previous&&(previous.id!==id||previous.contextId!==ctx.id))throw Error('This assignment does not belong to the assessment.');
  return {tableName:'assessmentContextSubjects',localId:id,expectedVersion:previous?version(previous):0,payload:{academicPeriodId:ctx.academicPeriodId,contextId:ctx.id,classId:cs.classId,classSubjectId:cs.id,subjectId:cs.subjectId,assessmentStructureId:draft.assessmentStructureId,gradingStructureId:draft.gradingStructureId||null,candidateMode:draft.candidateMode,active:true}};
 }
 export function eligibleCandidates(ctx:ConfigRow,classId:string,catalog:ConfigCatalog){const ids=new Set(catalog.enrollments.filter(e=>e.academicPeriodId===ctx.academicPeriodId&&e.classId===classId&&e.status==='active').map(e=>e.studentId));return catalog.students.filter(s=>ids.has(s.id)&&(!s.status||s.status==='active'));}
@@ -35,12 +35,13 @@ export function createCandidateCommand(id:string,ctx:ConfigRow,classId:string,st
  one(eligibleCandidates(ctx,classId,catalog),studentId);
  return {tableName:'assessmentContextCandidates',localId:id,expectedVersion:0,payload:{academicPeriodId:ctx.academicPeriodId,contextId:ctx.id,classId,studentId,active:true}};
 }
-export function lifecycleCommand(ctx:ConfigRow,status:'open'|'closed'|'published',assignments:ConfigRow[],candidates:ConfigRow[]):ConfigCommand{
+export function lifecycleCommand(ctx:ConfigRow,status:'open'|'closed'|'published'|'draft',assignments:ConfigRow[],candidates:ConfigRow[]):ConfigCommand{
  if(typeof ctx.revision!=='number'||!Number.isSafeInteger(ctx.revision)||ctx.revision<1)throw Error('Invalid revision.');
- if(status==='open'){
+ if(status==='draft'){if(!['open','closed'].includes(String(ctx.status)))throw Error('This assessment is already editable or published.');}
+ else if(status==='open'&&ctx.status!=='closed'){
   const subjects=assignments.filter(a=>a.contextId===ctx.id&&a.academicPeriodId===ctx.academicPeriodId&&a.active!==false&&a.isDeleted!==true);
   if(ctx.status!=='draft'||!subjects.length)throw Error('Assign subjects before opening.');
   if(subjects.some(a=>a.candidateMode==='selected'&&!candidates.some(c=>c.contextId===ctx.id&&c.academicPeriodId===ctx.academicPeriodId&&c.classId===a.classId&&c.active!==false&&c.isDeleted!==true)))throw Error('Select candidates for every selected-student class.');
- }else if(status==='published'){if(ctx.status!=='closed')throw Error('Only a closed assessment may be published.');}else if(status!=='closed'||ctx.status!=='open')throw Error('Only an open assessment may be closed.');
- return {tableName:'assessmentContexts',localId:str(ctx.id),expectedVersion:version(ctx),payload:{...contextPayload(ctx),status,revision:ctx.revision+(status==='open'?1:0)}};
+ }else if(status==='open'){if(ctx.status!=='closed')throw Error('This assessment cannot be reopened.');}else if(status==='published'){if(ctx.status!=='closed')throw Error('Only a closed assessment may be published.');}else if(status!=='closed'||ctx.status!=='open')throw Error('Only an open assessment may be closed.');
+ return {tableName:'assessmentContexts',localId:str(ctx.id),expectedVersion:version(ctx),payload:{...contextPayload(ctx),status,revision:ctx.revision+(status==='open'&&ctx.status==='draft'?1:0)}};
 }

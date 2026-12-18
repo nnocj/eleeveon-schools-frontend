@@ -26,3 +26,7 @@ export function recordedNoticeBalance(total:number, amountPaid:number|undefined,
   if(!Number.isSafeInteger(paid)||!Number.isSafeInteger(cents))return undefined;
   return Math.max(0,cents-paid)/100;
 }
+/** Personal-only storage is NOT a shared notice and cannot bill the class. */
+export function hasClassNoticeItems(items:readonly NoticeItem[]|undefined):boolean {
+ return Boolean(items?.some(item=>item.kind!=='notice_meta'||item.name==='ELEEVEON_TERM_NOTICE_V1'));
+}

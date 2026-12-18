@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { readFinanceAssessmentPreview, type FinanceAssessmentPreviewResponse } from "../../../lib/sync/financeAssessmentPreview";
+import { prefetchAssessmentEntry, readCachedAssessmentEntry, readFinanceAssessmentPreview, type FinanceAssessmentPreviewResponse } from "../../../lib/sync/financeAssessmentPreview";
 import { financeActionMessage } from "../../../lib/sync/financePortalRequests";
 import { assertAccountId } from "../../../lib/sync/syncConfig";
 import { readFinancePortalMembership } from "../../../lib/sync/financePortalMembership";
@@ -73,11 +73,13 @@ export function useContextReportWorkspace(p: Props) {
   const current = selection.workspace === workspace ? selection : fresh(workspace);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
+  const [,setCatalogueRevision]=useState(0);
   const [message, setMessage] = useState("");
   const [layout, setLayout] = useState<ReportLayout>("branded");
   const [batch, setBatch] = useState(false);
   const [formalSettings, setFormalSettings] = useState<FormalStatementSettings>(defaultFormalStatementSettings);
   const request = useRef(0);
+  const loadingRef = useRef(false);
   const active = enabled && !!current.contextId;
 
   function liveScope(): Scope {
@@ -95,7 +97,8 @@ export function useContextReportWorkspace(p: Props) {
     return scope;
   }
   async function refresh() {
-    if (!enabled) return;
+    if (!enabled || loadingRef.current) return;
+    loadingRef.current=true;
     const id = ++request.current;
     setBusy(true);
     setMessage("");
@@ -108,13 +111,14 @@ export function useContextReportWorkspace(p: Props) {
       if (!sameReportScope(scope, verifiedSnapshot(next))) throw Error("Session changed.");
       setSnapshot(next);
     } catch (error) {
-      if (request.current === id) { setSnapshot(null); setMessage(financeActionMessage(error)); }
+      if (request.current === id) { if([401,403].includes(Number((error as {status?:number})?.status)))setSnapshot(null); setMessage(financeActionMessage(error)); }
     } finally {
-      if (request.current === id) setBusy(false);
+      if (request.current === id) { loadingRef.current=false; setBusy(false); }
     }
   }
   useEffect(() => {
     request.current++;
+    loadingRef.current=false;
     setSelection(fresh(workspace));
     setSnapshot(null);
     setBusy(false);
@@ -124,6 +128,7 @@ export function useContextReportWorkspace(p: Props) {
     setFormalSettings(defaultFormalStatementSettings);
     const unsubscribe = subscribeToSessionGeneration(() => {
       request.current++;
+      loadingRef.current=false;
       setSnapshot(null);
       setSelection(fresh(workspace));
       setLayout("branded");
@@ -131,13 +136,19 @@ export function useContextReportWorkspace(p: Props) {
       setMessage("");
       setBusy(false);
     });
-    return () => { request.current++; unsubscribe(); };
+    return () => { request.current++; loadingRef.current=false; unsubscribe(); };
   }, [workspace, enabled]);
-  // Fetch on opening the normal Filter, not on every Continuous report render.
-  // Opening it again picks up newly created/closed/published assessments.
+  // Prewarm the existing shared catalogue, without a second full report read
+  // just for opening the filter or rendering Continuous Assessment.
   useEffect(() => {
-    if (enabled && p.filterOpen) void refresh();
+    if (!enabled) return;
+    let live=true;
+    try { const selected=liveScope(); void prefetchAssessmentEntry(selected).then(()=>{if(live)setCatalogueRevision(n=>n+1);}).catch(()=>{}); } catch {}
+    return ()=>{live=false;};
   }, [workspace, enabled, p.filterOpen]);
+  useEffect(() => {
+    if (enabled && active && (!snapshot || Date.now()-snapshot.capturedAt>30_000)) void refresh();
+  }, [workspace, enabled, current.contextId, p.filterOpen]);
 
   let scope: Scope | undefined;
   if (snapshot && enabled) {
@@ -149,9 +160,26 @@ export function useContextReportWorkspace(p: Props) {
     ...publishedReportChoices(records, scope, p.data, p.teacherId)
   ] : [];
   const subjectChoices = scope && p.broadsheet ? subjectBroadsheetChoices(records,scope,p.data,p.teacherId) : [];
-  const assessments = assessmentOptions([...choices,...subjectChoices]);
+  // The shared catalogue already contains authorized context and assignment
+  // labels. It does NOT contain published reports or score authority.
+  let catalogueScope: Scope|undefined;
+  let cachedRecords: typeof records=[];
+  try {
+    if(enabled){catalogueScope=liveScope();const cached=readCachedAssessmentEntry(catalogueScope);
+      if(cached)cachedRecords=cached.records.filter(r=>r.tableName==='assessmentContexts'||r.tableName==='assessmentContextSubjects') as typeof records;}
+  } catch { /* The actual signed-in membership must match before showing cards. */ }
+  const cachedChoices=catalogueScope?reportChoices(cachedRecords,catalogueScope,p.data,p.teacherId):[];
+  const cachedSubjectChoices=catalogueScope&&p.broadsheet?cachedRecords.filter(r=>r.tableName==='assessmentContextSubjects'&&inScope(r.row,catalogueScope!)).flatMap(({row:a})=>{
+    const context=cachedRecords.find(r=>r.tableName==='assessmentContexts'&&r.row.id===a.contextId&&r.row.academicPeriodId===a.academicPeriodId&&['open','closed','published'].includes(text(r.row.status)))?.row;
+    const cs=p.data.classSubjects.find(r=>inScope(r,catalogueScope!)&&r.id===a.classSubjectId&&r.classId===a.classId&&r.subjectId===a.subjectId&&(!r.academicPeriodId||r.academicPeriodId===a.academicPeriodId));
+    if(!context||!cs||!inScope(context,catalogueScope!)||catalogueScope!.role==='teacher'&&cs.teacherId!==p.teacherId)return [];
+    return [{context,classId:text(a.classId)}];
+  }):[];
+  // A full authenticated response wins; the lightweight catalogue is an
+  // immediate fallback only until the actual report data arrives.
+  const assessments=assessmentOptions(scope?[...choices,...subjectChoices]:[...cachedChoices,...cachedSubjectChoices]);
   const assessment = assessments.find(a => a.id === current.contextId);
-  const contextClassChoices = choices.filter(c=>c.context.id===current.contextId);
+  const contextClassChoices = (scope?choices:cachedChoices).filter(c=>c.context.id===current.contextId);
   const contextSubjectChoices = subjectChoices.filter(c=>c.context.id===current.contextId);
   const availableKinds:BroadsheetMode[] = [
     ...(contextSubjectChoices.length?["subject" as const]:[]),
@@ -162,7 +190,7 @@ export function useContextReportWorkspace(p: Props) {
     availableKinds.includes(preferredKind) ? preferredKind : availableKinds[0] || preferredKind;
   const classIds = p.broadsheet ? [...new Set((kind==="subject"?contextSubjectChoices:contextClassChoices).map(c=>c.classId))] : assessment?.classIds ?? [];
   const classId = resolveReportSelection(classIds, current.classId, p.preferredClass);
-  const label = (rows: Row[], id: string) => text(rows.find(r => scope && inScope(r, scope) && r.id === id)?.name) || id;
+  const label = (rows: Row[], id: string) => text(rows.find(r => (scope||catalogueScope) && inScope(r, (scope||catalogueScope)!) && r.id === id)?.name) || id;
   const className = (id: string) => {
     const name = label(p.data.classes, id);
     if (!assessment || assessment.id !== current.contextId) return name;
@@ -281,8 +309,8 @@ export function useContextReportWorkspace(p: Props) {
         {assessments.map(a => <option key={a.id} value={a.id}>{a.name} · {label(p.periods, a.periodId)}</option>)}
       </select>
     </label>
-    {busy && <small role="status">Loading assessments…</small>}
-    {!busy && message && <small role="alert">{message} <button type="button" onClick={() => void refresh()}>Try again</button></small>}
+    {busy && !assessments.length && active && <small role="status">Preparing results…</small>}
+    {!busy && message && !assessments.length && active && <small role="alert">{message}</small>}
     {active && <>
       {p.broadsheet && availableKinds.length>0 && <label>
         <span>Broadsheet Mode</span>
@@ -358,7 +386,7 @@ export function useContextReportWorkspace(p: Props) {
   </> : undefined;
 
   const preview = active ? <section className="ba-print-card">
-    {busy ? <p role="status">Loading assessment…</p> : problem ? <p role="alert">{problem}</p> :
+    {busy && !hasOutput ? <p role="status">Preparing results…</p> : problem ? <p role="alert">{problem}</p> :
       !hasOutput ? <p role="status">{message || (!assessment ? "This assessment is unavailable. Choose another in Filter." : p.mode === "student" ? "Choose a class and student in Filter to view results." : subjectMode ? "Choose a class and subject in Filter to view results." : "Choose a class in Filter to view results.")}</p> :
       <>
         <BranchReportPreview printZoneId={p.printZoneId} naturalWidth={p.mode === "student" ? 794 : 1122}>

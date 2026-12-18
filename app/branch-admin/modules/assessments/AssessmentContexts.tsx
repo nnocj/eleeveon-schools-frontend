@@ -51,6 +51,7 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
  const active=useRef(false),inFlight=useRef(false),refreshRequest=useRef(0),generation=useRef(getSessionGeneration());
  const [message,setMessage]=useState('');
  const pending=useRef<ConfigCommand|null>(null);
+ const uncertainCreates=useRef(new Map<string,ConfigCommand>());
  const {accountId,schoolId,branchId}=scope;
  const assertScope=useCallback(()=>{if(!isSessionGenerationCurrent(generation.current)||assertAccountId()!==accountId)throw Error('Session changed.');const m=readFinancePortalMembership(accountId);if(m.membershipId!==membershipId||m.role!=='branch_admin'||m.schoolId!==schoolId||m.branchId!==branchId)throw Error('Session changed.');},[accountId,membershipId,schoolId,branchId]);
  const refresh=useCallback(async(force=false)=>{
@@ -91,11 +92,13 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
    assertScope();
    if(command){
     refreshRequest.current++; // An earlier background response cannot undo a saved configuration.
+    const createKey=command.expectedVersion===0?JSON.stringify([command.tableName,command.payload]):undefined;
+    if(createKey)command=uncertainCreates.current.get(createKey)??command;
     const old=pending.current;
     if(old&&old.tableName===command.tableName&&old.expectedVersion===command.expectedVersion&&JSON.stringify(old.payload)===JSON.stringify(command.payload)&&(old.expectedVersion===0||old.localId===command.localId))command=old;
-    else if(old){setError('A save is still waiting for a connection. Try saving it again first.');return;}
     pending.current=command;
-    const result=await writeFinanceAssessmentPreview(command);assertScope();saved=true;pending.current=null;
+    if(createKey)uncertainCreates.current.set(createKey,command);
+    const result=await writeFinanceAssessmentPreview(command);assertScope();saved=true;pending.current=null;if(createKey)uncertainCreates.current.delete(createKey);
     if(active.current){
      const c=command;
      setRecords(rows=>{
@@ -110,15 +113,15 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
   }catch(e){if(active.current){
    if([401,403].includes(Number((e as {status?:number})?.status))){setRecords([]);setCatalogReady(false);setProjectionReady(false);}
    if(saved){console.warn('Assessment list refresh deferred',e);return;}
-   if(command&&!temporaryFinanceError(e))pending.current=null;
+   if(command&&!temporaryFinanceError(e)){pending.current=null;if(command.expectedVersion===0)uncertainCreates.current.delete(JSON.stringify([command.tableName,command.payload]));}
    setError(financeActionMessage(e));
-   if(command&&!temporaryFinanceError(e)){try{await refresh(true);}catch{/* Keep the last successfully loaded list. */}}
+   if(command&&!temporaryFinanceError(e))void refresh(true).catch(()=>{/* Keep the last successfully loaded list. */});
   }}
   finally{inFlight.current=false;if(active.current)setBusy(false);}
  },[assertScope,refresh]);
  useEffect(()=>{
   active.current=true;
-  const reset=()=>{refreshRequest.current++;setRecords([]);setCatalogReady(false);setProjectionReady(false);setLocalReady(false);setCatalog(emptyCatalog);setGradeRules([]);setSelected('');setModal(null);};
+  const reset=()=>{pending.current=null;uncertainCreates.current.clear();refreshRequest.current++;setRecords([]);setCatalogReady(false);setProjectionReady(false);setLocalReady(false);setCatalog(emptyCatalog);setGradeRules([]);setSelected('');setModal(null);};
   const sessionChanged=()=>{if(!isSessionGenerationCurrent(generation.current))reset();};
   const unsubscribe=subscribeToSessionGeneration(sessionChanged);
   const onStorage=(e:StorageEvent)=>{if(e.key==='eleeveon_session_generation'||e.key==='eleeveon_logout_in_progress')sessionChanged();};
@@ -130,7 +133,7 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
    });
   };
   warm();
-  const retry=()=>{if(pending.current)void run(pending.current);else warm();};
+  const retry=()=>{if(!pending.current)warm();};
   window.addEventListener('online',retry);window.addEventListener('focus',warm);window.addEventListener('storage',onStorage);
   return()=>{active.current=false;refreshRequest.current++;unsubscribe();window.removeEventListener('online',retry);window.removeEventListener('focus',warm);window.removeEventListener('storage',onStorage);};
  },[run,refresh,accountId,schoolId,branchId,membershipId]);
@@ -141,15 +144,16 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
  const aggregates=records.filter(r=>r.tableName==='aggregateRuleSets'&&r.row.contextId===selected).map(r=>r.row);
  const canEdit=ready&&!busy;
  const draftEditable=canEdit&&ctx?.status==='draft';
+ const canChangeStatus=projectionReady&&!busy&&!!ctx;
  const openContext=(row?:ConfigRow)=>{if(!canEdit)return;setEditing(row);setDraft(row?{name:text(row.name),shortName:text(row.shortName),description:text(row.description),order:String(row.order),academicPeriodId:text(row.academicPeriodId)}:{...freshDraft(),academicPeriodId:periodFilter||''});setModal('context');};
  const openSubject=(row?:ConfigRow)=>{if(!draftEditable)return;setEditing(row);setClassId(text(row?.classId));setSubjectDraft(row?{classSubjectId:text(row.classSubjectId),assessmentStructureId:text(row.assessmentStructureId),gradingStructureId:text(row.gradingStructureId),candidateMode:row.candidateMode==='selected'?'selected':'all'}:freshSubject());setModal('subject');};
  const openCandidate=()=>{if(!draftEditable)return;setEditing(undefined);setClassId('');setStudentId('');setModal('candidate');};
  const openAggregate=(row?:ConfigRow)=>{if(!draftEditable)return;setEditing(row);setAggregateDraft(row?{name:text(row.name),classId:text(row.classId),metric:row.metric as Rule['metric'],direction:row.direction as Rule['direction'],operation:row.operation as Rule['operation'],groups:row.groups as Rule['groups'],gradeMappings:row.gradeMappings as Rule['gradeMappings']}:emptyAggregate());setModal('aggregate');};
  const add=()=>{if(ctx)openSubject();else openContext();};
- const handlers={add,search:setSearch,filter:()=>setModal('filter'),more:()=>setModal('more')};
+ const handlers={add,search:setSearch,filter:()=>{if(!inFlight.current){setError('');setModal('filter');}},more:()=>{if(!inFlight.current){setError('');setModal('more');}}};
  useRegisterBranchWorkspaceToolbar('setupWorkspace',handlers);
  useRegisterBranchWorkspaceToolbar('assessmentContexts',handlers);
- const close=()=>{if(!busy)setModal(null);};
+ const close=()=>{setModal(null);};
  function submit(event:React.FormEvent){event.preventDefault();if(!canEdit)return;try{
   const id=text(editing?.id)||crypto.randomUUID();
   if(modal==='context')void run(createContextCommand(id,draft,catalog,editing));
@@ -157,7 +161,8 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
   if(modal==='aggregate'&&ctx)void run(aggregateCommand(id,ctx,aggregateDraft,assignments,gradeRules,editing));
   if(modal==='candidate'&&ctx)void run(createCandidateCommand(id,ctx,classId,studentId,catalog,assignments));
  }catch(e){setError(financeActionMessage(e));}}
- function lifecycle(status:'open'|'closed'|'published'){if(!ctx||!canEdit)return;try{void run(lifecycleCommand(ctx,status,assignments,candidates));}catch(e){setError(financeActionMessage(e));}}
+ function lifecycle(status:'open'|'closed'|'published'|'draft'){if(!ctx||!projectionReady||busy)return;try{const command=lifecycleCommand(ctx,status,assignments,candidates);setModal(null);void run(command);}catch(e){setError(financeActionMessage(e));}}
+ const editSetup=()=>{if(ctx?.status==='draft'){openContext(ctx);return;}if(ctx&&['open','closed'].includes(String(ctx.status))&&window.confirm('Edit assessment setup? Score entry will pause until you open it again. Saved scores will be kept.'))lifecycle('draft');};
  function remove(tableName:ConfigCommand['tableName'],row:ConfigRow,label:string){
   if(!canEdit||!Number.isSafeInteger(row.version)||Number(row.version)<1)return;
   if(!window.confirm(tableName==='assessmentContexts'?`Delete ${label} and all its unpublished scores and configuration? Regular term scores will not change.`:`Delete ${label}?`))return;
@@ -182,14 +187,16 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
    {!filtered.length&&<div className="ba-empty">No assessments.</div>}
   </section>:<>
    <section className="ba-applicability-class-nav"><button className="ba-applicability-class-back" type="button" onClick={()=>{setSelected('');setSearch('');}}><span className="ba-applicability-back-arrow">←</span><span className="ba-applicability-back-label">Assessments</span></button><strong className="ba-applicability-class-name">{text(ctx.name)}</strong><span className="ba-applicability-class-count">{text(ctx.status)}</span></section>
+   {ctx.status==='draft'&&<div className="ba-modal-actions"><button type="button" disabled={!draftEditable} onClick={()=>openContext(ctx)}>Edit assessment</button><button type="button" disabled={!draftEditable} onClick={()=>openSubject()}>Add class / subject</button><button type="button" className="primary" disabled={!draftEditable||!assignments.length} onClick={()=>lifecycle('open')}>Open score entry</button></div>}
+   {(ctx.status==='open'||ctx.status==='closed')&&<div className="ba-modal-actions"><button type="button" disabled={!canChangeStatus} onClick={editSetup}>Edit assessment setup</button><button type="button" disabled={!canChangeStatus} onClick={()=>lifecycle(ctx.status==='open'?'closed':'open')}>{ctx.status==='open'?'Close score entry':'Reopen score entry'}</button></div>}
    {!projectionReady&&<small role="status">{typeof navigator!=='undefined'&&!navigator.onLine?'Connect to edit assessment settings.':'Preparing assessment details…'}</small>}
    <section className="ba-list applicability-list">{assignments.filter(a=>matches(`${label(catalog.classes,a.classId)} ${label(catalog.subjects,a.subjectId)}`)).map(a=><button key={text(a.id)} type="button" className="student-row applicability-row" disabled={!draftEditable} onClick={()=>openSubject(a)}><span className="app-icon">🔗</span><span className="student-main"><strong>{label(catalog.classes,a.classId)} · {label(catalog.subjects,a.subjectId)}</strong><small>{label(catalog.structures,a.assessmentStructureId)}{a.gradingStructureId?' · '+label(catalog.gradings,a.gradingStructureId):''}</small></span><span className="student-side">{a.candidateMode==='selected'?(projectionReady?candidates.filter(c=>c.classId===a.classId).length:'Selected'):'All'}</span></button>)}</section>
    {projectionReady&&!assignments.length&&<div className="ba-empty">No subjects assigned.</div>}
    {projectionReady&&aggregates.length>0&&<section className="ba-list applicability-list">{aggregates.filter(r=>matches(`${text(r.name)} ${label(catalog.classes,r.classId)}`)).map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" disabled={!draftEditable} onClick={()=>openAggregate(r)}><span className="app-icon">∑</span><span className="student-main"><strong>{text(r.name)}</strong><small>{label(catalog.classes,r.classId)} · {r.metric==='gradePoints'?'Grade points':'Percentage'}</small></span><span className="student-side">›</span></button>)}</section>}
   </>)}
   {modal&&<BranchViewportPortal themeSourceClass=".assessment-applicability-page" onEscape={close}><div className="ba-modal-backdrop"><form className="ba-modal" onSubmit={submit}>
-   <div className="ba-modal-head"><h2>{modal==='context'?(editing?'Edit assessment':'New assessment'):modal==='subject'?'Subject':modal==='candidate'?'Candidate':modal==='filter'?'Filter':modal==='aggregate'?'Aggregate rule':'More'}</h2><button type="button" aria-label="Close dialog" onClick={close} disabled={busy}>✕</button></div>
-   {error&&<section className="ba-warning" role="alert">{error}{pending.current&&<button type="button" disabled={busy} onClick={()=>{if(pending.current)void run(pending.current);}}>Try again</button>}</section>}
+   <div className="ba-modal-head"><h2>{modal==='context'?(editing?'Edit assessment':'New assessment'):modal==='subject'?'Subject':modal==='candidate'?'Candidate':modal==='filter'?'Filter':modal==='aggregate'?'Aggregate rule':'More'}</h2><button type="button" aria-label="Close dialog" onClick={close}>✕</button></div>
+   {modal!=='more'&&error&&<section className="ba-warning" role="alert">{error}</section>}
    {modal==='context'&&<div className="ba-form">
     <label className="wide"><span>Name</span><input required maxLength={160} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
     <label><span>Academic period</span><select required disabled={!!editing} value={draft.academicPeriodId} onChange={e=>setDraft({...draft,academicPeriodId:e.target.value})}><option value="">Select</option>{catalog.periods.map(r=>option(r))}</select></label>
@@ -198,8 +205,8 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
     <label className="wide"><span>Description (optional)</span><textarea maxLength={1000} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label>
    </div>}
    {modal==='subject'&&<div className="ba-form">
-    <label><span>Class</span><select required disabled={!!editing} value={classId} onChange={e=>{setClassId(e.target.value);setSubjectDraft({...subjectDraft,classSubjectId:''});}}><option value="">Select</option>{classOptions.map(r=>option(r))}</select></label>
-    <label><span>Subject</span><select required disabled={!!editing} value={subjectDraft.classSubjectId} onChange={e=>setSubjectDraft({...subjectDraft,classSubjectId:e.target.value})}><option value="">Select</option>{available.filter(a=>a.classId===classId&&(!assignments.some(s=>s.classSubjectId===a.id)||editing?.classSubjectId===a.id)).map(a=>option(a,label(catalog.subjects,a.subjectId)))}</select></label>
+    <label><span>Class</span><select required value={classId} onChange={e=>{setClassId(e.target.value);setSubjectDraft({...subjectDraft,classSubjectId:''});}}><option value="">Select</option>{classOptions.map(r=>option(r))}</select></label>
+    <label><span>Subject</span><select required value={subjectDraft.classSubjectId} onChange={e=>setSubjectDraft({...subjectDraft,classSubjectId:e.target.value})}><option value="">Select</option>{available.filter(a=>a.classId===classId&&(!assignments.some(s=>s.classSubjectId===a.id)||editing?.classSubjectId===a.id)).map(a=>option(a,label(catalog.subjects,a.subjectId)))}</select></label>
     <label><span>Assessment structure</span><select required value={subjectDraft.assessmentStructureId} onChange={e=>setSubjectDraft({...subjectDraft,assessmentStructureId:e.target.value})}><option value="">Select</option>{structures.map(r=>option(r))}</select></label>
     <label><span>Grading structure</span><select value={subjectDraft.gradingStructureId} onChange={e=>setSubjectDraft({...subjectDraft,gradingStructureId:e.target.value})}><option value="">None</option>{catalog.gradings.map(r=>option(r))}</select></label>
     <label><span>Students</span><select value={subjectDraft.candidateMode} onChange={e=>setSubjectDraft({...subjectDraft,candidateMode:e.target.value==='selected'?'selected':'all'})}><option value="all">All</option><option value="selected">Selected</option></select></label>
@@ -211,10 +218,12 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
     <button type="button" disabled={busy} onClick={()=>{setModal(null);void run();}}><b>Refresh</b></button>
     {draftEditable&&<><button type="button" onClick={()=>openContext(ctx)}><b>Edit assessment</b></button><button type="button" disabled={!assignments.length} onClick={()=>openAggregate()}><b>Add aggregate rule</b></button><button type="button" disabled={!assignments.some(a=>a.candidateMode==='selected')} onClick={openCandidate}><b>Add candidate</b></button><button type="button" onClick={()=>{if(window.confirm('Open score entry?'))lifecycle('open');}}><b>Open score entry</b></button></>}
     {canEdit&&ctx&&['draft','open','closed'].includes(String(ctx.status))&&<button type="button" onClick={()=>remove('assessmentContexts',ctx,text(ctx.name))}><b>Delete assessment</b></button>}
-    {canEdit&&ctx?.status==='open'&&<button type="button" onClick={()=>{if(window.confirm('Close score entry?'))lifecycle('closed');}}><b>Close score entry</b></button>}
+    {canChangeStatus&&ctx&&['open','closed'].includes(String(ctx.status))&&<button type="button" onClick={editSetup}><b>Edit assessment setup</b></button>}
+    {canChangeStatus&&ctx?.status==='open'&&<button type="button" onClick={()=>lifecycle('closed')}><b>Close score entry</b></button>}
+    {canChangeStatus&&ctx?.status==='closed'&&<button type="button" onClick={()=>lifecycle('open')}><b>Reopen score entry</b></button>}
     {canEdit&&ctx?.status==='closed'&&<button type="button" onClick={()=>{if(window.confirm('Publish acknowledged results using the frozen grading configuration? This cannot be undone. Confirm that all teachers have synchronized their drafts.'))lifecycle('published');}}><b>Publish results</b></button>}
    </div>}
-   <div className="ba-modal-actions">{draftEditable&&editing&&modal==='subject'&&<button type="button" onClick={()=>remove('assessmentContextSubjects',editing,label(catalog.subjects,editing.subjectId))}>Delete</button>}{draftEditable&&editing&&modal==='aggregate'&&<button type="button" onClick={()=>remove('aggregateRuleSets',editing,text(editing.name))}>Delete</button>}<button type="button" onClick={close} disabled={busy}>{modal==='filter'?'Done':'Close'}</button>{['context','subject','candidate','aggregate'].includes(modal)&&<button className="primary" type="submit" disabled={!canEdit}>Save</button>}</div>
+   <div className="ba-modal-actions">{draftEditable&&editing&&modal==='subject'&&<button type="button" onClick={()=>remove('assessmentContextSubjects',editing,label(catalog.subjects,editing.subjectId))}>Delete</button>}{draftEditable&&editing&&modal==='aggregate'&&<button type="button" onClick={()=>remove('aggregateRuleSets',editing,text(editing.name))}>Delete</button>}<button type="button" onClick={close}>{modal==='filter'?'Done':'Close'}</button>{['context','subject','candidate','aggregate'].includes(modal)&&<button className="primary" type="submit" disabled={!canEdit}>Save</button>}</div>
   </form></div></BranchViewportPortal>}
  </main>;
 }

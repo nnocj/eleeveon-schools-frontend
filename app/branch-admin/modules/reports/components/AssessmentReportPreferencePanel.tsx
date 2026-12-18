@@ -186,7 +186,7 @@ function PreferenceEditor({scope,context,kind,rows,sample,onEditing,onSaving,onC
   </div></details>
   {message&&<p role="status">{message}</p>}
   <div className="ba-sheet-actions">
-   <button type="button" disabled={saving} onClick={()=>{if(!dirty||window.confirm("Discard unsaved assessment changes?"))onClose();}}>Close</button>
+   <button type="button" onClick={()=>{if(saving||!dirty||window.confirm("Discard unsaved assessment changes?"))onClose();}}>Close</button>
    <button type="button" disabled={saving} onClick={()=>{change(emptyPreference());}}>Use branch defaults</button>
    <button type="button" className="primary" disabled={saving||!dirty} onClick={()=>void save(draft)}>{saving?"Saving…":"Save "+kinds.find(k=>k.value===kind)?.label}</button>
   </div>

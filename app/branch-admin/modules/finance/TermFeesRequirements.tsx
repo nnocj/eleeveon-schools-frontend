@@ -35,7 +35,7 @@ const MARKER = "ELEEVEON_REQUIREMENT_V1:";
 const NOTICE_MARKER = "ELEEVEON_TERM_NOTICE_V1";
 // Student-specific notice details live inside the existing synchronized class
 // feeStructure.items JSON, without creating another billable FeeStructure.
-import { STUDENT_NOTICE_MARKER, validateNoticeRecipients, replaceSelectedNoticeOverrides, recordedNoticeBalance } from "../../../lib/finance/noticeRecipientPlanning";
+import { STUDENT_NOTICE_MARKER, hasClassNoticeItems, validateNoticeRecipients, replaceSelectedNoticeOverrides, recordedNoticeBalance } from "../../../lib/finance/noticeRecipientPlanning";
 import { createProspectusTemplate, parseProspectusTemplate, serializeProspectusTemplate, templateDraftItems, prospectusFileName, MAX_TEMPLATE_BYTES, type ProspectusTemplate } from "../../../lib/finance/prospectusTemplates";
 import { appendRequirementReceipt, readRequirementReceiptHistory } from "../../../lib/finance/requirementReceiptHistory";
 import { deleteFeePayment } from "../../../lib/finance/deleteFeePayment";
@@ -406,6 +406,9 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   // feeStructure could double-count charges in the existing Fees module.
   // Prefer an already tagged notice if several legacy records exist.
   const notice = useMemo(() => getNoticeForClass(classId), [noticeRows, structureId, periodId, classId]);
+  const hasClassNotice = (value: FeeStructure | undefined) => hasClassNoticeItems(value?.items);
+  const hasStudentNotice = (value: FeeStructure | undefined, studentId: string) => hasClassNotice(value) || Boolean(readStudentNotice(value, studentId));
+  const preparedStudents = targetStudents.filter(student => hasStudentNotice(notice, student.id));
   const noticeMetadata = (notice?.items || []).find(item => isNoticeMeta(item) && item.name === NOTICE_MARKER);
   const preferredCurrency = id(currencySettings.find(row => row.defaultForFees)?.currencyCode || currencySettings[0]?.currencyCode) || "GHS";
   // Stored in the metadata item's description because feeStructures.items is already
@@ -555,14 +558,14 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   // A notice is a fee schedule, not its issued invoices. Deleting it must
   // never erase or change previously recorded money or material receipts.
   const deleteNotice = async (studentIds?: string[]) => {
-    if (!scope || !authenticated || !ready || busy || writeLockRef.current || !notice) return;
+    if (!scope || !authenticated || !ready || busy || writeLockRef.current || !notice || (!studentIds && !hasClassNotice(notice))) return;
     const target = notice;
     const selected = new Set(studentIds || []);
     if (studentIds && (!selected.size || !target.items?.some(item => item.kind === "notice_meta" && [...selected].some(s => item.name === STUDENT_NOTICE_MARKER + s)))) {
       setMessage("No selected student overrides to delete."); return;
     }
     if (!window.confirm(studentIds
-      ? "Delete selected student notice overrides? The class notice will apply again. Existing issued records will remain."
+      ? "Delete the selected individual notices? Existing issued records will remain."
       : `Delete the notice for ${classLabel(classId)}? Issued invoices and receipts will remain in Fee Tracking.`)) return;
     writeLockRef.current = true; loadSequenceRef.current++; setBusy(true);
     try {
@@ -574,9 +577,10 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       }
       const expected = { version: stored.version, updatedAt: stored.updatedAt, accountId: scope.accountId,
         schoolId: scope.schoolId, branchId: scope.branchId, isDeleted: stored.isDeleted };
-      const result = studentIds
-        ? await updateLocal("feeStructures", stored.id, { items: (stored.items || []).filter(item =>
-            !(item.kind === "notice_meta" && [...selected].some(s => item.name === STUDENT_NOTICE_MARKER + s))) }, expected)
+      const items = studentIds
+        ? (stored.items || []).filter(item => !(item.kind === "notice_meta" && [...selected].some(s => item.name === STUDENT_NOTICE_MARKER + s)))
+        : (stored.items || []).filter(item => item.kind === "notice_meta" && item.name.startsWith(STUDENT_NOTICE_MARKER));
+      const result = items.length ? await updateLocal("feeStructures", stored.id, { items }, expected)
         : await softDeleteLocal("feeStructures", stored.id, expected);
       if (!result) throw Error("Unable to delete this notice.");
       setEditorOpen(false); setMoreOpen(false); setAppliedClassIds([]);
@@ -658,9 +662,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       try { recipients = validateNoticeRecipients(batchMode === "student" ? [selectedNoticeStudentId] : selectedNoticeStudentIds, eligible); }
       catch { setMessage("Select students from the chosen class."); return; }
       const existingNotice = getNoticeForPeriod(classId, periodId, structureId);
-      if (!existingNotice) {
-        setMessage("Save the class notice first, then customize it for selected students."); return;
-      }
+      
       // Do not change a selected student's already-issued checklist or fee notice.
       // This avoids preview/ledger disagreement and preserves receipt history.
       const wanted = new Set(recipients);
@@ -673,23 +675,27 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       try {
         writeLockRef.current = true; loadSequenceRef.current++; setBusy(true);
         const latest = (await readRows<FeeStructure>("feeStructures")).filter(row => isTenant(row, scope));
-        const stored = latest.find(row => row.id === existingNotice.id);
-        if (!stored || stored.updatedAt !== existingNotice.updatedAt) throw new Error("The class notice has changed. Reload and try again.");
+        const stored = latest.filter(row => id(row.classId) === classId && id(row.academicPeriodId) === periodId && id(row.academicStructureId) === structureId)
+          .sort((a,b) => Number((b.items||[]).some(item=>isNoticeMeta(item)&&item.name===NOTICE_MARKER))-Number((a.items||[]).some(item=>isNoticeMeta(item)&&item.name===NOTICE_MARKER)) || (b.updatedAt||0)-(a.updatedAt||0))[0];
+        if (existingNotice && (!stored || stored.id !== existingNotice.id || stored.updatedAt !== existingNotice.updatedAt || stored.version !== existingNotice.version)) throw Error("This notice changed on another device.");
         const payload: StudentNoticeOverride = {
           currencyCode, notice: id(noticeNote).slice(0, 1000), dueDate: id(dueDate),
           fees: validFees.map(row => ({ ...row, itemKey: row.itemKey || makeKey() })),
           requirements: validReqs.map(row => ({ ...row, itemKey: row.itemKey || makeKey() })),
         };
-        const updatedItems = replaceSelectedNoticeOverrides<FeeStructureItem>(stored.items || [], recipients, eligible, studentId => ({
+        const updatedItems = replaceSelectedNoticeOverrides<FeeStructureItem>(stored?.items || [], recipients, eligible, studentId => ({
           kind: "notice_meta", name: `${STUDENT_NOTICE_MARKER}${studentId}`, amount: 0, description: JSON.stringify(payload),
         }));
-        await updateLocal("feeStructures", stored.id, { items: updatedItems });
+        const saved = stored
+          ? await updateLocal("feeStructures", stored.id, { items: updatedItems }, {...scope,version:stored.version,updatedAt:stored.updatedAt,isDeleted:stored.isDeleted})
+          : await createLocal("feeStructures", {...scope, classId, academicStructureId:structureId,academicPeriodId:periodId,items:updatedItems} as FeeStructure);
+        if (!saved) throw Error("Unable to save the student notice.");
         setAppliedClassIds([]); setOpenedNoticeClass(true); setEditorOpen(false);
         await load(true);
         setMessage(`Notice saved for ${recipients.length} selected student(s). Other students retain their existing notices.`);
       } catch (error) {
         console.error("Selected notice save failed", error);
-        setMessage("Unable to save selected notices. Verify the records and retry.");
+        setMessage(financeActionMessage(error));
         await load(true);
       } finally { writeLockRef.current = false; setBusy(false); }
       return;
@@ -697,7 +703,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     // Prevent hidden repricing of students who already received invoices.
     const blocked = targetIds.filter(cid => freshInvoices.some(inv =>
       id(inv.classId) === cid && id(inv.academicStructureId) === structureId && id(inv.academicPeriodId) === periodId &&
-      inv.status !== "void" && inv.status !== "cancelled" &&
+      !readStudentNotice(getNoticeForPeriod(cid,periodId,structureId),inv.studentId) && inv.status !== "void" && inv.status !== "cancelled" &&
       (Math.abs(money(inv.total) - nextTotal) > 0.005 || Boolean(inv.currencyCode && inv.currencyCode !== currencyCode))
     ));
     if (blocked.length) {
@@ -752,8 +758,9 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     const classIds = [...new Set(!onlyStudentId && !selectedIds && section === "notices" && appliedClassIds.includes(classId) && appliedClassIds.length
       ? appliedClassIds : [classId])].filter(Boolean);
     const jobs = classIds.flatMap(cid => studentsForClass(cid).map(student => ({ cid, student })))
-      .filter(({ student }) => wanted ? wanted.has(student.id) : !onlyStudentId || student.id === onlyStudentId);
-    if (!jobs.length) { setMessage("There are no students in the selected classes."); return; }
+      .filter(({ student }) => wanted ? wanted.has(student.id) : !onlyStudentId || student.id === onlyStudentId)
+      .filter(({cid,student}) => hasStudentNotice(getNoticeForClass(cid),student.id));
+    if (!jobs.length) { setMessage("No prepared notices for the selected students."); return; }
     if (!window.confirm(`Create missing student invoices and material checklists for ${jobs.length} students across ${classIds.length} class(es)? Existing invoices and payments will be kept.`)) return;
 
     // Synchronous ref lock prevents a second click or a competing write while
@@ -786,7 +793,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
             (b.updatedAt || 0) - (a.updatedAt || 0))[0];
         if (noticeForClass) classNotices.set(cid, noticeForClass);
       }
-      const missing = classIds.filter(cid => !classNotices.has(cid));
+      const missing = [...new Set(jobs.filter(({cid,student})=>!hasStudentNotice(classNotices.get(cid),student.id)).map(({cid})=>cid))];
       if (missing.length) {
         setMessage(`Save notices for ${missing.map(classLabel).join(", ")} before issuing records.`);
         return;
@@ -971,7 +978,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     catch { setMessage("Select students from this class."); return; }
     const action = groupAction; setGroupAction(null);
     if (action === "cancel") { void cancelIssuedRecords(recipients); return; }
-    if (!notice) { setMessage("Save the class notice first."); return; }
+    if (!notice) { setMessage("No prepared notices for these students."); return; }
     if (action === "delete-overrides") { void deleteNotice(recipients); return; }
     if (action === "issue") void issueInvoices("", recipients);
     else if (action === "preview") {
@@ -984,7 +991,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   const openDedicatedNotice = (studentId:string, records:FinancePreviewRow[], guard:()=>void) => {
     guard();
     if(dedicatedScopeRef.current!==dedicatedScopeKey||!scope||!authenticated||!ready||!nextPeriod||!targetStudents.some(s=>s.id===studentId))throw Error("Workspace changed or upcoming period is unavailable.");
-    if(!getNoticeForClass(classId)||!getNoticeForPeriod(classId,nextPeriod.id,id(nextPeriod.academicStructureId)))throw Error("Save the current and upcoming class fee notices before previewing.");
+    if(!hasStudentNotice(getNoticeForClass(classId),studentId)||!hasStudentNotice(getNoticeForPeriod(classId,nextPeriod.id,id(nextPeriod.academicStructureId)),studentId))throw Error("Prepare this student’s current and upcoming notices before previewing.");
     const projection=projectDedicatedNotice({...scope,classId,studentId,academicPeriodId:nextPeriod.id},records.flatMap(r=>r.tableName==='studentRequirements'?[r.row]:[]),records.flatMap(r=>r.tableName==='studentRequirementReceipts'?[r.row]:[]));
     if(!window.confirm("Preview dedicated upcoming requirements instead of legacy supplies? Fee balances and issued records will not change."))return;
     const summary=`PREVIEW (${new Date().toISOString()}) — dedicated supplies only; legacy supplies excluded. ${projection.lines.length} outstanding, ${projection.fulfilled} fulfilled, ${projection.inactive} waived or cancelled.`;
@@ -992,17 +999,18 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     setDedicatedOpen(false);setPreviewVisibleCount(8);setPreviewMode("dedicated");
   };
   const previewJobs: NoticeJob[] = previewMode === "dedicated" ? (dedicatedNoticeJob?.dedicated?.scopeKey===dedicatedScopeKey?[dedicatedNoticeJob]:[])
-    : previewMode === "selected_students" ? (previewSelectedScope === groupScopeKey ? targetStudents.filter(student => previewSelectedIds.includes(student.id)).map(student => ({ classId, studentId: student.id })) : [])
+    : previewMode === "selected_students" ? (previewSelectedScope === groupScopeKey ? preparedStudents.filter(student => previewSelectedIds.includes(student.id)).map(student => ({ classId, studentId: student.id })) : [])
     : previewMode === "classes" ? (appliedClassIds.length ? appliedClassIds : [classId]).map(cid => ({ classId: cid }))
-    : previewMode === "all_students" ? (appliedClassIds.length ? appliedClassIds : [classId]).flatMap(cid => studentsForClass(cid).map(student => ({ classId: cid, studentId: student.id })))
-    : previewMode === "batch" ? targetStudents.map(student => ({ classId, studentId: student.id }))
+    : previewMode === "all_students" ? (appliedClassIds.length ? appliedClassIds : [classId]).flatMap(cid => studentsForClass(cid).filter(student=>hasStudentNotice(getNoticeForClass(cid),student.id)).map(student => ({ classId: cid, studentId: student.id })))
+    : previewMode === "batch" ? preparedStudents.map(student => ({ classId, studentId: student.id }))
     : previewMode === "student" ? [{ classId, studentId: previewStudentId }]
     : [{ classId }];
   const openPreview = (kind: NonNullable<typeof previewMode>, studentId = "") => {
     const ids = (kind === "classes" || kind === "all_students") && appliedClassIds.length ? appliedClassIds : [classId];
-    if (ids.some(cid => !getNoticeForClass(cid))) { setMessage("Save a notice for every selected class before previewing."); return; }
-    if ((kind === "batch" || kind === "all_students") && !ids.some(cid => studentsForClass(cid).length)) {
-      setMessage("No students belong to those classes yet."); return;
+    if ((kind === "class" || kind === "classes") && ids.some(cid => !hasClassNotice(getNoticeForClass(cid)))) { setMessage("No class notice has been prepared."); return; }
+    if (kind === "student" && !hasStudentNotice(notice, studentId)) { setMessage("No notice has been prepared for this student."); return; }
+    if ((kind === "batch" || kind === "all_students") && !ids.some(cid => studentsForClass(cid).some(student=>hasStudentNotice(getNoticeForClass(cid),student.id)))) {
+      setMessage("No student notices have been prepared."); return;
     }
     setPreviewStudentId(studentId);
     setPreviewVisibleCount(8);
@@ -1011,7 +1019,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   const renderDocument = (job: NoticeJob, key: string) => {
     if(job.dedicated){try{job.dedicated.guard();}catch{return null;}if(job.dedicated.scopeKey!==dedicatedScopeKey || job.dedicated.nextPeriodId!==nextPeriod?.id || !targetStudents.some(s=>s.id===job.studentId))return null;}
     const documentNotice = getNoticeForClass(job.classId);
-    if (!documentNotice) return null;
+    if (!documentNotice || (job.studentId ? !hasStudentNotice(documentNotice,job.studentId) : !hasClassNotice(documentNotice))) return null;
     const personalNotice = job.studentId ? readStudentNotice(documentNotice, job.studentId) : null;
     const documentFees = personalNotice?.fees || (documentNotice.items || []).filter(item => !isRequirement(item) && !isNoticeMeta(item));
     const documentRequirements = personalNotice?.requirements || (documentNotice.items || []).filter(isRequirement);
@@ -1060,8 +1068,8 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   };
   const printNotice = (jobs: NoticeJob[]) => {
     if (!jobs.length) { setMessage("No notices selected for printing."); return; }
-    try { for(const job of jobs)if(job.dedicated){job.dedicated.guard();if(job.dedicated.scopeKey!==dedicatedScopeKey||!nextPeriod||job.dedicated.nextPeriodId!==nextPeriod.id||!targetStudents.some(s=>s.id===job.studentId)||!getNoticeForPeriod(job.classId,nextPeriod.id,id(nextPeriod.academicStructureId)))throw Error("Workspace or notice changed. Reopen the dedicated preview.");} } catch(e){setMessage(e instanceof Error?e.message:"Preview unavailable.");setPreviewMode(null);return;}
-    const missingClasses = [...new Set(jobs.map(job => job.classId))].filter(cid => !getNoticeForClass(cid));
+    try { for(const job of jobs)if(job.dedicated){job.dedicated.guard();if(job.dedicated.scopeKey!==dedicatedScopeKey||!nextPeriod||job.dedicated.nextPeriodId!==nextPeriod.id||!targetStudents.some(s=>s.id===job.studentId)||!hasStudentNotice(getNoticeForPeriod(job.classId,nextPeriod.id,id(nextPeriod.academicStructureId)),job.studentId||""))throw Error("Workspace or notice changed. Reopen the dedicated preview.");} } catch(e){setMessage(e instanceof Error?e.message:"Preview unavailable.");setPreviewMode(null);return;}
+    const missingClasses = [...new Set(jobs.filter(job=>job.studentId?!hasStudentNotice(getNoticeForClass(job.classId),job.studentId):!hasClassNotice(getNoticeForClass(job.classId))).map(job=>job.classId))];
     if (missingClasses.length) {
       setMessage(`Save the notice for ${missingClasses.map(classLabel).join(", ")} before batch printing.`);
       return;
@@ -1115,7 +1123,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   const classTitle = selectedClass?.name || "Class";
 
   const field = (label: string, children: React.ReactNode) => <label className="ef-field"><span>{label}</span>{children}</label>;
-  const button = (text: string, onClick: () => void, disabled = false) => <button type="button" disabled={disabled || busy} onClick={onClick}>{text}</button>;
+  const button = (text: string, onClick: () => void, disabled = false) => <button type="button" disabled={disabled || (busy && text !== "Cancel" && text !== "Close")} onClick={onClick}>{text}</button>;
 
   if (restoring || branchLoading || (ready && loading)) return <section className="ef-page"><div className="ef-empty">Opening Finance…</div></section>;
   if (!authenticated || !scope) return <section className="ef-page"><div className="ef-empty">Choose an authorized branch workspace to manage its finances.</div></section>;
@@ -1141,8 +1149,8 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
               return <button key={row.id} type="button" className="ef-class-card" onClick={() => openCurrentClass(row.id)}>
                 <span className="ef-class-card-mark">{row.name.slice(0,1).toUpperCase()}</span>
                 <span className="ef-class-card-main"><strong>{row.name}</strong></span>
-                <span className={`ef-class-card-status ${classNotice ? "configured" : "draft"}`}>
-                  <i />{classNotice ? "Prepared" : "Not prepared"}
+                <span className={`ef-class-card-status ${classNotice?.items?.length ? "configured" : "draft"}`}>
+                  <i />{hasClassNotice(classNotice) ? "Prepared" : classNotice?.items?.length ? "Student notices" : "Not prepared"}
                 </span>
                 <span aria-hidden="true" className="ef-class-card-arrow">›</span>
               </button>;
@@ -1156,9 +1164,10 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
             <strong className="ef-open-class-name">{classTitle}</strong>
           </div>
           <span className="ef-class-context">{academicTitle} · {periodTitle}</span>
-          {notice && button("Delete Notice", () => void deleteNotice())}
+          {hasClassNotice(notice) && button("Delete Class Notice", () => void deleteNotice())}
         </div>
-        <p className="ef-scope-guide">Use <strong>+</strong> to prepare another term.</p>
+        <p className="ef-scope-guide">Use <strong>+</strong> to prepare a class or individual student notice.</p>
+        {preparedStudents.length>0 && !hasClassNotice(notice) && <p>{preparedStudents.length} individual student notice(s) prepared.</p>}
         <div className="ef-grid">
           <article className="ef-panel"><header>Fees Payable <span>{fees.length} entries</span></header>{fees.length ? fees.map((item, n) => <div className="ef-line" key={n}><span>{item.name}</span><b>{formatAmount(item.amount)}</b></div>) : <div className="ef-muted">No fees configured for this class and period.</div>}<div className="ef-line total"><span>Total</span><b>{formatAmount(feesTotal)}</b></div></article>
           <article className="ef-panel"><header>Items to Bring or Purchase <span>{requirements.length} entries</span></header>{requirements.length ? requirements.map((item, n) => <div className="ef-line" key={n}><span>{item.name}{item.instructions ? <small>{item.instructions}</small> : null}</span><b>{item.quantity || 1} {item.unit || "pcs"}</b></div>) : <div className="ef-muted">No physical requirements configured.</div>}</article>
@@ -1308,7 +1317,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
             <option value="">Choose organization</option>{organizations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </select>)}
           <p className="ef-help">{batchMode === "student" || batchMode === "students"
-            ? `${batchMode === "student" ? Number(Boolean(selectedNoticeStudentId)) : selectedNoticeStudentIds.length} selected. Save the class notice first. Issued records are protected.`
+            ? `${batchMode === "student" ? Number(Boolean(selectedNoticeStudentId)) : selectedNoticeStudentIds.length} selected. A class notice is optional.`
             : `${editTargetClassIds.length} selected ${editTargetClassIds.length === 1 ? "class" : "classes"}${editTargetClassIds.length ? `: ${editTargetClassIds.map(classLabel).join(", ")}` : ". Select a class or organization."}. Each class gets its own term notice, and existing invoices are never silently repriced.`}</p>
         </fieldset>
         <h3>Fees Payable</h3>{feeLines.map((line, i) => <div key={line.key} className="ef-edit-row"><input aria-label="Fee name" placeholder="Tuition, ICT, Examination…" value={line.name} onChange={e => setFeeLines(rows => rows.map(r => r.key === line.key ? { ...r, name: e.target.value } : r))}/><input aria-label="Amount" type="number" min="0" step="0.01" placeholder="Amount" value={line.amount} onChange={e => setFeeLines(rows => rows.map(r => r.key === line.key ? { ...r, amount: Number(e.target.value) } : r))}/><button aria-label={`Remove fee ${i + 1}`} onClick={() => setFeeLines(rows => rows.filter(r => r.key !== line.key))}>×</button></div>)}{button("+ Fee", () => setFeeLines(rows => [...rows, { key: makeKey(), kind: "fee", name: "", amount: 0 }]))}<h3>Items to Bring / Purchase</h3>{requirementLines.map((line, i) => <div key={line.key} className="ef-item-edit"><div className="ef-edit-row"><input aria-label="Item name" placeholder="Exercise books, toiletries…" value={line.name} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, name: e.target.value } : r))}/><input aria-label="Quantity" type="number" min="1" step="1" value={line.quantity || 1} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, quantity: Number(e.target.value) } : r))}/><button aria-label={`Remove item ${i + 1}`} onClick={() => setRequirementLines(rows => rows.filter(r => r.key !== line.key))}>×</button></div><div className="ef-edit-row"><input aria-label="Unit" placeholder="Unit (pcs, rolls…)" value={line.unit || ""} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, unit: e.target.value } : r))}/><input aria-label="Instructions" placeholder="Textbook title or purchase instructions" value={line.instructions || ""} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, instructions: e.target.value } : r))}/></div><label className="ef-option"><input type="checkbox" checked={line.required !== false} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, required: e.target.checked } : r))} /> Required item</label></div>)}{button("+ Item", () => setRequirementLines(rows => [...rows, { key: makeKey(), kind: "requirement", name: "", amount: 0, quantity: 1, unit: "pcs", required: true }]))}
@@ -1358,32 +1367,32 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
           {button("Historical Review", () => { setMoreOpen(false); window.dispatchEvent(new Event("eleeveon:finance-historical-review")); })}
           {section === "notices" ? <>
             {button("Edit / Apply Term Notice", () => { setMoreOpen(false); openEditor(); })}
-            {button("Delete Class Notice", () => { setMoreOpen(false); void deleteNotice(); }, !notice)}
-            {button("Delete Student Notice Overrides…", () => { setMoreOpen(false); openGroupAction("delete-overrides"); }, !notice || !targetStudents.length)}
+            {button("Delete Class Notice", () => { setMoreOpen(false); void deleteNotice(); }, !hasClassNotice(notice))}
+            {button("Delete Student Notice Overrides…", () => { setMoreOpen(false); openGroupAction("delete-overrides"); }, !preparedStudents.length)}
             {button("Delete Issued Records — Class", () => { setMoreOpen(false); void cancelIssuedRecords(); }, !openedNoticeClass || !scopedInvoices.some(isTermNoticeInvoice))}
             {button("Delete Selected Issued Records…", () => { setMoreOpen(false); openGroupAction("cancel"); }, !openedNoticeClass || !scopedInvoices.some(isTermNoticeInvoice))}
             {button("Issue Student Records", () => { setMoreOpen(false); void issueInvoices(); }, !notice)}
-            {button("Issue Selected Student Records…", () => { setMoreOpen(false); openGroupAction("issue"); }, !notice || !targetStudents.length)}
-            {button("Preview Selected Student Notices…", () => { setMoreOpen(false); openGroupAction("preview"); }, !notice || !targetStudents.length)}
-            {button("Issue One Student Record…", () => { setMoreOpen(false); setIndividualIssueStudentId(""); setIndividualIssuePickerOpen(true); }, !notice || !targetStudents.length)}
-            {button("Preview Class Notice", () => { setMoreOpen(false); openPreview("class"); }, !notice)}
-            {button(`Preview Individual Notices (${targetStudents.length})`, () => { setMoreOpen(false); openPreview("batch"); }, !notice || !targetStudents.length)}
+            {button("Issue Selected Student Records…", () => { setMoreOpen(false); openGroupAction("issue"); }, !preparedStudents.length)}
+            {button("Preview Selected Student Notices…", () => { setMoreOpen(false); openGroupAction("preview"); }, !preparedStudents.length)}
+            {button("Issue One Student Record…", () => { setMoreOpen(false); setIndividualIssueStudentId(""); setIndividualIssuePickerOpen(true); }, !preparedStudents.length)}
+            {button("Preview Class Notice", () => { setMoreOpen(false); openPreview("class"); }, !hasClassNotice(notice))}
+            {button(`Preview Individual Notices (${preparedStudents.length})`, () => { setMoreOpen(false); openPreview("batch"); }, !preparedStudents.length)}
             {appliedClassIds.length > 1 && button(`Preview Class Batch (${appliedClassIds.length})`, () => { setMoreOpen(false); openPreview("classes"); })}
             {appliedClassIds.length > 1 && button("Preview All Student Notices", () => { setMoreOpen(false); openPreview("all_students"); })}
-            {button("Print Class Notice", () => { setMoreOpen(false); if (notice) printNotice([{ classId }]); }, !notice)}
-            {button(`Print Individual Notices — Class (${targetStudents.length})`, () => { setMoreOpen(false); if (notice) printNotice(targetStudents.map(student => ({ classId, studentId: student.id }))); }, !notice || !targetStudents.length)}
+            {button("Print Class Notice", () => { setMoreOpen(false); if (hasClassNotice(notice)) printNotice([{ classId }]); }, !hasClassNotice(notice))}
+            {button(`Print Individual Notices — Class (${preparedStudents.length})`, () => { setMoreOpen(false); if (notice) printNotice(preparedStudents.map(student => ({ classId, studentId: student.id }))); }, !preparedStudents.length)}
             {appliedClassIds.length > 1 && button("Print Class Batch", () => { setMoreOpen(false); printNotice(appliedClassIds.map(cid => ({ classId: cid }))); })}
-            {appliedClassIds.length > 1 && button("Print Student Batch — All Selected Classes", () => { setMoreOpen(false); printNotice(appliedClassIds.flatMap(cid => studentsForClass(cid).map(student => ({ classId: cid, studentId: student.id })))); })}
+            {appliedClassIds.length > 1 && button("Print Student Batch — All Selected Classes", () => { setMoreOpen(false); printNotice(appliedClassIds.flatMap(cid => studentsForClass(cid).filter(student=>hasStudentNotice(getNoticeForClass(cid),student.id)).map(student => ({ classId: cid, studentId: student.id })))); })}
           </> : <>
             {button("Delete Issued Records — Class", () => { setMoreOpen(false); void cancelIssuedRecords(); }, !openedTrackingClass || !scopedInvoices.some(isTermNoticeInvoice))}
             {button("Delete Selected Issued Records…", () => { setMoreOpen(false); openGroupAction("cancel"); }, !openedTrackingClass || !scopedInvoices.some(isTermNoticeInvoice))}
             {button("Issue Student Records", () => { setMoreOpen(false); void issueInvoices(); }, !openedTrackingClass || !notice)}
-            {button("Issue Selected Student Records…", () => { setMoreOpen(false); openGroupAction("issue"); }, !openedTrackingClass || !notice || !targetStudents.length)}
-            {button("Preview Selected Student Notices…", () => { setMoreOpen(false); openGroupAction("preview"); }, !openedTrackingClass || !notice || !targetStudents.length)}
+            {button("Issue Selected Student Records…", () => { setMoreOpen(false); openGroupAction("issue"); }, !openedTrackingClass || !preparedStudents.length)}
+            {button("Preview Selected Student Notices…", () => { setMoreOpen(false); openGroupAction("preview"); }, !openedTrackingClass || !preparedStudents.length)}
             {button(`Print Fee Tracking List (${displayed.length})`, () => { setMoreOpen(false); printTrackingList(); }, !openedTrackingClass || !displayed.length)}
-            {button(`Preview All Individual Notices (${targetStudents.length})`, () => { setMoreOpen(false); openPreview("batch"); }, !openedTrackingClass || !notice || !targetStudents.length)}
-            {button(`Print All Individual Notices (${targetStudents.length})`, () => { setMoreOpen(false); printNotice(targetStudents.map(student => ({ classId, studentId: student.id }))); }, !openedTrackingClass || !notice || !targetStudents.length)}
-            {button("Print Individual Notice…", () => { setMoreOpen(false); setIndividualPrintStudentId(""); setIndividualPrintPickerOpen(true); }, !openedTrackingClass || !notice || !targetStudents.length)}
+            {button(`Preview All Individual Notices (${preparedStudents.length})`, () => { setMoreOpen(false); openPreview("batch"); }, !openedTrackingClass || !preparedStudents.length)}
+            {button(`Print All Individual Notices (${preparedStudents.length})`, () => { setMoreOpen(false); printNotice(preparedStudents.map(student => ({ classId, studentId: student.id }))); }, !openedTrackingClass || !preparedStudents.length)}
+            {button("Print Individual Notice…", () => { setMoreOpen(false); setIndividualPrintStudentId(""); setIndividualPrintPickerOpen(true); }, !openedTrackingClass || !preparedStudents.length)}
             {button(view === "table" ? "Card View" : "Table View", () => { setMoreOpen(false); setView(view === "table" ? "cards" : "table"); })}
             {button("Collection Summary", () => { setMoreOpen(false); setSummaryOpen(true); }, !openedTrackingClass)}
           </>}
@@ -1394,7 +1403,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       <section className="ef-sheet" role="dialog" aria-modal="true" aria-label="Select students">
         <header><strong>{groupAction === "issue" ? "Issue Student Records" : groupAction === "cancel" ? "Delete Issued Records" : groupAction === "delete-overrides" ? "Delete Student Notice Overrides" : "Preview Notices"}</strong><button aria-label="Close" onClick={() => setGroupAction(null)}>×</button></header>
         <div className="ef-batch-class-grid" role="group" aria-label="Select students in class">
-          {targetStudents.filter(student => groupAction === "cancel" ? scopedInvoices.some(inv => inv.studentId === student.id && isTermNoticeInvoice(inv)) : groupAction === "delete-overrides" ? Boolean(readStudentNotice(notice, student.id)) : true).map(student => <label key={student.id}>
+          {targetStudents.filter(student => groupAction === "cancel" ? scopedInvoices.some(inv => inv.studentId === student.id && isTermNoticeInvoice(inv)) : groupAction === "delete-overrides" ? Boolean(readStudentNotice(notice, student.id)) : hasStudentNotice(notice,student.id)).map(student => <label key={student.id}>
             <input type="checkbox" checked={groupActionIds.includes(student.id)} onChange={event => setGroupActionIds(previous => event.target.checked ? [...new Set([...previous, student.id])] : previous.filter(value => value !== student.id))}/>
             {titleCase(student.fullName)} · {student.admissionNumber || "—"}
           </label>)}
@@ -1407,7 +1416,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
         <header><strong>Issue One Student Record</strong><button aria-label="Close" onClick={() => setIndividualIssuePickerOpen(false)}>×</button></header>
         {field("Student", <select value={individualIssueStudentId} onChange={e => setIndividualIssueStudentId(e.target.value)}>
           <option value="">Select student</option>
-          {targetStudents.map(student => <option key={student.id} value={student.id}>
+          {preparedStudents.map(student => <option key={student.id} value={student.id}>
             {titleCase(student.fullName)} · {student.admissionNumber || "No admission number"}
           </option>)}
         </select>)}
@@ -1428,7 +1437,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
         <header><strong>Individual Notice</strong><button aria-label="Close" onClick={() => setIndividualPrintPickerOpen(false)}>×</button></header>
         {field("Student", <select value={individualPrintStudentId} onChange={event => setIndividualPrintStudentId(event.target.value)}>
           <option value="">Select student</option>
-          {targetStudents.map(student => <option key={student.id} value={student.id}>{titleCase(student.fullName)} · {student.admissionNumber || "No admission no."}</option>)}
+          {preparedStudents.map(student => <option key={student.id} value={student.id}>{titleCase(student.fullName)} · {student.admissionNumber || "No admission no."}</option>)}
         </select>)}
         <div className="ef-actions">{button("Preview and Print", printOneFromPicker, !individualPrintStudentId)}{button("Cancel", () => setIndividualPrintPickerOpen(false))}</div>
       </section>

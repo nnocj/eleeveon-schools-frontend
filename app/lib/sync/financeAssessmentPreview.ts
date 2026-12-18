@@ -71,7 +71,7 @@ async function preview(command?:FinanceAssessmentPreviewCommand):Promise<Finance
   return response;
  };
  if(!command)return request();
- const result=await recoverFinanceRequest(()=>request(command),guard,{relations:selected.role==='branch_admin',reconcile:async()=>{
+ const result=await recoverFinanceRequest(()=>request(command),guard,{relations:selected.role==='branch_admin'&&!(command.tableName==='assessmentContexts'&&command.payload.status==='closed'),reconcile:async()=>{
   const response=await request(),matches=response.records.filter(r=>r.tableName===command.tableName&&r.row.id===command.localId);
   if(command.payload.delete===true)return command.expectedVersion>0&&matches.length===0?{...response,records:[]}:undefined;
   const row=matches[0]?.row;

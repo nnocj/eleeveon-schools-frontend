@@ -1,0 +1,64 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createAssessmentEntryCache} from '../frontend/app/lib/assessments/assessmentEntryCache.ts';
+import {preferenceContextList} from '../frontend/app/lib/assessments/contextReportPreferences.ts';
+const scope={accountId:'a',schoolId:'s',branchId:'b',membershipId:'m',role:'branch_admin',teacherId:'',generation:100};
+const record=(tableName,row)=>({tableName,row:{accountId:'a',schoolId:'s',branchId:'b',...row}});
+const contexts=[record('assessmentContexts',{id:'mock',name:'Mock 1',academicPeriodId:'p',status:'open'}),record('assessmentContexts',{id:'bece',name:'BECE',academicPeriodId:'p',status:'draft'}),record('assessmentContextSubjects',{id:'subject',contextId:'mock',academicPeriodId:'p',classId:'c',classSubjectId:'cs',subjectId:'s',assessmentStructureId:'str',candidateMode:'selected'}),record('assessmentContextCandidates',{id:'candidate',studentId:'private',contextId:'mock'}),record('aggregateRuleSets',{id:'rule',contextId:'mock',groups:[{subjectIds:['s']}]}),record('contextScores',{id:'score',studentId:'private',score:76})];
+const fixture=()=>{let raw=null;const storage={read:()=>raw,write:v=>raw=v,clear:()=>raw=null};return {storage,cache:createAssessmentEntryCache(storage),restart:()=>createAssessmentEntryCache(storage)};};
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+test('setup and report selectors get real configured names from the shared warm catalogue, including drafts',()=>{
+ const {cache,restart}=fixture();cache.commit(scope,cache.begin(scope),{...scope,records:contexts});
+ const warm=cache.peek(scope);assert.ok(warm.complete);
+ assert.deepEqual(preferenceContextList(warm.records,scope).map(c=>c.name).sort(),['BECE','Mock 1']);
+ const cold=restart().peek(scope);assert.equal(cold.complete,false);
+ assert.deepEqual(preferenceContextList(cold.records,scope).map(c=>c.name).sort(),['BECE','Mock 1']);
+ assert.ok(!cold.records.some(r=>r.tableName==='aggregateRuleSets'||r.tableName==='assessmentContextCandidates'||r.tableName==='contextScores'));
+ assert.ok(warm.records.some(r=>r.tableName==='aggregateRuleSets'));
+});
+test('config changes invalidate full settings but preserve updated cards and do not persist score or candidate data',()=>{
+ const {cache,storage}=fixture();cache.commit(scope,cache.begin(scope),{...scope,records:contexts});
+ const stale=cache.begin(scope);
+ cache.applyWrite(scope,{tableName:'assessmentContexts',localId:'bece',payload:{name:'BECE practice'}},{...scope,records:[record('assessmentContexts',{id:'bece',name:'BECE practice',academicPeriodId:'p',status:'draft'})]});
+ assert.equal(cache.peek(scope).complete,false);
+ assert.ok(preferenceContextList(cache.peek(scope).records,scope).some(c=>c.name==='BECE practice'));
+ assert.equal(cache.commit(scope,stale,{...scope,records:contexts}),undefined);
+ assert.ok(!storage.read().includes('private'));
+});
+test('backend resolves a live branch admin membership from authenticated identity rather than its default role',()=>{
+ const service=read('backend/src/sync/sync.service.ts');
+ const start=service.indexOf('if (incomingPreference) {');
+ const end=service.indexOf('private async validateStoredPullRecord',start);
+ const block=service.slice(start,end);
+ assert.match(block,/accountId, userId: actor.id, schoolId: p.schoolId, branchId: p.branchId/);
+ assert.match(block,/active: true, status: "active", endedAt: null, suspendedAt: null/);
+ assert.match(block,/user: \{ active: true, accountId \}, account: \{ status: "active" \}/);
+ assert.match(block,/const admin = memberships.find\(m => normalizeRole\(m.role\) === "branch_admin"\)/);
+ assert.match(block,/if \(!admin\)/);
+ assert.doesNotMatch(block,/actor.activeMembershipId \?|normalizeRole\(actor.role\) !== "branch_admin"/);
+ assert.match(block,/activeMembershipId: admin.id/);
+ assert.match(block,/assertCanPush\(selectedActor, accountId\)/);
+ assert.match(block,/assertActorTenantAccess\(selectedActor, tableName, p, record.localId\)/);
+ assert.match(block,/validAssessmentPreference\(record.payload/);
+ assert.match(block,/c.academicPeriodId !== metadata.periodId/);
+});
+test('Setup prewarms before opening editor; cached cards render independent of write readiness',()=>{
+ const page=read('frontend/app/branch-admin/page.tsx');
+ assert.match(page,/void prefetchAssessmentEntry\(scope\)/);
+ const setup=read('frontend/app/branch-admin/modules/assessments/AssessmentContexts.tsx');
+ assert.match(setup,/useState\(\(\)=>readCachedAssessmentEntry/);
+ assert.match(setup,/catalogReady&&\(!ctx/);
+ assert.match(setup,/const ready=projectionReady&&localReady/);
+ assert.match(setup,/refreshRequest.current\+\+/);
+ assert.match(setup,/await prefetchAssessmentEntry\(entryScope,force\)/);
+ assert.match(setup,/await writeFinanceAssessmentPreview\(command\)/);
+ assert.match(setup,/projectionReady&&!assignments.length/);
+ const panel=read('frontend/app/branch-admin/modules/reports/components/AssessmentReportPreferencePanel.tsx');
+ assert.match(panel,/useState<PreferenceContext\[\]\|null>\(\(\)=>cachedCatalogue\(scope\)\)/);
+ assert.match(panel,/await prefetchAssessmentEntry\(selected,force\)/);
+ assert.match(panel,/loading&&catalog===null&&!contexts.length/);
+});
+test('the previous invoice type error is corrected in the cumulative source',()=>{
+ assert.match(read('frontend/app/branch-admin/modules/Fees.tsx'),/type InvoiceRow = AnyRow & \{\s*status\?: string;/);
+});

@@ -620,7 +620,7 @@ export default function Home() {
             <GridMark/><div><strong>Eleeveon Schools</strong><small>Cloud</small></div>
           </Link>
           <nav aria-label="Main navigation" className="ps-nav">
-            <a href="#capabilities">Reports</a><a href="#workspaces">Experience</a><a href="#essentials">Essentials</a><a href="#pricing">Pricing</a>
+            <a href="#institution">Why Eleeveon</a><a href="#capabilities">Academics</a><a href="#workspaces">Experience</a><a href="#pricing">Pricing</a>
           </nav>
           <div className="ps-header-actions">
             {themeReady?<ThemeToggle theme={theme} onToggle={toggleTheme}/>:<span className="block h-10 w-10" aria-hidden="true"/>}
@@ -704,7 +704,7 @@ export default function Home() {
       <footer className="ps-footer">
         <div className="ps-wrap flex flex-col gap-6 py-9 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3"><GridMark/><div><strong className="text-sm">Eleeveon Schools</strong><p className="text-xs">A product of Eleeveon Systems</p></div></div>
-          <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm"><a href="#capabilities">Reports</a><a href="#pricing">Cloud pricing</a><Link href="/login">Sign in</Link><a href="https://eleeveon.com">About Eleeveon</a><span>© {currentYear} Eleeveon Systems</span></nav>
+          <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm"><a href="#capabilities">Reports</a><a href="#pricing">Cloud pricing</a><Link href="/login">Sign in</Link><a href="https://eleeveon.com/#about">About Eleeveon</a><span>© {currentYear} Eleeveon Systems</span></nav>
         </div>
       </footer>
 

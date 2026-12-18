@@ -10,6 +10,8 @@
 import React, { useEffect, useRef } from "react";
 import RolePortalShell, { type RoleNavSection } from "../components/role-portals/RolePortalShell";
 import { BRANCH_ADMIN_ROLES } from "../lib/auth/roleRedirect";
+import DocumentsWorkspace from "../components/role-portals/documents/DocumentsWorkspace";
+import { useDocumentsBackgroundSync } from "../lib/documents/useDocumentScope";
 import LocalSettings from "../components/role-portals/LocalSettings";
 import { useAccount } from "../context/account-context";
 import { useSettings } from "../context/settings-context";
@@ -44,7 +46,7 @@ import Assessmentapplicability from "./modules/Assessmentapplicability";
 import AssessmentContexts, { assessmentContextsPreviewEnabled } from "./modules/assessments/AssessmentContexts";
 import { useBranchWorkspaceScope } from "../hooks/useBranchWorkspaceScope";
 import { prefetchAssessmentEntry } from "../lib/sync/financeAssessmentPreview";
-import { isIndependentPwaRoute } from "../lib/independent/runtimeMode";
+import { IS_INDEPENDENT_RUNTIME, isIndependentPwaRoute } from "../lib/independent/runtimeMode";
 import GradingSystems from "./modules/ZRGradingSystems";
 import Branchsettings from "./modules/Branchsettings";
 import Usersroles from "./modules/Usersroles";
@@ -725,6 +727,7 @@ export const NAV_SECTIONS: RoleNavSection[] = [
       { key: "students", label: "Students", icon: "👥" },
       { key: "teachers", label: "Teachers", icon: "👩‍🏫" },
       { key: "financeWorkspace", label: "Finance", icon: "💰" },
+      { key: "documentsWorkspace", label: "Documents", icon: "📁" },
       { key: "setupWorkspace", label: "Setup", icon: "⚙️" },
     ],
   },
@@ -744,6 +747,7 @@ const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
   financeWorkspace: BranchFinanceWorkspace,
   teachers: Teachers,
   setupWorkspace: BranchSetupWorkspace,
+  documentsWorkspace: DocumentsWorkspace,
 
   // Kept for any existing contextual calls to navigate("...").
   parents: Parents,
@@ -769,6 +773,7 @@ const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
 };
 
 export default function BranchAdminPage() {
+  useDocumentsBackgroundSync();
 
   const { authenticated, accountId, loading: accountLoading } = useAccount();
 
@@ -858,7 +863,7 @@ export default function BranchAdminPage() {
 
       allowedRoles={BRANCH_ADMIN_ROLES}
 
-      navSections={NAV_SECTIONS}
+      navSections={IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute() ? NAV_SECTIONS.map(section => ({...section, items: section.items.filter(item => item.key !== "documentsWorkspace")})) : NAV_SECTIONS}
       navigationMode="branch-workspace"
 
       routes={ROUTES}

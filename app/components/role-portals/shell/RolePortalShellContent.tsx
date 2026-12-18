@@ -981,6 +981,7 @@ function RolePortalShellContent({
   // authorized by the teacher membership. The backend is still authoritative.
   // Shared grading/template definitions need the accompanying backend update.
   const activeModuleTables = useMemo(() => {
+    if (tab === "documentsWorkspace") return ["classes", "classSubjects", "subjects", "academicStructures", "academicPeriods", "schoolBranchSettings"].filter(isSyncTable);
     if (!teacherWorkspace) return tablesForPortalRoute(tab, activeModuleLabel);
     const base = ["classes", "classSubjects", "classTeachers", "subjects",
       "academicPeriods", "students", "studentEnrollments"];

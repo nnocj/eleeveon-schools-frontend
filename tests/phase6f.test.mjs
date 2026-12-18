@@ -70,7 +70,7 @@ test("existing settings modal, local sync and authenticated report selection are
  const workspace=read("frontend/app/components/role-portals/assessments/ContextReportWorkspace.tsx");
  assert.match(workspace,/report \? \{id:text\(report.context.id\)/);assert.match(workspace,/\.\.\.studentPreference.overrides/);assert.match(workspace,/\.\.\.sheetPreference.overrides/);assert.match(workspace,/activeCardTemplate = selectedExamTemplate \|\| configuredStudentTemplate/);
  const backend=read("backend/src/sync/sync.service.ts");
- assert.match(backend,/memberships.some\(m => normalizeRole\(m.role\) === "branch_admin"\)/);
+ assert.match(backend,/memberships.find\(m => normalizeRole\(m.role\) === "branch_admin"\)/);
  assert.match(backend,/c.academicPeriodId !== metadata.periodId/);
  assert.match(backend,/assessmentDocumentPreferenceIdentity\(existing.payload\)/);
 });

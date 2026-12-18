@@ -3,6 +3,9 @@
 import React, { useState } from "react";
 import RolePortalShell, { type RoleNavSection } from "../components/role-portals/RolePortalShell";
 import { TEACHER_ROLES } from "../lib/auth/roleRedirect";
+import DocumentsWorkspace from "../components/role-portals/documents/DocumentsWorkspace";
+import { useDocumentsBackgroundSync } from "../lib/documents/useDocumentScope";
+import { IS_INDEPENDENT_RUNTIME, isIndependentPwaRoute } from "../lib/independent/runtimeMode";
 import Assessmententry from "./modules/Assessmententry";
 import Teacherreports from "./modules/Teacherreports";
 import Teacherbroadsheets from "./modules/Teacherbroadsheets";
@@ -133,15 +136,18 @@ export const NAV_SECTIONS: RoleNavSection[] = [{ title: "Teaching", defaultOpen:
   { key: "assessmentEntry", label: "Enter Scores", icon: "📝" },
   { key: "reportsWorkspace", label: "Reports", icon: "📄" },
   { key: "teacherStudents", label: "Students", icon: "👥" },
+  { key: "documentsWorkspace", label: "Documents", icon: "📁" },
 ]}];
 const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
   assessmentEntry: Assessmententry,
   reportsWorkspace: ReportsWorkspace,
   teacherStudents: Teacherstudents,
+  documentsWorkspace: DocumentsWorkspace,
 };
 export default function TeacherPage() {
+  useDocumentsBackgroundSync();
   return <RolePortalShell portalTitle="Teacher Portal" portalSubtitle="Enter scores, reports and students"
-    homeKey="assessmentEntry" allowedRoles={TEACHER_ROLES} navSections={NAV_SECTIONS}
+    homeKey="assessmentEntry" allowedRoles={TEACHER_ROLES} navSections={IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute() ? NAV_SECTIONS.map(section => ({...section, items: section.items.filter(item => item.key !== "documentsWorkspace")})) : NAV_SECTIONS}
     navigationMode="branch-workspace" routes={ROUTES} lockedContext={true}
     requireSchool={true} requireBranch={true} />;
 }

@@ -74,7 +74,7 @@ test("local writes and queue commit before network, no additional token or netwo
  const local=store.slice(store.indexOf("export async function saveLocalDocument"),store.indexOf("const locks="));
  assert.match(local,/documentsDb.transaction\("rw"/);assert.match(local,/pending:\[\.\.\.\(old\?\.pending\?\?\[\]\),command\]/);
  assert.doesNotMatch(local,/syncHttp|navigator.onLine/);assert.match(store,/response=await syncHttp<DocumentWriteResponse>/);
- assert.match(store,/latest.pending.slice\(1\)/);assert.match(store,/getSessionGeneration/);assert.match(store,/readFinancePortalMembership/);
+ assert.match(store,/acknowledgeDocument\(latest,cmd,record\)/);assert.match(read("frontend/app/lib/documents/document-integration.ts"),/entry.pending.slice\(1\)/);assert.match(store,/getSessionGeneration/);assert.match(store,/readFinancePortalMembership/);
  assert.match(ui,/liveQuery\(\(\)=>listDocuments/);assert.match(ui,/await saveLocalDocument[\s\S]*?close\(\);[\s\S]*?void drainDocuments/);
  assert.match(ui,/onEscape=\{close\}/);assert.match(ui,/onClick=\{close\}/);assert.doesNotMatch(ui,/Loading assessments|Refresh before/);
 });
@@ -87,14 +87,14 @@ test("both portals use the existing toolbar and route-specific academic dependen
  assert.match(read("frontend/app/components/role-portals/shell/RolePortalShellContent.tsx"),/tab === "documentsWorkspace".*"classes".*"classSubjects".*"academicPeriods"/);
 });
 test("cumulative manifest has all previous files, new selected overlay, and no schema change or build",()=>{
- const m=JSON.parse(read("manifest-phase7f.json"));
- assert.equal(m.phase,"7F");assert.equal(m.files.length,87);assert.equal(m.backendFiles.length,10);
- assert.equal(m.documentsPaths.length,19);assert.equal(m.documentsBackendPaths.length,7);
+ const m=JSON.parse(read("manifest-phase7j.json"));
+ assert.equal(m.phase,"7J");assert.equal(m.files.length,92);assert.equal(m.backendFiles.length,13);
+ assert.equal(m.documentsPaths.length,24);assert.equal(m.documentsBackendPaths.length,10);
  for(const [folder,all] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of all){
   assert.equal(f.targetHash,createHash("sha256").update(read(folder+"/"+f.path).replace(/\r\n?/g,"\n")).digest("hex"),f.path);
   assert.doesNotMatch(f.path,/schema\.prisma|migrations\//);
  }
- const push=read("Apply-and-Push-Phase7F.ps1"),apply=read("Apply-Phase7F.ps1");
+ const push=read("Apply-and-Push-Phase7J.ps1"),apply=read("Apply-Phase7J.ps1");
  assert.match(push,/\$DocumentsOnly/);assert.match(apply,/\$manifest.documentsBackendPaths/);
  assert.doesNotMatch(push,/(npm|pnpm|yarn)\s+(run\s+)?build|prisma\s+(migrate|generate)/i);
 });

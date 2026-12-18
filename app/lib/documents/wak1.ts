@@ -124,3 +124,13 @@ export function wakPhysicalKey(event:PhysicalKey,pending:readonly WakAccent[]):W
  }
  return null;
 }
+
+/** Size the mobile keyboard against the visible viewport, not the document
+ * or a modal's width. Keep editing room even on short landscape screens. */
+export function wakDockGeometry(viewport:{width:number;height:number;offsetTop?:number;offsetLeft?:number}){
+ const width=Math.max(1,Math.round(viewport.width)),visibleHeight=Math.max(1,Math.round(viewport.height));
+ const viewportTop=Math.round(viewport.offsetTop??0),left=Math.round(viewport.offsetLeft??0);
+ const height=Math.min(310,Math.max(150,Math.round(visibleHeight*.43)),Math.max(1,visibleHeight-90));
+ const availableHeight=visibleHeight-height;
+ return {width,left,viewportTop,height,availableHeight,top:viewportTop+availableHeight};
+}

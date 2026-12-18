@@ -126,6 +126,6 @@ test("structured editor reuses WAK and rich editor; scope-gated copies, explicit
  assert.match(docs,/Question Bank/);assert.match(docs,/exportCurrent\("word",edit,"key"\)/);assert.match(docs,/questionAudience:audience/);assert.match(docs,/useStructuredTest/);
  assert.match(store,/questionFormatVerified=capability.questionFormatVersion===QUESTION_FORMAT_VERSION/);
  assert.match(store,/cmd.fields.questionSet&&!questionFormatVerified\)return/);
- assert.match(store,/validateQuestionSet\(record.questionSet\)/);
+ assert.match(read("frontend/app/lib/documents/document-integration.ts"),/fieldsFor\(command.group.kind,documentFields\(record\)\)/);assert.match(read("frontend/app/lib/documents/document-model.ts"),/validateQuestionSet\(v.questionSet\)/);
  assert.match(service,/questionFormatVersion:QUESTION_FORMAT_VERSION/);
 });

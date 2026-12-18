@@ -1,25 +1,32 @@
 "use client";
 import Dexie, { type Table } from "dexie";
+import {acknowledgeDocument,draftWriteDecision,isDocumentQueueHead,issueForCurrentHead,matchesDocumentAcknowledgement,shouldRefreshDocumentVisit} from "./document-integration";
+import { MATERIAL_FORMAT_VERSION, MATERIAL_MAX_BYTES, materialMime, safeMaterialName, sameMaterialFile, validateMaterialAttachment, validateMaterialInfo, validMaterialHeader, type MaterialAttachment } from "./material-model";
 import { db } from "../db/db";
+import { LESSON_FORMAT_VERSION, validateLessonPlan } from "./lesson-plan";
 import { EXAM_FORMAT_VERSION } from "./exam-layout";
 import { QUESTION_FORMAT_VERSION, validateQuestionSet, usesExamFormat } from "./question-set";
 import { RICH_FORMAT_VERSION, validateRichDocument } from "./rich-document";
 import { syncHttp } from "../sync/syncHttp";
 import { assertAccountId } from "../sync/syncConfig";
 import { readFinancePortalMembership } from "../sync/financePortalMembership";
-import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
-import { canAccessGroup, documentFields, fieldsFor, groupKey, live, parseCommand, prepareDocument, sameGroup, sameTenant, scopeKey, validPeriod, type DocumentCommand, type DocumentFields, type DocumentGroup, type DocumentReadResponse, type DocumentScope, type DocumentWriteResponse, type Relation, type Relations, type SchoolDocument } from "./document-model";
+import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortController } from "../auth/sessionGeneration";
+import { canAccessGroup, canCreateDocument, DOCUMENT_ATTRIBUTION_VERSION, documentFields, fieldsFor, groupKey, live, parseCommand, prepareDocument, sameGroup, sameTenant, scopeKey, validPeriod, type DocumentCommand, type DocumentFields, type DocumentGroup, type DocumentReadResponse, type DocumentScope, type DocumentWriteResponse, type Relation, type Relations, type SchoolDocument } from "./document-model";
 
 export type DocumentEntry = {
  key:string; scope:string; group:string;
  confirmed?:SchoolDocument; record:SchoolDocument; pending:DocumentCommand[];
  issue?:string;
+ /** Mutation IDs whose new original file must reach storage before acknowledgement. */
+ fileUploads?:string[];
 };
 export type LocalDocumentDraft={key:string;scope:string;group:DocumentGroup;fields:DocumentFields;sourceVersion:number;updatedAt:number};
+type MaterialFileCache={key:string;scope:string;attachment:MaterialAttachment;blob:Blob;updatedAt:number};
 class DocumentsDb extends Dexie {
  entries!:Table<DocumentEntry,string>;
  drafts!:Table<LocalDocumentDraft,string>;
- constructor(){super("EleeveonDocumentsCloud_v1");this.version(1).stores({entries:"key,scope,[scope+group]"});this.version(2).stores({entries:"key,scope,[scope+group]",drafts:"key,scope"});}
+ files!:Table<MaterialFileCache,string>;
+ constructor(){super("EleeveonDocumentsCloud_v1");this.version(1).stores({entries:"key,scope,[scope+group]"});this.version(2).stores({entries:"key,scope,[scope+group]",drafts:"key,scope"});this.version(3).stores({entries:"key,scope,[scope+group]",drafts:"key,scope",files:"key,scope"});}
 }
 export const documentsDb=new DocumentsDb();
 const entryKey=(scope:DocumentScope,id:string)=>JSON.stringify([scopeKey(scope),id]);
@@ -29,13 +36,13 @@ export async function readRelations(scope:DocumentScope):Promise<Relations>{
  return {classes,subjects,classSubjects,academicPeriods,schoolBranchSettings,academicStructures};
 }
 export function relationPairs(scope:DocumentScope,r:Relations){
- const pairs=new Map<string,{classId:string;subjectId:string;className:string;subjectName:string}>();
+ const pairs=new Map<string,{classId:string;subjectId:string;className:string;subjectName:string;historical:boolean}>();
  for(const row of r.classSubjects){
-  if(!live(row))continue;
+  if(scope.role!=="branch_admin"&&!live(row))continue;
   const g={classId:String(row.classId),subjectId:String(row.subjectId),kind:"test" as const};
   if(!canAccessGroup(scope,g,r))continue;
   const c=r.classes.find(x=>x.id===g.classId),s=r.subjects.find(x=>x.id===g.subjectId);
-  pairs.set(JSON.stringify([g.classId,g.subjectId]),{classId:g.classId,subjectId:g.subjectId,className:String(c?.name??g.classId),subjectName:String(s?.name??g.subjectId)});
+  pairs.set(JSON.stringify([g.classId,g.subjectId]),{classId:g.classId,subjectId:g.subjectId,className:String(c?.name??g.classId),subjectName:String(s?.name??g.subjectId),historical:!canCreateDocument(scope,g,r)});
  }
  return [...pairs.values()].sort((a,b)=>a.className.localeCompare(b.className,undefined,{numeric:true})||a.subjectName.localeCompare(b.subjectName));
 }
@@ -46,6 +53,73 @@ function guardFor(scope:DocumentScope){
   if(!isSessionGenerationCurrent(generation)||scopeKey({accountId,membershipId:m.membershipId,schoolId:m.schoolId??"",branchId:m.branchId??"",role:m.role as DocumentScope["role"],teacherId:m.role==="teacher"?m.teacherId??"":""})!==scopeKey(scope))throw Error("Workspace changed.");
  };
 }
+const materialCacheKey=(scope:DocumentScope,a:MaterialAttachment)=>JSON.stringify([scopeKey(scope),a.id,a.sha256]);
+const hashFile=async(bytes:ArrayBuffer)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
+async function cachedFile(scope:DocumentScope,a:MaterialAttachment){
+ const file=await documentsDb.files.get(materialCacheKey(scope,a));
+ return file&&sameMaterialFile(file.attachment,a)&&file.blob instanceof Blob&&file.blob.size===a.sizeBytes?file.blob:undefined;
+}
+export async function stageMaterialFile(scope:DocumentScope,group:DocumentGroup,file:File):Promise<MaterialAttachment>{
+ const guard=guardFor(scope);guard();
+ if(group.kind!=="material"||!canAccessGroup(scope,group,await readRelations(scope)))throw Error("Choose an assigned class subject.");
+ guard();
+ if(file.size<1||file.size>MATERIAL_MAX_BYTES)throw Error("Choose a non-empty file up to 8 MB, or use a link for a larger resource.");
+ const name=safeMaterialName(file.name),mimeType=materialMime(name),bytes=await file.arrayBuffer();
+ if(!validMaterialHeader(name,new Uint8Array(bytes)))throw Error("The file does not match its file type.");
+ const a=validateMaterialAttachment({id:crypto.randomUUID(),name,mimeType,sizeBytes:file.size,sha256:await hashFile(bytes)});
+ guard();await documentsDb.files.put({key:materialCacheKey(scope,a),scope:scopeKey(scope),attachment:a,blob:new Blob([bytes],{type:mimeType}),updatedAt:Date.now()});guard();
+ return a;
+}
+type MaterialFileResponse={identity:DocumentScope;documentId:string;attachment:MaterialAttachment;url?:string};
+function verifiedFileResponse(scope:DocumentScope,id:string,a:MaterialAttachment,response:MaterialFileResponse){
+ if(scopeKey(response.identity)!==scopeKey(scope)||response.documentId!==id||!sameMaterialFile(validateMaterialAttachment(response.attachment),a))throw Error("Unexpected school file response.");
+}
+async function ensureMaterialFile(scope:DocumentScope,record:SchoolDocument):Promise<Blob>{
+ const guard=guardFor(scope);guard();
+ if(record.kind!=="material"||record.isDeleted||!sameTenant(record,scope)||!canAccessGroup(scope,record,await readRelations(scope)))throw Error("This resource is no longer available.");
+ guard();
+ const a=validateMaterialAttachment(record.materialInfo?.attachment);
+ const hit=await cachedFile(scope,a);guard();if(hit)return hit;
+ if(!navigator.onLine)throw Error("Connect once to download this file for offline use.");
+ const response=await syncHttp<MaterialFileResponse>("/sync/documents/file/download",{method:"POST",body:{accountId:scope.accountId,membershipId:scope.membershipId,documentId:record.id,attachmentId:a.id}});
+ guard();verifiedFileResponse(scope,record.id,a,response);
+ if(!response.url)throw Error("The school file is unavailable.");
+ const signed=new URL(response.url);if(signed.protocol!=="https:"||signed.username||signed.password)throw Error("Invalid school file URL.");
+ // The signed link is used once, never persisted as an attachment URL.
+ const controller=new AbortController(),unregister=registerSessionAbortController(controller);
+ let bytes:ArrayBuffer;
+ try{
+  const transfer=await fetch(signed.href,{credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:controller.signal});
+  guard();if(!transfer.ok)throw Error("The file is not yet available on this device.");
+  bytes=await transfer.arrayBuffer();
+ }finally{unregister();}
+ if(bytes.byteLength!==a.sizeBytes||await hashFile(bytes)!==a.sha256)throw Error("The downloaded file did not pass verification.");
+ const blob=new Blob([bytes],{type:a.mimeType});
+ guard();await documentsDb.files.put({key:materialCacheKey(scope,a),scope:scopeKey(scope),attachment:a,blob,updatedAt:Date.now()});guard();
+ return blob;
+}
+export async function prepareMaterialCopy(scope:DocumentScope,record:SchoolDocument){
+ if(!record.materialInfo?.attachment)return;
+ if(record.isDeleted){
+  const guard=guardFor(scope);guard();
+  if(!sameTenant(record,scope)||!canAccessGroup(scope,record,await readRelations(scope)))throw Error("This resource is no longer available.");
+  guard();if(!await cachedFile(scope,record.materialInfo.attachment))throw Error("The local original is no longer available.");guard();return;
+ }
+ await ensureMaterialFile(scope,record);
+}
+export async function previewMaterialMedia(scope:DocumentScope,record:SchoolDocument){
+ const a=record.materialInfo?.attachment;
+ if(!a||!(/^(image|video|audio)\//.test(a.mimeType)))throw Error("Use Download original for this file type.");
+ const guard=guardFor(scope);const blob=await ensureMaterialFile(scope,record);guard();
+ return URL.createObjectURL(blob);
+}
+export async function downloadMaterialFile(scope:DocumentScope,record:SchoolDocument){
+ const guard=guardFor(scope);const blob=await ensureMaterialFile(scope,record);guard();
+ const a=record.materialInfo!.attachment!;
+ const url=URL.createObjectURL(blob),link=document.createElement("a");
+ // Always download, never navigate to arbitrary inline file contents.
+ link.href=url;link.download=a.name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 const draftStorageKey=(scope:DocumentScope,key:string)=>JSON.stringify([scopeKey(scope),key]);
 export async function readDocumentDraft(scope:DocumentScope,key:string){
  const guard=guardFor(scope);guard();const draft=await documentsDb.drafts.get(draftStorageKey(scope,key));guard();
@@ -53,49 +127,106 @@ export async function readDocumentDraft(scope:DocumentScope,key:string){
  const relations=await readRelations(scope);guard();
  return canAccessGroup(scope,draft.group,relations)?draft:undefined;
 }
-export async function saveDocumentDraft(scope:DocumentScope,key:string,group:DocumentGroup,fields:DocumentFields,sourceVersion:number){
+export function documentDraftLogicalKey(draft:LocalDocumentDraft):string{
+ const decoded=JSON.parse(draft.key) as unknown;
+ if(!Array.isArray(decoded)||decoded.length!==2||decoded[0]!==draft.scope||typeof decoded[1]!=="string")throw Error("Invalid local draft.");
+ return decoded[1];
+}
+export async function listDocumentDrafts(scope:DocumentScope,group:DocumentGroup){
+ const guard=guardFor(scope);guard();
+ const relations=await readRelations(scope);guard();
+ if(!canAccessGroup(scope,group,relations))return [];
+ const rows=await documentsDb.drafts.where("scope").equals(scopeKey(scope)).toArray();guard();
+ return rows.filter(r=>sameGroup(group,r.group)).sort((a,b)=>b.updatedAt-a.updatedAt);
+}
+export async function saveDocumentDraft(scope:DocumentScope,key:string,group:DocumentGroup,fields:DocumentFields,sourceVersion:number,expectedUpdatedAt?:number){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();if(!canAccessGroup(scope,group,relations))throw Error("This class subject is no longer available.");
  if(fields.richContent)validateRichDocument(fields.richContent);
  if(fields.questionSet)validateQuestionSet(fields.questionSet);
- await documentsDb.drafts.put({key:draftStorageKey(scope,key),scope:scopeKey(scope),group,fields,sourceVersion,updatedAt:Date.now()});
- guard();
+ if(fields.lessonPlan)validateLessonPlan(fields.lessonPlan);
+ if(fields.materialInfo)validateMaterialInfo(fields.materialInfo);
+ return documentsDb.transaction("rw",documentsDb.drafts,async()=>{
+  guard();
+  const next={group,fields,sourceVersion};
+  const existing=await documentsDb.drafts.get(draftStorageKey(scope,key));guard();
+  const decision=draftWriteDecision(existing,next,expectedUpdatedAt);
+  if(decision==="same"&&existing)return {key,updatedAt:existing.updatedAt};
+  const target=decision==="fork"?"recovered:"+crypto.randomUUID():key;
+  const updatedAt=Math.max(Date.now(),(existing?.updatedAt??0)+1);
+  await documentsDb.drafts.put({key:draftStorageKey(scope,target),scope:scopeKey(scope),...next,updatedAt});guard();
+  return {key:target,updatedAt};
+ });
 }
-export async function deleteDocumentDraft(scope:DocumentScope,key:string){
- const guard=guardFor(scope);guard();await documentsDb.drafts.delete(draftStorageKey(scope,key));guard();
+export async function deleteDocumentDraft(scope:DocumentScope,key:string,expectedUpdatedAt?:number){
+ const guard=guardFor(scope);guard();
+ return documentsDb.transaction("rw",documentsDb.drafts,async()=>{
+  guard();const current=await documentsDb.drafts.get(draftStorageKey(scope,key));guard();
+  if(current&&current.updatedAt===expectedUpdatedAt){await documentsDb.drafts.delete(current.key);guard();return true;}
+  return false;
+ });
 }
 export async function listDocuments(scope:DocumentScope,group:DocumentGroup){
  return documentsDb.entries.where("[scope+group]").equals([scopeKey(scope),groupKey(group)]).toArray();
 }
-export async function saveLocalDocument(scope:DocumentScope,actorId:string,group:DocumentGroup,fields:DocumentFields,existing?:SchoolDocument,operation:"save"|"delete"="save"){
+export async function saveLocalDocument(scope:DocumentScope,actorId:string,group:DocumentGroup,fields:DocumentFields,existing?:SchoolDocument,operation:"save"|"delete"="save",actorName=""){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();
  if(!canAccessGroup(scope,group,relations))throw Error("Choose an assigned class subject.");
- if(operation==="save"&&!validPeriod(scope,fields.academicPeriodId,relations))throw Error("Choose a valid academic period.");
+ if(!existing&&operation==="save"&&!canCreateDocument(scope,group,relations))throw Error("Choose an available class subject for a new document.");
+ if(operation==="save"&&(!existing||existing.academicPeriodId!==fields.academicPeriodId)&&!validPeriod(scope,fields.academicPeriodId,relations))throw Error("Choose a valid academic period.");
  const id=existing?.id??crypto.randomUUID(), key=entryKey(scope,id);
- await documentsDb.transaction("rw",documentsDb.entries,async()=>{
+ await documentsDb.transaction("rw",[documentsDb.entries,documentsDb.files],async()=>{
   guard();
   const old=await documentsDb.entries.get(key);
   if(existing&&(!old||old.record.version!==existing.version||old.record.isDeleted))throw Error("This document has changed.");
   if(old?.issue)throw Error("Keep a copy or resolve the unsent change first.");
   const command=parseCommand({id,mutationId:crypto.randomUUID(),expectedVersion:old?.record.version??0,group,operation,fields:fieldsFor(group.kind,fields)});
-  const record=prepareDocument(scope,actorId,command,old?.record,Date.now());
-  await documentsDb.entries.put({key,scope:scopeKey(scope),group:groupKey(group),confirmed:old?.confirmed,record,pending:[...(old?.pending??[]),command]});
+  const record=prepareDocument(scope,actorId,command,old?.record,Date.now(),actorName);
+  const a=record.materialInfo?.attachment;
+  const upload=operation==="save"&&!!a&&!sameMaterialFile(a,old?.record.materialInfo?.attachment);
+  if(upload&&!await cachedFile(scope,a!))throw Error("Select or download the original file before saving the copy.");
+  await documentsDb.entries.put({key,scope:scopeKey(scope),group:groupKey(group),confirmed:old?.confirmed,record,pending:[...(old?.pending??[]),command],fileUploads:[...(old?.fileUploads??[]),...(upload?[command.mutationId]:[])]});
  });
  guard();
  return id;
 }
-const locks=new Map<string,Promise<void>>();
-function exclusive(scope:DocumentScope,work:()=>Promise<void>){
+const locks=new Map<string,Promise<unknown>>();
+function exclusive<T>(scope:DocumentScope,work:()=>Promise<T>):Promise<T>{
  const key=scopeKey(scope), previous=locks.get(key)??Promise.resolve();
- const next=previous.catch(()=>{}).then(work);
+ const next=previous.catch(()=>{}).then(()=>{
+  // Web Locks serialises this membership across tabs when supported.
+  const manager=typeof navigator!=="undefined"?navigator.locks:undefined;
+  return manager?manager.request("eleeveon-documents:"+key,{mode:"exclusive"},work):work();
+ });
  locks.set(key,next);
  void next.finally(()=>{if(locks.get(key)===next)locks.delete(key);}).catch(()=>{});
  return next;
 }
+const lastVisitRefresh=new Map<string,number>();
+const runningVisitRefresh=new Map<string,Promise<boolean>>();
+const visitRefreshKey=(scope:DocumentScope,group:DocumentGroup)=>JSON.stringify([scopeKey(scope),groupKey(group)]);
+export function refreshDocumentsOnVisit(scope:DocumentScope,group:DocumentGroup,force=false):Promise<boolean>{
+ const key=visitRefreshKey(scope,group);
+ const running=runningVisitRefresh.get(key);if(running)return running;
+ if(!shouldRefreshDocumentVisit(lastVisitRefresh.get(key),Date.now(),navigator.onLine,document.visibilityState!=="hidden",force))return Promise.resolve(false);
+ const next=drainDocuments(scope).then(()=>refreshDocuments(scope,group)).then(ok=>{
+  if(ok)lastVisitRefresh.set(key,Date.now());return ok;
+ });
+ runningVisitRefresh.set(key,next);
+ void next.finally(()=>{if(runningVisitRefresh.get(key)===next)runningVisitRefresh.delete(key);}).catch(()=>{});
+ return next;
+}
+async function setCurrentDocumentIssue(scope:DocumentScope,key:string,command:DocumentCommand,issue:string,guard:()=>void){
+ await documentsDb.transaction("rw",documentsDb.entries,async()=>{
+  guard();const latest=await documentsDb.entries.get(key);guard();
+  if(!latest||latest.scope!==scopeKey(scope))return;
+  const next=issueForCurrentHead(latest,command,issue);if(next)await documentsDb.entries.put(next);
+ });
+}
 const statusOf=(error:unknown)=>Number((error as {status?:number;statusCode?:number}|null)?.status??(error as {statusCode?:number}|null)?.statusCode);
-export async function refreshDocuments(scope:DocumentScope,group:DocumentGroup){
- if(!navigator.onLine)return;
+export async function refreshDocuments(scope:DocumentScope,group:DocumentGroup):Promise<boolean>{
+ if(!navigator.onLine)return false;
  const guard=guardFor(scope);
  return exclusive(scope,async()=>{
   guard();
@@ -103,7 +234,7 @@ export async function refreshDocuments(scope:DocumentScope,group:DocumentGroup){
   const cached=new Map<string,SchoolDocument>();
   for(const e of await listDocuments(scope,group)){
    const record=e.confirmed??(!e.pending.length?e.record:undefined);
-   if(record&&!record.isDeleted&&sameTenant(record,scope)&&sameGroup(record,group)&&cached.size<1000)cached.set(record.id,record);
+   if(record&&record.attributionVersion===DOCUMENT_ATTRIBUTION_VERSION&&!record.isDeleted&&sameTenant(record,scope)&&sameGroup(record,group)&&cached.size<1000)cached.set(record.id,record);
   }
   const knownVersions=Object.fromEntries(Array.from(cached,([id,record])=>[id,record.version]));
   let conditional=cached.size>0;
@@ -155,57 +286,84 @@ export async function refreshDocuments(scope:DocumentScope,group:DocumentGroup){
    }
    for(const record of incoming.values())await documentsDb.entries.put({key:entryKey(scope,record.id),scope:scopeKey(scope),group:groupKey(group),record,confirmed:record,pending:[]});
   });
+  return true;
  });
 }
-export async function drainDocuments(scope:DocumentScope){
+const runningDrains=new Map<string,Promise<void>>();
+const drainAgain=new Set<string>();
+export async function drainDocuments(scope:DocumentScope):Promise<void>{
+ if(!navigator.onLine)return Promise.resolve();
+ const key=scopeKey(scope),existing=runningDrains.get(key);if(existing){drainAgain.add(key);return existing;}
+ const next=drainDocumentsOnce(scope);
+ runningDrains.set(key,next);
+ void next.finally(()=>{if(runningDrains.get(key)===next){runningDrains.delete(key);if(drainAgain.delete(key)&&navigator.onLine)void drainDocuments(scope).catch(()=>{});}}).catch(()=>{});
+ return next;
+}
+async function drainDocumentsOnce(scope:DocumentScope){
  if(!navigator.onLine)return;
  const guard=guardFor(scope);
  return exclusive(scope,async()=>{
   guard();
-  const entries=await documentsDb.entries.where("scope").equals(scopeKey(scope)).toArray();
-  let formatVerified=false,questionFormatVerified=false,examFormatVerified=false;
+  const entries=await documentsDb.entries.where("scope").equals(scopeKey(scope)).filter(e=>e.pending.length>0&&!e.issue).toArray();
+  let formatVerified=false,questionFormatVerified=false,examFormatVerified=false,lessonFormatVerified=false,materialFormatVerified=false;
   for(const entry of entries){
    for(let n=0;n<100;n++){
     guard();
     const e=await documentsDb.entries.get(entry.key), cmd=e?.pending[0];
     if(!e||!cmd||e.issue)break;
     const relations=await readRelations(scope);guard();
-    if(!canAccessGroup(scope,cmd.group,relations)){await documentsDb.entries.update(e.key,{issue:"Access to this subject changed."});break;}
-    if(cmd.fields.richContent&&!formatVerified||cmd.fields.questionSet&&!questionFormatVerified||usesExamFormat(cmd.fields.questionSet)&&!examFormatVerified){
+    if(!canAccessGroup(scope,cmd.group,relations)){await setCurrentDocumentIssue(scope,e.key,cmd,"Access to this subject changed.",guard);break;}
+    if(cmd.fields.richContent&&!formatVerified||cmd.fields.questionSet&&!questionFormatVerified||usesExamFormat(cmd.fields.questionSet)&&!examFormatVerified||cmd.fields.lessonPlan&&!lessonFormatVerified||cmd.fields.materialInfo&&!materialFormatVerified){
      try{
-      const capability=await syncHttp<{identity:DocumentScope;formatVersion:number;questionFormatVersion?:number;examFormatVersion?:number}>("/sync/documents/format",{method:"POST",body:{accountId:scope.accountId,membershipId:scope.membershipId}});
+      const capability=await syncHttp<{identity:DocumentScope;formatVersion:number;questionFormatVersion?:number;examFormatVersion?:number;lessonFormatVersion?:number;materialFormatVersion?:number}>("/sync/documents/format",{method:"POST",body:{accountId:scope.accountId,membershipId:scope.membershipId}});
       guard();if(scopeKey(capability.identity)!==scopeKey(scope)||capability.formatVersion!==RICH_FORMAT_VERSION)return;
       formatVerified=true;questionFormatVerified=capability.questionFormatVersion===QUESTION_FORMAT_VERSION;
       if(cmd.fields.questionSet&&!questionFormatVerified)return;
       examFormatVerified=capability.examFormatVersion===EXAM_FORMAT_VERSION;
       if(usesExamFormat(cmd.fields.questionSet)&&!examFormatVerified)return;
+      lessonFormatVerified=capability.lessonFormatVersion===LESSON_FORMAT_VERSION;
+      if(cmd.fields.lessonPlan&&!lessonFormatVerified)return;
+      materialFormatVerified=capability.materialFormatVersion===MATERIAL_FORMAT_VERSION;
+      if(cmd.fields.materialInfo&&!materialFormatVerified)return;
      }catch{guard();return;} // backend is rolling out or unreachable; keep the local queue
     }
     let response:DocumentWriteResponse;
     try{response=await syncHttp<DocumentWriteResponse>("/sync/documents/write",{method:"POST",body:{accountId:scope.accountId,membershipId:scope.membershipId,command:cmd}});}
     catch(error){
      guard();const code=statusOf(error);
-     if([400,403,404,409,422].includes(code)){await documentsDb.entries.update(e.key,{issue:code===409?"An edit was made on another device. Keep a copy or use the school version.":code===403?"Access to this subject changed.":"The document needs a correction before it can sync."});break;}
+     if([400,403,404,409,422].includes(code)){await setCurrentDocumentIssue(scope,e.key,cmd,code===409?"An edit was made on another device. Keep a copy or use the school version.":code===403?"Access to this subject changed.":"The document needs a correction before it can sync.",guard);break;}
      return; // offline/temporary/session failure: leave durable queue intact
     }
     guard();
     const record=response.record;
     if(scopeKey(response.identity)!==scopeKey(scope)||!sameTenant(record,scope)||!sameGroup(record,cmd.group)||record.id!==cmd.id||record.version!==cmd.expectedVersion+1)throw Error("Unexpected document response.");
-    if(cmd.fields.richContent&&!record.richContent){
-     await documentsDb.entries.update(e.key,{issue:"The server did not preserve document formatting. Keep your local copy."});return;
+    if(!matchesDocumentAcknowledgement(cmd,record)){
+     await setCurrentDocumentIssue(scope,e.key,cmd,"The school copy differs. Your local work is preserved.",guard);return;
     }
-    if(cmd.fields.richContent&&JSON.stringify(validateRichDocument(record.richContent))!==JSON.stringify(cmd.fields.richContent)){
-     await documentsDb.entries.update(e.key,{issue:"The server returned different formatting. Keep your local copy."});return;
-    }
-    if(cmd.fields.questionSet&&(!record.questionSet||JSON.stringify(validateQuestionSet(record.questionSet))!==JSON.stringify(cmd.fields.questionSet))){
-     await documentsDb.entries.update(e.key,{issue:"The server did not preserve the structured test. Keep your local copy."});return;
+    // Re-read the queue: another tab may already have acknowledged this command
+    // or saved a newer attachment while a slow request was in flight.
+    const liveEntry=await documentsDb.entries.get(e.key);guard();
+    if(!liveEntry||!isDocumentQueueHead(liveEntry,cmd))continue;
+    if(liveEntry.fileUploads?.includes(cmd.mutationId)&&!liveEntry.record.isDeleted&&sameMaterialFile(cmd.fields.materialInfo?.attachment,liveEntry.record.materialInfo?.attachment)){
+     const a=cmd.fields.materialInfo?.attachment;
+     const blob=a?await cachedFile(scope,a):undefined;guard();
+     if(!a||!blob){await setCurrentDocumentIssue(scope,e.key,cmd,"The original file is missing on this device. Keep a copy of the resource details.",guard);break;}
+     const form=new FormData();
+     form.set("accountId",scope.accountId);form.set("membershipId",scope.membershipId);form.set("documentId",cmd.id);form.set("attachmentId",a.id);form.set("file",blob,a.name);
+     try{
+      const uploaded=await syncHttp<MaterialFileResponse>("/sync/documents/file/upload",{method:"POST",body:form});guard();verifiedFileResponse(scope,cmd.id,a,uploaded);
+     }catch(error){
+      guard();const code=statusOf(error);
+      if([400,403,404,409,413,422].includes(code))await setCurrentDocumentIssue(scope,e.key,cmd,"The school file could not be uploaded. Keep a copy or use the school version.",guard);
+      return; // keep the same pending mutation, even when metadata already exists
+     }
     }
     await documentsDb.transaction("rw",documentsDb.entries,async()=>{
      guard();
      const latest=await documentsDb.entries.get(e.key);
-     if(!latest||latest.pending[0]?.mutationId!==cmd.mutationId)return;
-     const pending=latest.pending.slice(1);
-     await documentsDb.entries.put({...latest,confirmed:record,record:pending.length?latest.record:record,pending,issue:undefined});
+     if(!latest)return;
+     const acknowledged=acknowledgeDocument(latest,cmd,record);
+     if(acknowledged)await documentsDb.entries.put(acknowledged);
     });
    }
   }
@@ -214,14 +372,16 @@ export async function drainDocuments(scope:DocumentScope){
 export async function useSchoolVersion(scope:DocumentScope,entry:DocumentEntry){
  const guard=guardFor(scope);guard();
  // Fetch authoritative group before discarding; preserve local work on network failure.
- await refreshDocuments(scope,entry.record);guard();
+ const refreshed=await refreshDocuments(scope,entry.record);guard();
+ if(!refreshed)throw Error("The school copy is not available right now. Your local work is preserved.");
  await documentsDb.transaction("rw",documentsDb.entries,async()=>{
   guard();const e=await documentsDb.entries.get(entry.key);
-  if(!e||e.record.version!==entry.record.version)throw Error("Document changed.");
-  if(e.confirmed)await documentsDb.entries.put({...e,record:e.confirmed,pending:[],issue:undefined});
+  if(!e||e.record.version!==entry.record.version||e.pending.map(c=>c.mutationId).join(",")!==entry.pending.map(c=>c.mutationId).join(","))throw Error("Document changed.");
+  if(e.confirmed)await documentsDb.entries.put({...e,record:e.confirmed,pending:[],fileUploads:[],issue:undefined});
   else await documentsDb.entries.delete(e.key);
  });
 }
-export async function keepDocumentCopy(scope:DocumentScope,actorId:string,entry:DocumentEntry){
- return saveLocalDocument(scope,actorId,entry.record,{...documentFields(entry.record),title:(entry.record.title+" (copy)").slice(0,160)});
+export async function keepDocumentCopy(scope:DocumentScope,actorId:string,entry:DocumentEntry,actorName=""){
+ await prepareMaterialCopy(scope,entry.record);
+ return saveLocalDocument(scope,actorId,entry.record,{...documentFields(entry.record),title:(entry.record.title+" (copy)").slice(0,160)},undefined,"save",actorName);
 }

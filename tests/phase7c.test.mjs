@@ -90,7 +90,7 @@ function unpack(bytes){
 test("CRC32 matches the standard reference vector",()=>assert.equal(crc32(new TextEncoder().encode("123456789")),0xcbf43926));
 test("Word export is genuine editable OOXML ZIP with correct paths, offsets, CRCs and Unicode",()=>{
  const files=unpack(buildDocumentDocx(source));
- assert.deepEqual(Object.keys(files),["[Content_Types].xml","_rels/.rels","word/document.xml"]);
+ assert.deepEqual(Object.keys(files),["[Content_Types].xml","_rels/.rels","word/document.xml","word/_rels/document.xml.rels","word/footer1.xml"]);
  assert.ok(WORD_MIME.includes("wordprocessingml.document"));
  assert.match(files["[Content_Types].xml"],/wordprocessingml.document.main\+xml/);
  assert.match(files["_rels/.rels"],/Target="word\/document.xml"/);
@@ -118,14 +118,14 @@ test("UI offers opt-in local keyboard, exact caret, title/body targets and actio
  assert.doesNotMatch(exp,/document\.write|innerHTML\s*=|fetch\(/);
 });
 test("7D is cumulative and retains all WAK-1 requirements and files",()=>{
- const m=JSON.parse(read("manifest-phase7f.json"));
- assert.equal(m.phase,"7F");assert.ok(m.includes.includes("7B"));assert.equal(m.files.length,87);assert.equal(m.backendFiles.length,10);
- assert.equal(m.keyboardPaths.length,4);assert.deepEqual(m.keyboardBackendPaths,[]);assert.equal(m.documentsPaths.length,19);
+ const m=JSON.parse(read("manifest-phase7j.json"));
+ assert.equal(m.phase,"7J");assert.ok(m.includes.includes("7B"));assert.equal(m.files.length,92);assert.equal(m.backendFiles.length,13);
+ assert.equal(m.keyboardPaths.length,4);assert.deepEqual(m.keyboardBackendPaths,[]);assert.equal(m.documentsPaths.length,24);
  for(const [dir,entries] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of entries){
   assert.equal(f.targetHash,createHash("sha256").update(read(dir+"/"+f.path).replace(/\r\n?/g,"\n")).digest("hex"),f.path);
  }
- const apply=read("Apply-Phase7F.ps1"),push=read("Apply-and-Push-Phase7F.ps1");
- assert.match(apply,/if \(\$ExamsOnly\).*\$manifest.examPaths/);
- assert.match(apply,/if \(!\$WebsiteOnly\) \{\s*\$repos/);
- assert.match(push,/if \(\$ExamsOnly\)/);assert.doesNotMatch(push,/(npm|pnpm|yarn)\s+(run\s+)?build|prisma\s+(migrate|generate)/i);
+ const apply=read("Apply-Phase7J.ps1"),push=read("Apply-and-Push-Phase7J.ps1");
+ assert.match(apply,/if \(\$LatestOnly\).*\$manifest.latestPaths/);
+ assert.match(apply,/if \(!\$WebsiteOnly -and \$backendEntries.Count -gt 0\) \{\s*\$repos/);
+ assert.match(push,/if \(\$LatestOnly\)/);assert.doesNotMatch(push,/(npm|pnpm|yarn)\s+(run\s+)?build|prisma\s+(migrate|generate)/i);
 });

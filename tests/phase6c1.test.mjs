@@ -49,8 +49,8 @@ test("normal card default yields original Classic Formal header sizes", () => {
   assert.match(template, /padding: compact \? "8mm" : "9mm"/);
 });
 test("cumulative manifest hashes match the frontend files and preserve report-size correction", () => {
-  const manifest = JSON.parse(read("manifest-phase7f.json"));
-  assert.deepEqual(manifest.includes, ["6A","6B","6C","6C.1","6D","6E","6F","6G","6G.1","6G.2","6G.3","7A","7B","7C","7D","7E","7F"]);
+  const manifest = JSON.parse(read("manifest-phase7j.json"));
+  assert.deepEqual(manifest.includes, ["6A","6B","6C","6C.1","6D","6E","6F","6G","6G.1","6G.2","6G.3","7A","7B","7C","7D","7E","7F","7G","7H","7H.1","7I","7J"]);
   assert.ok(manifest.files.length>=37);
   for (const entry of manifest.files) {
     const content = read("frontend/"+entry.path).replaceAll("\r\n","\n").replaceAll("\r","\n");

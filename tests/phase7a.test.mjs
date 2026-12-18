@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const show=read("frontend/app/components/marketing/PremiumSchoolsShowcase.tsx");
 const page=read("frontend/app/page.tsx");
 const css=read("frontend/app/components/marketing/premium-schools.css");
-const m=JSON.parse(read("manifest-phase7f.json"));
+const m=JSON.parse(read("manifest-phase7j.json"));
 test("approved philosophy and persuasive questions are preserved exactly",()=>{
  assert.ok(show.includes("Your school is more than its classrooms, buildings and personnel. It is an institution whose knowledge, identity and standards deserve to be preserved and strengthened."));
  assert.match(show,/When a teacher leaves your school, does their knowledge leave with them\?/);
@@ -22,11 +22,11 @@ test("existing product showcases and four document sample selections use fiction
  assert.match(show,/Sample Student/);
  assert.match(show,/No active credential or verification code is shown/);
 });
-test("the teacher document library and WAK are clearly in development",()=>{
+test("the teacher document library roadmap and WAK availability are clearly distinguished",()=>{
  assert.match(show,/Documents workspace · In development/);
- assert.match(show,/Daregine WAK-1 · In development/);
+ assert.match(show,/Daregine WAK-1 · Language input/);
  assert.match(show,/Planned capabilities are not included as available features in current Cloud packages/);
- assert.match(show,/Not yet available in the live portal/);
+ assert.match(show,/Available within supported document editors/);assert.match(show,/standalone keyboard development is planned/);
  assert.match(show,/Teaching materials/);
  assert.match(show,/authorised staff/);
 });
@@ -48,15 +48,15 @@ test("new responsive blocks inherit the public theme and keep mobile layout",()=
 });
 test("website-only application and push are limited to three manifest paths",()=>{
  assert.deepEqual(m.websitePaths,["app/components/marketing/PremiumSchoolsShowcase.tsx","app/components/marketing/premium-schools.css","app/page.tsx"]);
- assert.equal(m.files.length,87);assert.equal(m.backendFiles.length,10);
+ assert.equal(m.files.length,92);assert.equal(m.backendFiles.length,13);
  for(const p of m.websitePaths){
   const f=m.files.find(e=>e.path===p);
   assert.ok(f.previousHashes.length>0);
   assert.equal(f.targetHash,createHash("sha256").update(read("frontend/"+p).replace(/\r\n?/g,"\n")).digest("hex"));
  }
- const apply=read("Apply-Phase7F.ps1"),push=read("Apply-and-Push-Phase7F.ps1");
+ const apply=read("Apply-Phase7J.ps1"),push=read("Apply-and-Push-Phase7J.ps1");
  assert.match(apply,/if \(\$WebsiteOnly\).*\$manifest.websitePaths/);
- assert.match(apply,/if \(!\$WebsiteOnly\) \{\s*\$repos \+=/);
+ assert.match(apply,/if \(!\$WebsiteOnly -and \$backendEntries.Count -gt 0\) \{\s*\$repos \+=/);
  assert.match(push,/\$frontendPaths = @\(\$manifest.websitePaths\)/);
  assert.match(push,/if \(!\$WebsiteOnly\) \{\s*\$backendPaths[\s\S]*?Push-Release -Root \$Backend/);
  assert.doesNotMatch(push,/(npm|pnpm|yarn)\s+(run\s+)?build|prisma\s+(migrate|generate)/i);

@@ -93,7 +93,7 @@ test("existing authentication guards local drafts, cached metadata and verified 
  assert.match(store,/saveDocumentDraft[\s\S]*?canAccessGroup\(scope,group,relations\)/);
  assert.match(store,/documents\/format/);
  assert.match(store,/formatVersion!==RICH_FORMAT_VERSION/);
- assert.match(store,/validateRichDocument\(record.richContent\)/);
+ assert.match(store,/matchesDocumentAcknowledgement\(cmd,record\)/);assert.match(read("frontend/app/lib/documents/document-integration.ts"),/fieldsFor\(command.group.kind,documentFields\(record\)\)/);
  assert.match(store,/knownVersions/);assert.match(store,/unchangedIds/);
  assert.match(service,/select:\{localId:true,version:true\}/);
  assert.match(service,/verifiedDocumentScope\(tx,actor,dto,false\)/);
@@ -101,13 +101,13 @@ test("existing authentication guards local drafts, cached metadata and verified 
  assert.match(controller,/documents\/format/);
  assert.match(ui,/Draft recovered on this device/);
  assert.match(ui,/setTimeout\(\(\)=>\{draftTimer.current=null;queueDraft\(edit\);\},650\)/);
- assert.match(ui,/edit.draftKey&&!recovery/);
+ assert.match(ui,/deleteDocumentDraft\(scope,session.key,session.expectedUpdatedAt\)/);assert.match(store,/draftWriteDecision\(existing,next,expectedUpdatedAt\)/);
 });
 test("phase 7D full package carries previous overlays; editor-only still updates both repositories",()=>{
- const m=JSON.parse(read("manifest-phase7f.json"));
+ const m=JSON.parse(read("manifest-phase7j.json"));
  assert.ok(m.includes.includes("7C"));assert.equal(m.editorPaths.length,8);assert.equal(m.editorBackendPaths.length,5);
  for(const [folder,all] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of all)assert.equal(f.targetHash,createHash("sha256").update(read(folder+"/"+f.path)).digest("hex"),f.path);
- const push=read("Apply-and-Push-Phase7F.ps1"),apply=read("Apply-Phase7F.ps1");
- assert.match(apply,/\$manifest.examBackendPaths/);assert.match(push,/\$manifest.examBackendPaths/);assert.match(push,/\$manifest.examPaths/);
+ const push=read("Apply-and-Push-Phase7J.ps1"),apply=read("Apply-Phase7J.ps1");
+ assert.match(apply,/\$manifest.latestBackendPaths/);assert.match(push,/\$manifest.latestBackendPaths/);assert.match(push,/\$manifest.latestPaths/);
  assert.doesNotMatch(push,/(npm|pnpm|yarn)\s+(run\s+)?build|prisma\s+(migrate|generate)/i);
 });

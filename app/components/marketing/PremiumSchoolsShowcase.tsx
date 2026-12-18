@@ -66,6 +66,64 @@ function SampleNotice(){
  </div>;
 }
 
+function growthScenario(additionalStudents:string,termFee:string){
+ const students=Number(additionalStudents),fee=Number(termFee);
+ const valid=additionalStudents.trim()!==""&&termFee.trim()!==""&&Number.isSafeInteger(students)&&students>=0&&students<=100000&&Number.isFinite(fee)&&fee>=0&&fee<=1000000&&Math.abs(fee*100-Math.round(fee*100))<0.000001;
+ const gross=valid?students*Math.round(fee*100)/100:0;
+ return {students,fee,valid,gross};
+}
+function GrowthStory(){
+ const [additionalStudents,setAdditionalStudents]=useState("5");
+ const [termFee,setTermFee]=useState("500");
+ const {students,fee,valid,gross}=growthScenario(additionalStudents,termFee);
+ const currency=(amount:number)=>"GH₵ "+new Intl.NumberFormat("en-GH",{maximumFractionDigits:2,minimumFractionDigits:0}).format(amount);
+ return <section className="ps-section ps-growth" id="growth" aria-labelledby="public-growth-title">
+  <div className="ps-wrap">
+   <div className="ps-growth-intro">
+    <h2 id="public-growth-title">Give families a reason to choose your school.<br/><span>And stay.</span></h2>
+    <p>Great education is your mission. A strong, sustainable institution makes it possible. Eleeveon Schools helps you present your school professionally, strengthen the experience of families and manage the everyday work that supports sustainable growth.</p>
+   </div>
+   <div className="ps-growth-layout">
+    <div className="ps-growth-benefits">
+     <article><h3>Attract more families.</h3><p>Make a confident first impression. Show prospective families what a well-organised school looks like through premium, school-branded sample reports, identity cards and term notices.</p><a href="#capabilities">See the document experience <span aria-hidden="true">→</span></a></article>
+     <article><h3>Give parents confidence.</h3><p>Help families understand their children’s progress with clear academic records, attendance and remarks. A consistent, professional experience can encourage retention and parent recommendations.</p><a href="#institution">Explore the school identity <span aria-hidden="true">→</span></a></article>
+     <article><h3>Protect the income you earn.</h3><p>Make fees clear, record payments and review outstanding balances. Give administrators the records they need to follow up on unpaid fees and resolve questions with families.</p><a href="#essentials">Explore finance and notices <span aria-hidden="true">→</span></a></article>
+     <article><h3>Grow without more complexity.</h3><p>Standardise score entry, reporting and everyday administration. Build repeatable processes as classes and branches grow, so your staff can spend more time supporting students.</p><a href="#workspaces">See how staff work <span aria-hidden="true">→</span></a></article>
+    </div>
+    <aside className="ps-growth-calculator" aria-labelledby="public-scenario-title">
+     <h3 id="public-scenario-title">What could a few more enrolments mean?</h3>
+     <p>Use your school’s own figures to explore the value of additional enrolments over one term.</p>
+     <div className="ps-growth-inputs">
+      <label htmlFor="ps-extra-students">Additional students<input id="ps-extra-students" type="number" inputMode="numeric" min={0} max={100000} step={1} value={additionalStudents} onChange={e=>setAdditionalStudents(e.target.value)} aria-describedby="ps-growth-assumptions"/></label>
+      <label htmlFor="ps-average-fee">Average term fee per student (GH₵)<input id="ps-average-fee" type="number" inputMode="decimal" min={0} max={1000000} step={0.01} value={termFee} onChange={e=>setTermFee(e.target.value)} aria-describedby="ps-growth-assumptions"/></label>
+     </div>
+     <div className="ps-growth-result" aria-live="polite" aria-atomic="true"><span>Potential extra gross term fees</span><output htmlFor="ps-extra-students ps-average-fee">{valid?currency(gross):"—"}</output>{valid?<small>{students.toLocaleString("en-GH")} students × {currency(fee)} per term</small>:<small>Enter a whole student count and a valid fee (up to two decimal places).</small>}</div>
+     <p id="ps-growth-assumptions" className="ps-growth-disclaimer">Illustrative calculation only. Assumes all additional students pay the full fee; excludes costs, discounts and unpaid balances. It does not predict enrolment or revenue growth from Eleeveon.</p>
+     <a className="ps-primary ps-light-action" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a>
+    </aside>
+   </div>
+  </div>
+ </section>;
+}
+
+function ConfidenceStory(){
+ return <section className="ps-section ps-confidence" id="confidence" aria-labelledby="public-confidence-title">
+  <div className="ps-wrap">
+   <div className="ps-confidence-intro">
+    <h2 id="public-confidence-title">Your school deserves a system you can trust.</h2>
+    <p>A school’s work cannot wait for the perfect connection or depend entirely on one person. Here is how Eleeveon is designed to support your institution day after day.</p>
+   </div>
+   <div className="ps-confidence-grid">
+    <article><h3>What if our internet connection is unreliable?</h3><p>After initial setup, supported workflows such as score entry can save work locally and synchronise when connectivity returns. New-device setup, remote file downloads and some other services still need an internet connection.</p><a href="#workspaces">Explore offline-capable workflows <span aria-hidden="true">→</span></a></article>
+    <article><h3>Who can access our student records?</h3><p>Staff use their own sign-in and assigned roles. Teachers work with their authorised classes and subjects; branch administrators manage their branch. Review staff access as responsibilities change, and keep credentials private.</p></article>
+    <article><h3>What happens to our records over time?</h3><p>Cloud-synchronised school records are linked to the institution, not a single device. Export supported documents and check that changes have synchronised before replacing a device. Review backup, retention and restoration options for your Cloud plan with support.</p><a href="#documents">See the institutional knowledge vision <span aria-hidden="true">→</span></a></article>
+    <article><h3>What if our staff need assistance?</h3><p>Open Eleeveon Hub from your signed-in workspace to start a conversation with Eleeveon Support. Share the details of your question or issue directly instead of leaving staff to figure everything out alone.</p><a href="/login">Sign in to access Hub <span aria-hidden="true">→</span></a></article>
+   </div>
+   <div className="ps-confidence-plan"><div><h3>Know what you are committing to.</h3><p>Compare the available Cloud plans, school capacity and billing periods. Explore trial options when published, and review your confirmed price before continuing through checkout.</p></div><a className="ps-secondary" href="#pricing">Review Cloud plans <span aria-hidden="true">↗</span></a></div>
+  </div>
+ </section>;
+}
+
 function InstitutionStory(){
  return <section className="ps-section ps-institution" id="institution" aria-labelledby="public-institution-title">
   <div className="ps-wrap">
@@ -99,7 +157,7 @@ function FutureWorkspaces(){
     <div className="ps-document-types">
      <article><h3>Tests and examinations</h3><p>Prepare questions early, assemble branded papers, retain question banks and marking schemes, and adapt previous papers.</p></article>
      <article><h3>Lesson notes</h3><p>Prepare and organise editable teaching plans. Update or duplicate notes for another class, term or academic year.</p></article>
-     <article><h3>Teaching materials</h3><p>Keep class and subject resources together, from worksheets and documents to references, audio and video.</p></article>
+     <article><h3>Teaching materials</h3><p>Keep class and subject resources together: worksheets, PDFs, Word files, presentations, audio, video and resource links. Teachers can build on materials prepared in previous terms rather than starting again.</p></article>
     </div>
     <p className="ps-roadmap-note">Planned capabilities are not included as available features in current Cloud packages.</p>
    </div>
@@ -107,10 +165,12 @@ function FutureWorkspaces(){
   <section className="ps-section ps-language" id="language" aria-labelledby="public-language-title">
    <div className="ps-wrap ps-language-grid">
     <div className="ps-section-copy">
-     <p className="ps-development-label">Daregine WAK-1 · In development</p>
+     <p className="ps-development-label">Daregine WAK-1 · Language input</p>
      <h2 id="public-language-title">Your language should never be a limitation.</h2>
-     <p>Preparing teaching materials in Ga, Twi or French should feel as natural as preparing them in English. We are developing one extended keyboard with direct access to African alphabet characters and accent combinations, so teachers can concentrate on what they are writing.</p>
-     <ul className="ps-benefits"><li>One unified layout, rather than switching between language keyboards.</li><li>Designed for Ghanaian languages and French alongside English.</li><li>Planned integration into tests, lesson notes and other supported editing fields.</li></ul>
+     <p>There is something particularly meaningful about allowing children to learn computing without making their own alphabet feel like an inconvenience.</p>
+     <p className="ps-language-principle"><strong>Your language belongs in the digital world.</strong></p>
+     <p>Preparing teaching materials in Ga, Twi or French should feel as natural as preparing them in English. Daregine WAK-1 brings African alphabet characters and accent combinations into supported Eleeveon Schools document editors, so teachers can concentrate on what they are writing and help children see their languages as part of the digital world.</p>
+     <ul className="ps-benefits"><li>One unified layout, rather than switching between language keyboards.</li><li>Designed for Ghanaian languages and French alongside English.</li><li>Designed for creating tests, lesson notes and other supported documents.</li></ul>
     </div>
     <figure className="ps-language-figure">
      <div className="ps-language-art">
@@ -119,7 +179,7 @@ function FutureWorkspaces(){
       <div className="ps-accent-example"><span>` + e</span><strong>è</strong><span>´ + e</span><strong>é</strong></div>
       <p>One keyboard. Many languages.</p>
      </div>
-     <figcaption>Language-input concept · Not yet available in the live portal.</figcaption>
+     <figcaption>WAK-1 layout illustration · Available within supported document editors; standalone keyboard development is planned.</figcaption>
     </figure>
    </div>
   </section>
@@ -131,8 +191,8 @@ export function PremiumHero(){
   <div className="ps-hero-copy">
    <p className="ps-product-label"><span aria-hidden="true"/> Eleeveon Schools Cloud</p>
    <h1 id="public-hero-title">Your school.<br/>Your standards.<br/><span>Your signature.</span></h1>
-   <p>Run your school with confidence. Give your teachers focused tools, families beautifully presented documents and your institution a digital experience that reflects its own identity and standards.</p>
-   <div className="ps-actions"><a className="ps-primary" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a><a className="ps-secondary" href="#institution">Discover the experience <span aria-hidden="true">↓</span></a></div>
+   <p>Run a school families can trust, staff can work in confidently and parents can be proud to recommend. Strengthen your identity with premium documents, focused everyday workspaces and connected school records.</p>
+   <div className="ps-actions"><a className="ps-primary" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a><a className="ps-secondary" href="#growth">See the value for your school <span aria-hidden="true">↓</span></a></div>
    <div className="ps-hero-proof"><span>Premium school branding</span><span>Focused teacher workspaces</span><span>Offline-capable essentials</span></div>
   </div>
   <figure className="ps-hero-figure">
@@ -149,6 +209,7 @@ export default function PremiumSchoolsShowcase(){
  const [kind,setKind]=useState<DocumentType>("student");
  const [tone,setTone]=useState<Tone>(tones[0]);
  return <div className="ps-showcase">
+  <GrowthStory/>
   <InstitutionStory/>
   <section className="ps-section ps-reports" id="capabilities" aria-labelledby="public-report-title">
    <div className="ps-wrap ps-report-layout">
@@ -184,6 +245,7 @@ export default function PremiumSchoolsShowcase(){
    </div>
   </section>
   <FutureWorkspaces/>
+  <ConfidenceStory/>
   <section className="ps-section ps-cloud" aria-labelledby="public-cloud-title">
    <div className="ps-wrap ps-cloud-grid"><div><h2 id="public-cloud-title">Connected where you need it. Ready when the connection is not.</h2><p>Start with Eleeveon Schools Cloud. Keep school records connected across authorised devices and make essential work less dependent on uninterrupted connectivity.</p><a className="ps-primary ps-light-action" href="#pricing">Choose a Cloud plan <span aria-hidden="true">↗</span></a></div>
     <div className="ps-cloud-points"><div><strong>One school identity</strong><p>School and branch branding carries through key documents and workspaces.</p></div><div><strong>Focused access</strong><p>Authorised users work with the information relevant to their responsibilities.</p></div><div><strong>Flexible access</strong><p>Use supported desktop and mobile browsers. Offline availability varies by workflow and requires initial setup.</p></div></div>

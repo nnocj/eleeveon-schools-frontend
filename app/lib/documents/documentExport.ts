@@ -1,4 +1,7 @@
-import {candidateFields,examAccent,examDimensions,formatExamDate,validateExamLayout,type ExamLayout} from "./exam-layout";
+import { TEST_TYPES } from "./document-model";
+import { materialSummary, type MaterialInfo } from "./material-model";
+import { lessonExportParts, lessonPlanPlainText, validateLessonPlan, type LessonPlan } from "./lesson-plan";
+import {DEFAULT_EXAM_LAYOUT,candidateFields,examAccent,examDimensions,formatExamDate,validateExamLayout,type ExamLayout} from "./exam-layout";
 import {validatedExamLogo,type ExamBranding} from "./exam-branding";
 import { questionExportGroups, questionExportParts, type QuestionSet, type QuestionAudience } from "./question-set";
 import { jpegBytes, richPlainText, validateRichDocument, type RichDocument, type RichMark, type RichRun } from "./rich-document";
@@ -9,7 +12,7 @@ import { jpegBytes, richPlainText, validateRichDocument, type RichDocument, type
  */
 export type DocumentExportContent={
  title:string;body:string;school:string;branch:string;className:string;subjectName:string;
- period:string;documentType:string;url?:string;richContent?:RichDocument;questionSet?:QuestionSet;questionAudience?:QuestionAudience;examBranding?:ExamBranding;
+ period:string;documentType:string;url?:string;richContent?:RichDocument;questionSet?:QuestionSet;questionAudience?:QuestionAudience;lessonPlan?:LessonPlan;materialInfo?:MaterialInfo;examBranding?:ExamBranding;
 };
 export const WORD_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const encoder=new TextEncoder();
@@ -25,17 +28,20 @@ export function documentHeaderLines(source:DocumentExportContent):string[]{
  return [source.school,source.branch,source.documentType,[source.className,source.subjectName,source.period].filter(Boolean).join(" · ")].filter(Boolean);
 }
 function paperLayout(source:DocumentExportContent):ExamLayout|undefined{
- return source.documentType!=="Question collection"&&source.questionSet?.layout?validateExamLayout(source.questionSet.layout):undefined;
+ if(source.lessonPlan||source.documentType==="Lesson Note"||source.documentType==="Learning Material"||source.documentType==="Handover Register"||source.documentType==="Question collection")return {...DEFAULT_EXAM_LAYOUT,template:"modern_clean",showCandidateName:false,showCandidateNumber:false,showCandidateClass:false,showContact:true};
+ if(source.questionSet?.layout)return validateExamLayout(source.questionSet.layout);
+ if(TEST_TYPES.some(type=>type===source.documentType))return {...DEFAULT_EXAM_LAYOUT};
+ return undefined;
 }
 function paperMetadata(source:DocumentExportContent,layout:ExamLayout){
- return [layout.paperCode.trim()?"Paper: "+layout.paperCode.trim():"",layout.date?"Date: "+formatExamDate(layout.date):""].filter(Boolean);
+ return [...materialSummary(source.materialInfo),layout.paperCode.trim()?"Paper: "+layout.paperCode.trim():"",layout.date?"Date: "+formatExamDate(layout.date):""].filter(Boolean);
 }
 function schoolDetailLines(source:DocumentExportContent,layout:ExamLayout){
  return [layout.showMotto?source.examBranding?.motto:"",layout.showContact?source.examBranding?.contact:""].filter((v):v is string=>!!v);
 }
 export function documentPlainText(source:DocumentExportContent):string{
  const layout=paperLayout(source);
- return [...documentHeaderLines(source),...(layout?schoolDetailLines(source,layout):[]),source.title,...(layout?[...paperMetadata(source,layout),...(source.questionAudience==="key"?[]:candidateFields(layout).map(v=>v+": __________________________"))]:[]),"",source.questionSet?questionExportParts(source.questionSet,source.questionAudience).map(richPlainText).join("\n"):source.richContent?richPlainText(validateRichDocument(source.richContent)):source.body,...(source.url?["","Resource: "+source.url]:[])].join("\n");
+ return [...documentHeaderLines(source),...(layout?schoolDetailLines(source,layout):[]),source.title,...(layout?[...paperMetadata(source,layout),...(source.questionAudience==="key"?[]:candidateFields(layout).map(v=>v+": __________________________"))]:[]),"",source.lessonPlan?lessonPlanPlainText(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportParts(source.questionSet,source.questionAudience).map(richPlainText).join("\n"):source.richContent?richPlainText(validateRichDocument(source.richContent)):source.body,...(source.url?["","Resource: "+source.url]:[])].join("\n");
 }
 const crcTable=Uint32Array.from({length:256},(_,n)=>{
  let c=n;for(let bit=0;bit<8;bit++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);return c>>>0;
@@ -134,10 +140,10 @@ function answerRule():string{
  return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="9CA3AF"/><w:between w:val="single" w:sz="4" w:space="1" w:color="9CA3AF"/></w:pBdr><w:spacing w:after="0" w:line="400" w:lineRule="atLeast"/></w:pPr><w:r><w:t xml:space="preserve"> </w:t></w:r></w:p>';
 }
 const PAGE_BREAK='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-function structuredWordBody(set:QuestionSet,audience:QuestionAudience|undefined,layout:ExamLayout|undefined,accent:string,startImageNo=0){
+function groupedWordBody(groups:ReturnType<typeof questionExportGroups>,layout:ExamLayout|undefined,accent:string,startImageNo=0){
  const parts:BinaryPart[]=[],xml:string[]=[],rels:string[]=[];
  const format:WordFormat=layout?{bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent,compact:layout.template==="compact_print"}:{};
- for(const group of questionExportGroups(set,audience)){
+ for(const group of groups){
   if(group.pageBreakBefore)xml.push(PAGE_BREAK);
   group.parts.forEach((content,i)=>{
    const segment=richWordBody(content,startImageNo+parts.length,{...format,keepNext:!!layout&&group.kind==="question"&&i===0});
@@ -170,7 +176,8 @@ export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
  const header=premium?.xml??([source.school,source.branch].filter(Boolean).map((v,i)=>paragraph(v,{bold:i===0,size:i===0?28:22,center:true,after:45})).join("")+
  paragraph(source.title,{bold:true,size:30,center:true,after:140})+
  [source.documentType,[source.className,source.subjectName,source.period].filter(Boolean).join(" · ")].filter(Boolean).map(v=>paragraph(v,{center:true,size:20,after:90})).join(""));
- const rich=source.questionSet?structuredWordBody(source.questionSet,source.questionAudience,layout,accent.slice(1),premium?.parts.length??0):source.richContent?richWordBody(source.richContent):undefined;
+ const groups=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):undefined;
+ const rich=groups?groupedWordBody(groups,layout,accent.slice(1),premium?.parts.length??0):source.richContent?richWordBody(source.richContent,premium?.parts.length??0,layout?{bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent.slice(1)}:{}):undefined;
  const body=rich?.xml??source.body.replace(/\r\n?/g,"\n").split("\n").map(v=>paragraph(v)).join("");
  const resource=source.url?paragraph("Resource: "+source.url,{size:20}):"";
  const dimensions=layout?examDimensions(layout):{width:11906,height:16838,margin:1134};
@@ -201,7 +208,7 @@ export function downloadTextDocument(source:DocumentExportContent){
 }
 export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  const layout=paperLayout(source),dimensions=layout?examDimensions(layout):undefined;
- const content=source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):source.richContent?[{kind:"intro",parts:[validateRichDocument(source.richContent)],pageBreakBefore:false,answerLines:0}]:null;
+ const content=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):source.richContent?[{kind:"intro",parts:[validateRichDocument(source.richContent)],pageBreakBefore:false,answerLines:0}]:null;
  const preview=window.open("","_blank");
  if(!preview)throw Error("Allow the document preview to open, then try Print / PDF again.");
  preview.opener=null;
@@ -236,7 +243,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  .exam-answer-line{height:7mm;border-bottom:1px solid #9ca3af;break-inside:avoid}.exam-group{margin-bottom:5pt}.exam-group.question>.rich-print-text:first-child{break-after:avoid}.exam-break{break-before:page;page-break-before:always}
  .resource{font-size:10pt;overflow-wrap:anywhere;white-space:pre-wrap}
  @media(max-width:600px){main{padding:9mm;min-height:0;margin:0}.toolbar{flex-wrap:wrap}}
- @media print{body{background:#fff;color:#000}.toolbar{display:none}main{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}header{break-inside:avoid}}
+ @media print{body{background:#fff;color:#000}.toolbar{display:none}main{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}header{break-inside:avoid}.rich-print-table thead{display:table-header-group}.rich-print-table tr{break-inside:avoid}.rich-print-table{break-inside:auto}}
  `;
  doc.head.appendChild(style);
  const toolbar=doc.createElement("div");toolbar.className="toolbar";
@@ -293,9 +300,9 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
    number=0;
    if(block.type==="table"){
     const table=doc.createElement("table");table.className="rich-print-table";
-    const tbody=doc.createElement("tbody");
-    block.rows.forEach((row,i)=>{const tr=doc.createElement("tr");row.forEach(cell=>{const td=doc.createElement(block.header&&i===0?"th":"td");td.textContent=cell;tr.appendChild(td);});tbody.appendChild(tr);});
-    table.appendChild(tbody);target.appendChild(table);continue;
+    const thead=block.header?doc.createElement("thead"):undefined,tbody=doc.createElement("tbody");
+    block.rows.forEach((row,i)=>{const tr=doc.createElement("tr");row.forEach(cell=>{const td=doc.createElement(block.header&&i===0?"th":"td");td.textContent=cell;tr.appendChild(td);});if(thead&&i===0)thead.appendChild(tr);else tbody.appendChild(tr);});
+    if(thead)table.appendChild(thead);table.appendChild(tbody);target.appendChild(table);continue;
    }
    if(block.type==="equation"){
     const p=doc.createElement("div");p.className="rich-print-math";
@@ -317,6 +324,12 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  // Preview remains usable if the browser suppresses an automatic print dialog.
  const images=Array.from(doc.querySelectorAll("img"));
  const printWhenReady=()=>{if(!preview.closed)try{preview.print();}catch{/* Use the visible Print / Save as PDF button. */}};
- if(autoPrint){if(images.length)void Promise.all(images.map(img=>img.decode().catch(()=>{}))).then(printWhenReady);
- else printWhenReady();}
+ if(autoPrint){
+  // Some older/mobile engines have no decode() and a damaged image can
+  // otherwise block printing indefinitely. A bounded wait keeps the preview useful.
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const pending=Promise.all([...(doc.fonts?.ready?[doc.fonts.ready.catch(()=>{})]:[]),...images.map(img=>typeof img.decode==="function"?Promise.resolve().then(()=>img.decode()).catch(()=>{}):Promise.resolve())]);
+  const timeout=new Promise<void>(resolve=>{timer=setTimeout(resolve,2500);});
+  void Promise.race([pending,timeout]).then(()=>{if(timer!==undefined)clearTimeout(timer);if(!preview.closed)printWhenReady();});
+ }
 }

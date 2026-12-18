@@ -1,6 +1,7 @@
 "use client";
-import React,{useLayoutEffect,useRef,useState} from "react";
-import {ACCENTS,WAK_ROWS,composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,wakLetter,wakPhysicalKey,type WakAccent,type WakEdit,type WakKey} from "../../../lib/documents/wak1";
+import React,{useEffect,useLayoutEffect,useRef,useState} from "react";
+import {createPortal} from "react-dom";
+import {ACCENTS,WAK_ROWS,composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,wakLetter,wakPhysicalKey,wakDockGeometry,type WakAccent,type WakEdit,type WakKey} from "../../../lib/documents/wak1";
 import {MAX_DOCUMENT_TEXT} from "../../../lib/documents/document-model";
 
 type Field="title"|"body";
@@ -15,7 +16,9 @@ const snapshot=(value:string):WakEdit=>({value,selection:{start:value.length,end
 const MAX_HISTORY=80;
 const symbols=[["1","2","3","4","5","6","7","8","9","0"],["@", "#", "₵", "$", "%", "&", "(", ")", "-", "+"],["!", "?", "'", '"', ",", ".", ":", ";", "/", "="]];
 export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,wakEnabled,onWakToggle}:Props){
- const titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null);
+ const titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),editorRef=useRef<HTMLDivElement>(null),dockRef=useRef<HTMLDivElement>(null);
+ const [mobile,setMobile]=useState(false),[dockOpen,setDockOpen]=useState(false);
+ const [dockStyle,setDockStyle]=useState<React.CSSProperties>({});
  const [localEnabled,setLocalEnabled]=useState(false),[symbolsOpen,setSymbols]=useState(false),[shift,setShift]=useState(false),[caps,setCaps]=useState(false),[help,setHelp]=useState(false);
  const enabled=wakEnabled??localEnabled;
  const setEnabled=(value:boolean)=>{setLocalEnabled(value);onWakToggle?.(value);};
@@ -27,6 +30,83 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
  const restore=useRef<{field:Field;edit:WakEdit}|null>(null);
  const identityRef=useRef(bodyIdentity),insertSerial=useRef(bodyInsert?.serial??0);
  const editor=(field:Field):TextElement|null=>field==="title"?titleRef.current:bodyRef.current;
+ useLayoutEffect(()=>{
+  const mq=window.matchMedia("(max-width: 640px), (pointer: coarse) and (max-width: 1024px)");
+  const update=()=>setMobile(mq.matches);update();
+  if(mq.addEventListener)mq.addEventListener("change",update);else mq.addListener(update);
+  return ()=>{if(mq.removeEventListener)mq.removeEventListener("change",update);else mq.removeListener(update);};
+ },[]);
+ const docked=enabled&&mobile&&dockOpen;
+ function hideNativeKeyboard(){
+  // Chromium may expose this API. inputMode=none is the portable hint;
+  // neither mechanism requires permissions or changes the OS keyboard.
+  try{(navigator as Navigator&{virtualKeyboard?:{hide:()=>void}}).virtualKeyboard?.hide();}catch{/* Keyboard hint is best effort. */}
+ }
+ function revealActive(){
+  const el=editor(activeRef.current);if(!el||document.activeElement!==el)return;
+  try{el.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant" as ScrollBehavior});}catch{el.scrollIntoView(false);}
+ }
+ function dismissDock(){
+  restore.current=null;setDockOpen(false);setPending([]);editor(activeRef.current)?.blur();
+ }
+ useLayoutEffect(()=>{
+  if(!docked)return;
+  const root=editorRef.current;if(!root)return;
+  const modal=root.closest<HTMLElement>(".docs-modal"),backdrop=modal?.closest<HTMLElement>(".ba-modal-backdrop");
+  const vars=["--surface","--surface-2","--text","--muted","--border","--primary-color","--bg"];
+  const computed=getComputedStyle(root);
+  const theme=Object.fromEntries(vars.map(key=>[key,computed.getPropertyValue(key).trim()]).filter(([,value])=>!!value));
+  let frame=0,alive=true;
+  const position=()=>{
+   if(!alive)return;
+   const vv=window.visualViewport;
+   const geometry=wakDockGeometry(vv?{width:vv.width,height:vv.height,offsetLeft:vv.offsetLeft,offsetTop:vv.offsetTop}:{width:window.innerWidth,height:window.innerHeight});
+   const {left,top,width,height,availableHeight,viewportTop}=geometry;
+   setDockStyle({...theme,left,top,width,height} as React.CSSProperties);
+   // The document modal is still scrollable, but it is constrained to the
+   // unobscured editing area; the keyboard is a sibling of the page body.
+   if(modal){modal.dataset.wakDocked="true";modal.style.setProperty("--wak-modal-max",Math.max(64,availableHeight-12)+"px");}
+   if(backdrop){backdrop.dataset.wakDocked="true";backdrop.style.setProperty("--wak-visible-top",viewportTop+"px");backdrop.style.setProperty("--wak-visible-height",availableHeight+"px");}
+   cancelAnimationFrame(frame);frame=requestAnimationFrame(revealActive);
+  };
+  position();window.addEventListener("resize",position);window.visualViewport?.addEventListener("resize",position);window.visualViewport?.addEventListener("scroll",position);
+  return ()=>{
+   alive=false;cancelAnimationFrame(frame);window.removeEventListener("resize",position);window.visualViewport?.removeEventListener("resize",position);window.visualViewport?.removeEventListener("scroll",position);
+   if(modal){delete modal.dataset.wakDocked;modal.style.removeProperty("--wak-modal-max");}
+   if(backdrop){delete backdrop.dataset.wakDocked;backdrop.style.removeProperty("--wak-visible-top");backdrop.style.removeProperty("--wak-visible-height");}
+  };
+ },[docked]);
+ useEffect(()=>{
+  if(!docked)return;
+  const outside=(event:PointerEvent)=>{
+   const target=event.target;if(!(target instanceof Node))return;
+   if(dockRef.current?.contains(target)||titleRef.current?.contains(target)||bodyRef.current?.contains(target))return;
+   // Preserve mode, but dismiss just as a phone keyboard does when selecting
+   // another control or leaving the text editor.
+   dismissDock();
+  };
+  const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();dismissDock();}};
+  document.addEventListener("pointerdown",outside,true);window.addEventListener("keydown",escape,true);
+  return ()=>{document.removeEventListener("pointerdown",outside,true);window.removeEventListener("keydown",escape,true);};
+ },[docked]);
+ function activateOnMobile(field:Field,el:TextElement){
+  selectField(field,el);
+  if(enabled&&mobile){setDockOpen(true);hideNativeKeyboard();requestAnimationFrame(revealActive);}
+ }
+ function fieldBlur(event:React.FocusEvent<TextElement>){
+  if(!mobile||!enabled)return;
+  const next=event.relatedTarget;
+  if(next===titleRef.current||next===bodyRef.current||next instanceof Node&&dockRef.current?.contains(next))return;
+  requestAnimationFrame(()=>{
+   const focused=document.activeElement;
+   if(focused!==titleRef.current&&focused!==bodyRef.current&&!dockRef.current?.contains(focused)){setDockOpen(false);restore.current=null;}
+  });
+ }
+ function advance(){
+  const el=bodyRef.current;if(!el||el.matches(":disabled"))return;
+  activeRef.current="body";setActive("body");setPending([]);setDockOpen(true);
+  focusEdit("body",values.current.body);requestAnimationFrame(revealActive);
+ }
  function setPending(next:WakAccent[]){pending.current=next;setAccentDisplay(next);}
  function readSelection(field:Field,element:TextElement){
   const start=element.selectionStart??element.value.length,end=element.selectionEnd??start;
@@ -79,6 +159,7 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   if(field==="title")onTitleChange(element.value);else onBodyChange(element.value,previous.selection);
  }
  function apply(key:WakKey,field=activeRef.current){
+  if(editor(field)?.matches(":disabled"))return;
   const current=values.current[field],limit=field==="title"?160:bodyMaxLength;
   if(key.type==="accent"){
    const queued=queueWakAccent(pending.current,key.accent);setPending(queued.pending);
@@ -124,26 +205,28 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
  },[bodyInsert?.serial]);
  function toggle(){
   setPending([]);setShift(false);setCaps(false);setSymbols(false);
-  if(enabled){restore.current=null;setEnabled(false);return;}
+  if(enabled){restore.current=null;setDockOpen(false);editor(activeRef.current)?.blur();setEnabled(false);return;}
   history.current={title:{undo:[],redo:[]},body:{undo:[],redo:[]}};
   // Remove the native keyboard first; focus again after inputMode is committed.
   const field=activeRef.current,el=editor(field);
   if(el){readSelection(field,el);el.blur();restore.current={field,edit:values.current[field]};}
+  if(mobile){setDockOpen(true);hideNativeKeyboard();}
   setEnabled(true);
  }
  const keyButton=(label:string,onClick:()=>void,ariaLabel=label,className="",pressed?:boolean,disabled=false)=>
   <button key={ariaLabel} type="button" className={className} aria-label={ariaLabel} aria-pressed={pressed} disabled={disabled} onPointerDown={e=>e.preventDefault()} onClick={onClick}>{label}</button>;
  const upper=caps!==shift;
  const insertLetter=(letter:string)=>{apply({type:"text",text:wakLetter(letter,upper)});if(shift)setShift(false);};
- return <div className="wak-editor">
+ return <div className="wak-editor" ref={editorRef}>
   <style>{css}</style>
   <div className="wak-editor-bar">
    <button className={enabled?"wak-toggle wak-selected":"wak-toggle"} type="button" aria-pressed={enabled} onClick={toggle}>⌨ Daregine WAK-1 {enabled?"· On":""}</button>
    {enabled&&<button type="button" className="wak-shortcuts" onClick={()=>setHelp(v=>!v)} aria-expanded={help}>Shortcuts</button>}
   </div>
-  <label>Title<input ref={titleRef} type="text" required maxLength={160} value={title} inputMode={enabled?"none":undefined} onFocus={e=>selectField("title",e.currentTarget)} onSelect={e=>selectField("title",e.currentTarget)} onChange={e=>nativeChange("title",e.currentTarget)} onKeyDown={e=>physical(e,"title")} onCompositionStart={()=>setPending([])} onPaste={()=>setPending([])}/></label>
-  <label>{bodyLabel}<textarea ref={bodyRef} rows={bodyRows} maxLength={bodyMaxLength} value={body} inputMode={enabled?"none":undefined} onFocus={e=>selectField("body",e.currentTarget)} onSelect={e=>selectField("body",e.currentTarget)} onChange={e=>nativeChange("body",e.currentTarget)} onKeyDown={e=>physical(e,"body")} onCompositionStart={()=>setPending([])} onPaste={()=>setPending([])}/></label>
-  {enabled&&<div className="wak-panel" role="group" aria-label="Daregine WAK-1 keyboard">
+  <label>Title<input ref={titleRef} type="text" required maxLength={160} value={title} inputMode={enabled?"none":undefined} onFocus={e=>activateOnMobile("title",e.currentTarget)} onClick={e=>activateOnMobile("title",e.currentTarget)} onBlur={fieldBlur} onSelect={e=>selectField("title",e.currentTarget)} onChange={e=>nativeChange("title",e.currentTarget)} onKeyDown={e=>physical(e,"title")} onCompositionStart={()=>setPending([])} onPaste={()=>setPending([])}/></label>
+  <label>{bodyLabel}<textarea ref={bodyRef} rows={bodyRows} maxLength={bodyMaxLength} value={body} inputMode={enabled?"none":undefined} onFocus={e=>activateOnMobile("body",e.currentTarget)} onClick={e=>activateOnMobile("body",e.currentTarget)} onBlur={fieldBlur} onSelect={e=>selectField("body",e.currentTarget)} onChange={e=>nativeChange("body",e.currentTarget)} onKeyDown={e=>physical(e,"body")} onCompositionStart={()=>setPending([])} onPaste={()=>setPending([])}/></label>
+  {enabled&&mobile&&help&&<div className="wak-guide"><p>Use the accent strip before typing a letter, or use the physical keyboard shortcuts. Tap ⌄ to hide WAK without disabling it; tap a text field to reopen it.</p><p>Alt + E = ɛ, Alt + O = ɔ, Alt + N = ŋ. Shift makes capital letters.</p></div>}
+  {enabled&&!mobile&&<div className="wak-panel" role="group" aria-label="Daregine WAK-1 keyboard">
    <div className="wak-status"><span>Daregine WAK-1</span><span aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":active==="title"?"Title":bodyLabel}</span></div>
    {help&&<div className="wak-guide">
     <p>Alt + E = ɛ · Alt + O = ɔ · Alt + I = ɩ · Alt + D = ɖ · Alt + F = ƒ · Alt + G = ɣ · Alt + N = ŋ · Alt + Z = ʒ · Alt + V = ʋ. Add Shift for capitals. Ctrl + Alt also works where supported.</p>
@@ -170,6 +253,32 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
     {keyButton("↵",()=>apply({type:"text",text:"\n"}),"New line","",undefined,active==="title")}
    </div>
   </div>}
+  {docked&&typeof document!=="undefined"&&createPortal(
+   <div ref={dockRef} className="wak-dock" style={dockStyle} role="group" aria-label="Daregine WAK-1 keyboard" onPointerDown={e=>{if(e.target===e.currentTarget)e.preventDefault();}}>
+    <div className="wak-dock-toolbar">
+     <span className="wak-dock-brand">WAK-1</span>
+     <span className="wak-dock-target" aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":active==="title"?"Title":bodyLabel}</span>
+     {keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}
+     {keyButton("←",()=>apply({type:"left"}),"Move caret left")}
+     {keyButton("→",()=>apply({type:"right"}),"Move caret right")}
+     {keyButton("↶",()=>apply({type:"undo"}),"Undo")}
+     {keyButton("↷",()=>apply({type:"redo"}),"Redo")}
+     {keyButton("⌄",dismissDock,"Hide keyboard","wak-dock-hide")}
+    </div>
+    <div className="wak-dock-row wak-dock-accents">{(Object.keys(ACCENTS) as WakAccent[]).map(a=>keyButton(ACCENTS[a].spacing,()=>apply({type:"accent",accent:a}),ACCENTS[a].label+" accent",accentDisplay.includes(a)?"wak-selected":"",accentDisplay.includes(a)))}</div>
+    {(symbolsOpen?symbols:WAK_ROWS).map((row,i)=><div key={i} className={"wak-dock-row wak-dock-letters wak-dock-letters-"+i}>
+     {i===2&&keyButton("⇧",()=>setShift(v=>!v),"Shift","wak-dock-modifier"+(shift?" wak-selected":""),shift)}
+     {row.map(letter=>symbolsOpen?keyButton(letter,()=>apply({type:"text",text:letter})):keyButton(wakLetter(letter,upper),()=>insertLetter(letter),wakLetter(letter,upper)))}
+     {i===2&&keyButton("⌫",()=>apply({type:"backspace"}),"Backspace","wak-dock-modifier")}
+    </div>)}
+    <div className="wak-dock-row wak-dock-bottom">
+     {keyButton(symbolsOpen?"ABC":"123",()=>setSymbols(v=>!v),"Numbers and symbols","wak-dock-modifier",symbolsOpen)}
+     {keyButton(",",()=>apply({type:"text",text:","}),"Comma")}
+     {keyButton("Space",()=>apply({type:"text",text:" "}),"Space","wak-dock-space")}
+     {keyButton(".",()=>apply({type:"text",text:"."}),"Period")}
+     {active==="title"?keyButton("Next",advance,"Next field","wak-dock-modifier wak-dock-enter"):keyButton("↵",()=>apply({type:"text",text:"\n"}),"New line","wak-dock-modifier wak-dock-enter")}
+    </div>
+   </div>,document.body)}
  </div>;
 }
 const css=`
@@ -189,5 +298,24 @@ const css=`
 .wak-number button{min-height:28px;font-size:12px!important}
 .wak-actions button{font-size:12px!important}
 .wak-last-row .wak-space{flex:3 1 0}
+/* Full-width mobile IME-style dock; never participates in document flow. */
+.wak-dock{position:fixed;z-index:2147483000;box-sizing:border-box;display:grid;grid-template-rows:minmax(20px,.62fr) minmax(24px,.75fr) repeat(4,minmax(0,1fr));gap:4px;padding:4px 3px max(4px,env(safe-area-inset-bottom,0px));background:var(--surface-2,#e5e7eb);color:var(--text,#172033);border-top:1px solid var(--border,#cbd5e1);box-shadow:0 -4px 16px #0001;user-select:none;-webkit-user-select:none;touch-action:manipulation;font:inherit;overflow:hidden}
+.wak-dock-toolbar,.wak-dock-row{display:flex;align-items:stretch;gap:3px;width:100%;min-width:0;min-height:0}
+.wak-dock-toolbar{align-items:center;gap:2px}
+.wak-dock-brand{flex:none;font-size:11px;font-weight:800;white-space:nowrap;padding:0 2px}.wak-dock-target{font-size:10px;color:var(--muted,#64748b);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wak-dock button{appearance:none;-webkit-appearance:none;flex:1 1 0;min-width:0;min-height:0;height:100%;padding:0!important;border:1px solid var(--border,#d4d7dd);border-radius:5px;background:var(--surface,#fff);color:var(--text,#172033);font:600 18px/1 system-ui,Arial,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 1px #0001;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.wak-dock button:active{background:color-mix(in srgb,var(--primary-color,#8a38cb) 18%,var(--surface,#fff))}
+.wak-dock .wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff));border-color:var(--primary-color,#8a38cb)}
+.wak-dock-toolbar button{flex:0 0 auto;min-width:25px;padding:0 4px!important;font-size:13px;box-shadow:none;background:transparent;border-color:transparent}
+.wak-dock-toolbar .wak-dock-hide{font-size:22px;min-width:31px;color:var(--text,#172033)}
+.wak-dock-accents button{font-size:16px;font-weight:500}
+.wak-dock-letters-2 .wak-dock-modifier{flex:1.25 1 0}
+.wak-dock .wak-dock-modifier{background:color-mix(in srgb,var(--surface,#fff) 65%,var(--border,#bfc5ce));font-size:16px}
+.wak-dock .wak-dock-modifier.wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff))}
+.wak-dock-bottom .wak-dock-space{flex:4.5 1 0;font-size:15px;font-weight:600}.wak-dock-bottom .wak-dock-enter{flex:1.7 1 0}.wak-dock-bottom>button:first-child{flex:1.65 1 0}
+.ba-modal-backdrop[data-wak-docked="true"]{top:var(--wak-visible-top,0px)!important;bottom:auto!important;height:var(--wak-visible-height)!important;max-height:var(--wak-visible-height)!important;box-sizing:border-box;place-items:start center!important;align-items:flex-start!important;padding:4px 6px!important}
+.docs-modal[data-wak-docked="true"]{max-height:var(--wak-modal-max)!important;overflow-y:auto!important;overscroll-behavior:contain;scroll-padding-block:8px}
+.docs-modal[data-wak-docked="true"] .wak-editor textarea:focus{max-height:max(92px,calc(var(--wak-modal-max) - 100px))}
+@media(max-width:340px){.wak-dock{gap:3px;padding-inline:2px}.wak-dock-row{gap:2px}.wak-dock-letters button{font-size:16px}.wak-dock-toolbar button{min-width:21px;padding:0 2px!important}.wak-dock-brand{font-size:10px}}
 @media(max-width:480px){.wak-row,.wak-accents,.wak-actions{gap:2px}.wak-panel{padding:4px}.wak-panel button{min-height:37px;font-size:14px!important;border-radius:5px}.wak-accents button{min-height:32px}.wak-number button{min-height:26px}}
 `;

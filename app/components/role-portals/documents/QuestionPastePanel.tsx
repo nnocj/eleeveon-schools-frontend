@@ -83,7 +83,7 @@ export default function QuestionPastePanel({destination,existing,destinationSect
   {sourceKind==="paste"&&sourceOpen&&<label>Original text<textarea rows={7} value={raw} placeholder={"Section A: Multiple choice\n1. Which is a storage device? (2 marks)\nA. Monitor\nB. Flash drive\nAnswer: B"} onChange={e=>{setRaw(e.target.value);setDirty(!!result);setAck(false);setError("");}}/></label>}
   {sourceKind==="paste"&&<div className="question-toolbar"><button type="button" disabled={!raw.trim()||raw.length>MAX_PASTE_CHARACTERS} onClick={recognise}>{result?"Recognise again":"Recognise questions"}</button>{raw.length>MAX_PASTE_CHARACTERS&&<small role="alert">Paste up to 64,000 characters at a time. Split this text into batches; the original has not been truncated.</small>}</div>}
   {sourceKind==="file"&&<div hidden={!sourceOpen} style={!sourceOpen?{display:"none"}:undefined}><QuestionFileImportPanel onChanged={sourceChanged} onReview={acceptReview}/></div>}
-  {sourceKind==="pdf"&&<div hidden={!sourceOpen} style={!sourceOpen?{display:"none"}:undefined}><QuestionPdfImportPanel onChanged={sourceChanged} onReview={acceptReview}/></div>
+  {sourceKind==="pdf"&&<div hidden={!sourceOpen} style={!sourceOpen?{display:"none"}:undefined}><QuestionPdfImportPanel onChanged={sourceChanged} onReview={acceptReview}/></div>}
   {result&&<small className="question-muted">{rows.length} recognised · {chosen.length} selected · {room} places available</small>}
   {error&&<div role="alert" className="question-status">{error}</div>}
   {result&&<>

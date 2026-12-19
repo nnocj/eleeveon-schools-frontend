@@ -1,13 +1,15 @@
 "use client";
 import React,{useRef,useState} from "react";
+import type {ReuseContext} from "../../../lib/documents/document-reuse";
 import RichDocumentEditor from "./RichDocumentEditor";
 import {emptyLessonSection,lessonScheduledMinutes,lessonSectionHasContent,LESSON_SECTION_PRESETS,MAX_LESSON_SECTIONS,validateLessonPlan,type LessonPlan,type LessonSection} from "../../../lib/documents/lesson-plan";
 import {richPlainText} from "../../../lib/documents/rich-document";
 
-type Props={title:string;onTitleChange:(title:string)=>void;value:LessonPlan;onChange:(plan:LessonPlan)=>void};
+type Props={reuseContext?:ReuseContext;title:string;onTitleChange:(title:string)=>void;value:LessonPlan;onChange:(plan:LessonPlan)=>void};
 const id=()=>crypto.randomUUID();
 const defaultHint=(title:string)=>LESSON_SECTION_PRESETS.find(([name])=>name===title)?.[1];
-export default function LessonPlanEditor({title,onTitleChange,value,onChange}:Props){
+export default function LessonPlanEditor({title,onTitleChange,value,onChange,reuseContext}:Props){
+ const [outlineOpen,setOutlineOpen]=useState(false);
  const [activeId,setActiveId]=useState(value.sections[0].id);
  const [preset,setPreset]=useState<string>("Prior knowledge");
  const [wakEnabled,setWakEnabled]=useState(false),[message,setMessage]=useState("");
@@ -52,9 +54,12 @@ export default function LessonPlanEditor({title,onTitleChange,value,onChange}:Pr
   {message&&<div className="lesson-message" role="status">{message}</div>}
   <div className="lesson-layout">
    <aside className="lesson-sections" aria-label="Lesson sections">
-    {value.sections.map(s=><button type="button" className={"lesson-section"+(s.id===section.id?" lesson-active":"")} aria-pressed={s.id===section.id} key={s.id} onClick={()=>{setActiveId(s.id);setMessage("");}}>
+    <button type="button" className="lesson-outline-toggle" aria-expanded={outlineOpen} aria-controls="lesson-outline-items" onClick={()=>setOutlineOpen(v=>!v)}>{outlineOpen?"Hide lesson sections":"Lesson sections"} {outlineOpen?"▴":"▾"}</button>
+    <div id="lesson-outline-items" className={"lesson-outline-items"+(outlineOpen?" is-open":"")}>
+    {value.sections.map(s=><button type="button" className={"lesson-section"+(s.id===section.id?" lesson-active":"")} aria-pressed={s.id===section.id} key={s.id} onClick={()=>{setActiveId(s.id);setMessage("");setOutlineOpen(false);}}>
       <span className={"lesson-dot"+(lessonSectionHasContent(s)?" lesson-filled":"")} aria-hidden="true"/><span><strong>{s.title.trim()||"Lesson section"}</strong>{s.minutes!==null&&<small>{s.minutes} min</small>}</span><span aria-hidden="true">›</span>
     </button>)}
+    </div>
     <div className="lesson-add"><select aria-label="Section to add" value={preset} onChange={e=>setPreset(e.target.value)}>{LESSON_SECTION_PRESETS.map(([name])=><option key={name}>{name}</option>)}<option value="custom">Custom section</option></select><button type="button" disabled={value.sections.length>=MAX_LESSON_SECTIONS} onClick={addSection}>+ Section</button></div>
    </aside>
    <section className="lesson-detail">
@@ -63,7 +68,7 @@ export default function LessonPlanEditor({title,onTitleChange,value,onChange}:Pr
      <label>Time (minutes)<input type="number" min={0} max={1440} step={1} placeholder="Optional" value={section.minutes??""} onChange={e=>patchSection(s=>({...s,minutes:e.target.value===""?null:Number(e.target.value)}))}/></label>
     </div>
     <div className="lesson-tools">{defaultHint(section.title)&&<small className="lesson-muted">{defaultHint(section.title)}</small>}<button type="button" aria-label="Move section up" disabled={position===0} onClick={()=>move(-1)}>↑</button><button type="button" aria-label="Move section down" disabled={position===value.sections.length-1} onClick={()=>move(1)}>↓</button><button type="button" disabled={value.sections.length<=1} onClick={removeSection}>Delete section</button></div>
-    <RichDocumentEditor key={section.id} title={title} onTitleChange={onTitleChange} body={richPlainText(section.content)} content={section.content} bodyLabel={section.title.trim()||"Lesson section"} onContentChange={content=>patchSection(s=>({...s,content}))} wakEnabled={wakEnabled} onWakToggle={setWakEnabled}/>
+    <RichDocumentEditor key={section.id} reuseContext={reuseContext} title={title} onTitleChange={onTitleChange} body={richPlainText(section.content)} content={section.content} bodyLabel={section.title.trim()||"Lesson section"} onContentChange={content=>patchSection(s=>({...s,content}))} wakEnabled={wakEnabled} onWakToggle={setWakEnabled}/>
    </section>
   </div>
  </div>;
@@ -73,6 +78,7 @@ const css=`
 .lesson-summary{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--muted,#64748b);margin:4px 0 10px}
 .lesson-layout{display:grid;grid-template-columns:minmax(158px,.62fr) minmax(0,1.8fr);gap:10px;align-items:start}
 .lesson-sections,.lesson-detail{min-width:0}.lesson-sections{border:1px solid var(--border,#d4dae3);border-radius:10px;overflow:hidden}
+.lesson-editor .lesson-outline-toggle{display:none}.lesson-outline-items{min-width:0}
 .lesson-editor .lesson-section{display:flex;gap:8px;align-items:center;border:0;border-bottom:1px solid var(--border,#d4dae3);width:100%;border-radius:0;text-align:left;padding:11px 9px}
 .lesson-section>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.lesson-section strong{font-size:12px}.lesson-section small{display:block;margin-top:3px;color:var(--muted,#64748b);font-weight:400}
 .lesson-editor .lesson-active{background:color-mix(in srgb,var(--primary-color,#8a38cb) 12%,var(--surface,#fff));box-shadow:inset 3px 0 var(--primary-color,#8a38cb)}
@@ -81,6 +87,6 @@ const css=`
 .lesson-tools{display:flex;gap:5px;flex-wrap:wrap;align-items:center;justify-content:flex-end;margin-bottom:6px}.lesson-tools small{margin-right:auto;flex:1;min-width:140px}
 .lesson-muted{font-size:12px;color:var(--muted,#64748b)}.lesson-message{padding:8px;font-size:12px;background:color-mix(in srgb,var(--primary-color,#8a38cb) 12%,var(--surface,#fff));border-radius:8px;margin:6px 0}
 @media(max-width:1120px){.lesson-detail .rich-layout{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:820px){.lesson-layout{grid-template-columns:1fr}.lesson-sections{max-height:260px;overflow:auto}.lesson-add{grid-template-columns:minmax(0,1fr) auto;position:sticky;bottom:0;background:var(--surface,#fff)}}
+@media(max-width:820px){.lesson-layout{grid-template-columns:1fr}.lesson-sections{min-width:0}.lesson-editor .lesson-outline-toggle{display:block;width:100%;text-align:left;border:0;border-radius:0}.lesson-outline-items:not(.is-open){display:none}.lesson-outline-items.is-open{max-height:220px;overflow:auto}.lesson-add{grid-template-columns:minmax(0,1fr) auto;position:static;background:var(--surface,#fff)}}
 @media(max-width:520px){.lesson-metadata{grid-template-columns:1fr 1fr}.lesson-metadata label:last-child{grid-column:1/-1}}
 `;

@@ -112,19 +112,19 @@ test("UI offers opt-in local keyboard, exact caret, title/body targets and actio
  const ui=read("frontend/app/components/role-portals/documents/WakDocumentEditor.tsx"),docs=read("frontend/app/components/role-portals/documents/DocumentsWorkspace.tsx"),exp=read("frontend/app/lib/documents/documentExport.ts");
  for(const value of ["inputMode={enabled?\"none\":undefined}","if(!enabled)return","onCompositionStart","setSelectionRange","useLayoutEffect","aria-label=\"Daregine WAK-1 keyboard\"","WAK_ROWS","queueWakAccent"])assert.ok(ui.includes(value),value);
  assert.match(ui,/maxLength=\{bodyMaxLength\}/);assert.match(ui,/maxLength=\{160\}/);
- assert.match(docs,/<RichDocumentEditor/);assert.match(read("frontend/app/components/role-portals/documents/RichDocumentEditor.tsx"),/<WakDocumentEditor/);assert.match(docs,/Word \(\.docx\)/);assert.match(docs,/Print \/ PDF/);assert.match(docs,/Text \(\.txt\)/);assert.match(docs,/print:sharedPrint/);
+ assert.match(docs,/<RichDocumentEditor/);assert.match(read("frontend/app/components/role-portals/documents/RichDocumentEditor.tsx"),/<WakDocumentEditor/);assert.match(docs,/Word \(\.docx\)/);assert.match(docs,/Print \/ PDF/);assert.match(docs,/Text \(\.txt\)/);assert.match(docs,/print:\(\)=>\{if\(pageOpen\)exportCurrent\("pdf"\);else sharedPrint\(\);\}/);
  assert.match(docs,/canAccessGroup\(scope,target.group,relations\)/);
  assert.match(exp,/URL.createObjectURL/);assert.match(exp,/preview.print\(\)/);assert.match(exp,/el.textContent=text/);
  assert.doesNotMatch(exp,/document\.write|innerHTML\s*=|fetch\(/);
 });
 test("7D is cumulative and retains all WAK-1 requirements and files",()=>{
- const m=JSON.parse(read("manifest-phase7j.json"));
- assert.equal(m.phase,"7J");assert.ok(m.includes.includes("7B"));assert.equal(m.files.length,92);assert.equal(m.backendFiles.length,13);
- assert.equal(m.keyboardPaths.length,4);assert.deepEqual(m.keyboardBackendPaths,[]);assert.equal(m.documentsPaths.length,24);
+ const m=JSON.parse(read("manifest-phase8g4.json"));
+ assert.equal(m.phase,"8G.4");assert.ok(m.includes.includes("7B"));assert.equal(m.files.length,115);assert.equal(m.backendFiles.length,14);
+ assert.equal(m.keyboardPaths.length,4);assert.deepEqual(m.keyboardBackendPaths,[]);assert.equal(m.documentsPaths.length,47);
  for(const [dir,entries] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of entries){
   assert.equal(f.targetHash,createHash("sha256").update(read(dir+"/"+f.path).replace(/\r\n?/g,"\n")).digest("hex"),f.path);
  }
- const apply=read("Apply-Phase7J.ps1"),push=read("Apply-and-Push-Phase7J.ps1");
+ const apply=read("Apply-Phase8G4.ps1"),push=read("Apply-and-Push-Phase8G4.ps1");
  assert.match(apply,/if \(\$LatestOnly\).*\$manifest.latestPaths/);
  assert.match(apply,/if \(!\$WebsiteOnly -and \$backendEntries.Count -gt 0\) \{\s*\$repos/);
  assert.match(push,/if \(\$LatestOnly\)/);assert.doesNotMatch(push,/(npm|pnpm|yarn)\s+(run\s+)?build|prisma\s+(migrate|generate)/i);

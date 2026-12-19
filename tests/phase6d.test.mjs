@@ -182,8 +182,8 @@ test("all four actual renderers retain assessment title and missing-score states
  }
 });
 test("backend manifest contains exact verified source and no schema change",()=>{
- const m=JSON.parse(read("manifest-phase7j.json"));
- assert.equal(m.backendFiles.length,13);assert.equal(m.backendBranch,"master");
+ const m=JSON.parse(read("manifest-phase8g4.json"));
+ assert.equal(m.backendFiles.length,14);assert.equal(m.backendBranch,"master");
  for(const f of m.backendFiles)assert.equal(createHash("sha256").update(read("backend/"+f.path)).digest("hex"),f.targetHash);
 });
 test("unimplemented registry entries keep the complete Classic named-assessment table",()=>{

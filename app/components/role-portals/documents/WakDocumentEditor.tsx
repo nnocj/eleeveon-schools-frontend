@@ -1,7 +1,7 @@
 "use client";
 import React,{useEffect,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import {ACCENTS,WAK_ROWS,composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,wakLetter,wakPhysicalKey,wakDockGeometry,type WakAccent,type WakEdit,type WakKey} from "../../../lib/documents/wak1";
+import {ACCENTS,WAK_ROWS,composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,wakLetter,wakPhysicalKey,wakDockGeometry,wakWorkspaceInsets,type WakAccent,type WakEdit,type WakKey} from "../../../lib/documents/wak1";
 import {MAX_DOCUMENT_TEXT} from "../../../lib/documents/document-model";
 
 type Field="title"|"body";
@@ -11,11 +11,13 @@ type Props={title:string;body:string;bodyLabel:string;onTitleChange:(value:strin
  bodyIdentity?:string;bodyRows?:number;bodyMaxLength?:number;wakEnabled?:boolean;onWakToggle?:(value:boolean)=>void;
  onBodySelection?:(selection:{start:number;end:number})=>void;
  onBodyUndo?:()=>void;onBodyRedo?:()=>void;bodyInsert?:{serial:number;text:string};
+ bodySelect?:{serial:number;start:number;end:number};
+ onBodyFormat?:(mark:"bold"|"italic"|"underline",selection:{start:number;end:number})=>void;
 };
 const snapshot=(value:string):WakEdit=>({value,selection:{start:value.length,end:value.length}});
 const MAX_HISTORY=80;
 const symbols=[["1","2","3","4","5","6","7","8","9","0"],["@", "#", "₵", "$", "%", "&", "(", ")", "-", "+"],["!", "?", "'", '"', ",", ".", ":", ";", "/", "="]];
-export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,wakEnabled,onWakToggle}:Props){
+export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,bodySelect,onBodyFormat,wakEnabled,onWakToggle}:Props){
  const titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),editorRef=useRef<HTMLDivElement>(null),dockRef=useRef<HTMLDivElement>(null);
  const [mobile,setMobile]=useState(false),[dockOpen,setDockOpen]=useState(false);
  const [dockStyle,setDockStyle]=useState<React.CSSProperties>({});
@@ -28,7 +30,7 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
  const values=useRef<Record<Field,WakEdit>>({title:snapshot(title),body:snapshot(body)});
  const history=useRef<Record<Field,History>>({title:{undo:[],redo:[]},body:{undo:[],redo:[]}});
  const restore=useRef<{field:Field;edit:WakEdit}|null>(null);
- const identityRef=useRef(bodyIdentity),insertSerial=useRef(bodyInsert?.serial??0);
+ const identityRef=useRef(bodyIdentity),insertSerial=useRef(bodyInsert?.serial??0),selectionSerial=useRef(0);
  const editor=(field:Field):TextElement|null=>field==="title"?titleRef.current:bodyRef.current;
  useLayoutEffect(()=>{
   const mq=window.matchMedia("(max-width: 640px), (pointer: coarse) and (max-width: 1024px)");
@@ -53,6 +55,9 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   if(!docked)return;
   const root=editorRef.current;if(!root)return;
   const modal=root.closest<HTMLElement>(".docs-modal"),backdrop=modal?.closest<HTMLElement>(".ba-modal-backdrop");
+  const page=root.closest<HTMLElement>(".docs-editor-page"),pane=page?.closest<HTMLElement>(".app-content");
+  const priorPadding=pane?.style.getPropertyValue("scroll-padding-bottom")??"";
+  const priorPriority=pane?.style.getPropertyPriority("scroll-padding-bottom")??"";
   const vars=["--surface","--surface-2","--text","--muted","--border","--primary-color","--bg"];
   const computed=getComputedStyle(root);
   const theme=Object.fromEntries(vars.map(key=>[key,computed.getPropertyValue(key).trim()]).filter(([,value])=>!!value));
@@ -63,8 +68,16 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
    const geometry=wakDockGeometry(vv?{width:vv.width,height:vv.height,offsetLeft:vv.offsetLeft,offsetTop:vv.offsetTop}:{width:window.innerWidth,height:window.innerHeight});
    const {left,top,width,height,availableHeight,viewportTop}=geometry;
    setDockStyle({...theme,left,top,width,height} as React.CSSProperties);
-   // The document modal is still scrollable, but it is constrained to the
-   // unobscured editing area; the keyboard is a sibling of the page body.
+   // Dedicated pages remain inside the role shell. Add room at the bottom
+   // of the actual scroll surface rather than resizing or moving the page.
+   if(page&&pane){
+    const {inset,available}=wakWorkspaceInsets(pane.getBoundingClientRect(),top,viewportTop);
+    page.dataset.wakDocked="true";
+    page.style.setProperty("--wak-dock-inset",inset+"px");
+    page.style.setProperty("--wak-page-available",available+"px");
+    pane.style.setProperty("scroll-padding-bottom",(inset+8)+"px");
+   }
+   // Retain the old utility-dialog fallback for legacy embedding.
    if(modal){modal.dataset.wakDocked="true";modal.style.setProperty("--wak-modal-max",Math.max(64,availableHeight-12)+"px");}
    if(backdrop){backdrop.dataset.wakDocked="true";backdrop.style.setProperty("--wak-visible-top",viewportTop+"px");backdrop.style.setProperty("--wak-visible-height",availableHeight+"px");}
    cancelAnimationFrame(frame);frame=requestAnimationFrame(revealActive);
@@ -72,6 +85,8 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   position();window.addEventListener("resize",position);window.visualViewport?.addEventListener("resize",position);window.visualViewport?.addEventListener("scroll",position);
   return ()=>{
    alive=false;cancelAnimationFrame(frame);window.removeEventListener("resize",position);window.visualViewport?.removeEventListener("resize",position);window.visualViewport?.removeEventListener("scroll",position);
+   if(page){delete page.dataset.wakDocked;page.style.removeProperty("--wak-dock-inset");page.style.removeProperty("--wak-page-available");}
+   if(pane){if(priorPadding)pane.style.setProperty("scroll-padding-bottom",priorPadding,priorPriority);else pane.style.removeProperty("scroll-padding-bottom");}
    if(modal){delete modal.dataset.wakDocked;modal.style.removeProperty("--wak-modal-max");}
    if(backdrop){delete backdrop.dataset.wakDocked;backdrop.style.removeProperty("--wak-visible-top");backdrop.style.removeProperty("--wak-visible-height");}
   };
@@ -190,6 +205,10 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   if(field==="body"&&!e.nativeEvent.isComposing&&(e.ctrlKey||e.metaKey)&&!e.altKey&&["z","y"].includes(e.key.toLowerCase())&&(onBodyUndo||onBodyRedo)){
    e.preventDefault();e.stopPropagation();(e.key.toLowerCase()==="y"||e.shiftKey?onBodyRedo:onBodyUndo)?.();return;
   }
+  if(field==="body"&&onBodyFormat&&!e.nativeEvent.isComposing&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){
+   const key=e.key.toLowerCase(),mark=key==="b"?"bold":key==="i"?"italic":key==="u"?"underline":undefined;
+   if(mark){e.preventDefault();e.stopPropagation();const start=e.currentTarget.selectionStart??0,end=e.currentTarget.selectionEnd??start;readSelection("body",e.currentTarget);onBodyFormat(mark,{start,end});return;}
+  }
   if(!enabled)return;
   selectField(field,e.currentTarget);
   if(e.nativeEvent.isComposing){setPending([]);return;}
@@ -203,6 +222,13 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   const current=values.current.body;
   commit("body",replaceWakSelection(current.value,current.selection,bodyInsert.text,bodyMaxLength));
  },[bodyInsert?.serial]);
+ useLayoutEffect(()=>{
+  if(!bodySelect||bodySelect.serial===selectionSerial.current)return;
+  selectionSerial.current=bodySelect.serial;activeRef.current="body";setActive("body");setPending([]);
+  const start=Math.max(0,Math.min(body.length,bodySelect.start)),end=Math.max(start,Math.min(body.length,bodySelect.end));
+  focusEdit("body",{value:body,selection:{start,end}});
+  if(enabled&&mobile){setDockOpen(true);hideNativeKeyboard();requestAnimationFrame(revealActive);}
+ },[bodySelect?.serial,bodyIdentity]);
  function toggle(){
   setPending([]);setShift(false);setCaps(false);setSymbols(false);
   if(enabled){restore.current=null;setDockOpen(false);editor(activeRef.current)?.blur();setEnabled(false);return;}
@@ -299,7 +325,7 @@ const css=`
 .wak-actions button{font-size:12px!important}
 .wak-last-row .wak-space{flex:3 1 0}
 /* Full-width mobile IME-style dock; never participates in document flow. */
-.wak-dock{position:fixed;z-index:2147483000;box-sizing:border-box;display:grid;grid-template-rows:minmax(20px,.62fr) minmax(24px,.75fr) repeat(4,minmax(0,1fr));gap:4px;padding:4px 3px max(4px,env(safe-area-inset-bottom,0px));background:var(--surface-2,#e5e7eb);color:var(--text,#172033);border-top:1px solid var(--border,#cbd5e1);box-shadow:0 -4px 16px #0001;user-select:none;-webkit-user-select:none;touch-action:manipulation;font:inherit;overflow:hidden}
+.wak-dock{position:fixed;z-index:2147483000;box-sizing:border-box;display:grid;grid-template-rows:minmax(20px,.62fr) minmax(24px,.75fr) repeat(4,minmax(0,1fr));gap:4px;padding:4px 3px max(4px,env(safe-area-inset-bottom,0px));background:var(--surface,#e5e7eb);color:var(--text,#172033);border-top:1px solid var(--border,#cbd5e1);box-shadow:0 -4px 16px #0001;user-select:none;-webkit-user-select:none;touch-action:manipulation;font:inherit;overflow:hidden}
 .wak-dock-toolbar,.wak-dock-row{display:flex;align-items:stretch;gap:3px;width:100%;min-width:0;min-height:0}
 .wak-dock-toolbar{align-items:center;gap:2px}
 .wak-dock-brand{flex:none;font-size:11px;font-weight:800;white-space:nowrap;padding:0 2px}.wak-dock-target{font-size:10px;color:var(--muted,#64748b);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -315,6 +341,9 @@ const css=`
 .wak-dock-bottom .wak-dock-space{flex:4.5 1 0;font-size:15px;font-weight:600}.wak-dock-bottom .wak-dock-enter{flex:1.7 1 0}.wak-dock-bottom>button:first-child{flex:1.65 1 0}
 .ba-modal-backdrop[data-wak-docked="true"]{top:var(--wak-visible-top,0px)!important;bottom:auto!important;height:var(--wak-visible-height)!important;max-height:var(--wak-visible-height)!important;box-sizing:border-box;place-items:start center!important;align-items:flex-start!important;padding:4px 6px!important}
 .docs-modal[data-wak-docked="true"]{max-height:var(--wak-modal-max)!important;overflow-y:auto!important;overscroll-behavior:contain;scroll-padding-block:8px}
+.docs-editor-page[data-wak-docked="true"] .wak-editor textarea:focus{max-height:max(80px,calc(var(--wak-page-available) - 78px))}
+.docs-editor-page[data-wak-docked="true"] .wak-editor :is(input,textarea):focus{scroll-margin-block-start:54px}
+@media(max-width:640px){.docs-editor-page[data-wak-docked="true"] .docs-editor-tools{width:auto;order:0}.docs-editor-page[data-wak-docked="true"] .docs-editor-tools button:not([type="submit"]){display:none}.docs-editor-page[data-wak-docked="true"] .docs-editor-status{display:none}}
 .docs-modal[data-wak-docked="true"] .wak-editor textarea:focus{max-height:max(92px,calc(var(--wak-modal-max) - 100px))}
 @media(max-width:340px){.wak-dock{gap:3px;padding-inline:2px}.wak-dock-row{gap:2px}.wak-dock-letters button{font-size:16px}.wak-dock-toolbar button{min-width:21px;padding:0 2px!important}.wak-dock-brand{font-size:10px}}
 @media(max-width:480px){.wak-row,.wak-accents,.wak-actions{gap:2px}.wak-panel{padding:4px}.wak-panel button{min-height:37px;font-size:14px!important;border-radius:5px}.wak-accents button{min-height:32px}.wak-number button{min-height:26px}}

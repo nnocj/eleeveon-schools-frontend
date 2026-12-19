@@ -121,7 +121,8 @@ test("100-question export works without expanding the 7D rich document block lim
 });
 test("structured editor reuses WAK and rich editor; scope-gated copies, explicit key and backend capability guard",()=>{
  const ui=read("frontend/app/components/role-portals/documents/QuestionPaperEditor.tsx"),docs=read("frontend/app/components/role-portals/documents/DocumentsWorkspace.tsx"),store=read("frontend/app/lib/documents/documentStore.ts"),service=read("backend/src/sync/sync.service.ts");
- assert.match(ui,/canAccessGroup\(scope,sourceGroup,relations\)/);assert.match(ui,/sameTenant\(r,scope\)/);assert.match(ui,/sameGroup\(r,sourceGroup\)/);assert.match(ui,/copyQuestion\(source.question,id\(\)\)/);
+ const panel=read("frontend/app/components/role-portals/documents/QuestionBankPanel.tsx"),model=read("frontend/app/lib/documents/question-bank-tools.ts");
+ assert.match(panel,/canReuseFrom\(\{scope,group,relations\},source\)/);assert.match(model,/sameTenant\(r,ctx.scope\)/);assert.match(model,/sameGroup\(r,source\)/);assert.match(panel,/resolveQuestionCopyBatch\(scope,group,source,selected,currentDocumentId\)/);assert.match(model,/copyQuestion\(q,makeId\(\)\)/);
  assert.match(ui,/<RichDocumentEditor/);assert.match(ui,/<WakDocumentEditor/);assert.match(ui,/wakEnabled,onWakToggle:setWakEnabled/);
  assert.match(docs,/Question Bank/);assert.match(docs,/exportCurrent\("word",edit,"key"\)/);assert.match(docs,/questionAudience:audience/);assert.match(docs,/useStructuredTest/);
  assert.match(store,/questionFormatVerified=capability.questionFormatVersion===QUESTION_FORMAT_VERSION/);

@@ -3,11 +3,11 @@ import React from "react";
 import {DEFAULT_EXAM_LAYOUT,EXAM_TEMPLATES,EXAM_TEMPLATE_LABELS,examAccent,candidateFields,formatExamDate,type ExamLayout} from "../../../lib/documents/exam-layout";
 import type {ExamBranding} from "../../../lib/documents/exam-branding";
 
-type Props={value:ExamLayout;onChange:(v:ExamLayout)=>void;school:string;branch:string;branding:ExamBranding;title:string};
+type Props={value:ExamLayout;onChange:(v:ExamLayout)=>void;school:string;branch:string;branding:ExamBranding;title:string;pageLayoutOverride?:boolean};
 const options=[
  ["showLogo","School logo"],["showMotto","School motto"],["showContact","Contact details"],["showCandidateName","Candidate name"],["showCandidateNumber","Candidate number"],["showCandidateClass","Class / stream"],["showMarks","Question marks"],["sectionPageBreaks","New page for each section"],["pageNumbers","Page numbers"],["inkSaving","Monochrome headings"],
 ] as const;
-export default function ExamLayoutEditor({value,onChange,school,branch,branding,title}:Props){
+export default function ExamLayoutEditor({value,onChange,school,branch,branding,title,pageLayoutOverride}:Props){
  const patch=(v:Partial<ExamLayout>)=>onChange({...value,...v});
  const accent=examAccent(value,branding.primaryColor);
  return <section className="exam-options" aria-label="Examination paper layout">
@@ -20,14 +20,15 @@ export default function ExamLayoutEditor({value,onChange,school,branch,branding,
    <div className="exam-preview-fields">{candidateFields(value).map(f=><div key={f}>{f}: __________________</div>)}</div>
    <div className="exam-preview-rule"/><small>1. Question text {value.showMarks?"[marks]":""}</small>
   </div>
+  {pageLayoutOverride&&<small className="question-muted">Paper size and page numbers are controlled by Page layout.</small>}
   <div className="exam-fields">
-   <label>Paper size<select value={value.paperSize} onChange={e=>patch({paperSize:e.target.value as ExamLayout["paperSize"]})}><option>A4</option><option>Letter</option></select></label>
+   <label>Paper size<select disabled={pageLayoutOverride} value={value.paperSize} onChange={e=>patch({paperSize:e.target.value as ExamLayout["paperSize"]})}><option>A4</option><option>Letter</option></select></label>
    <label>Font size<select value={value.fontSize} onChange={e=>patch({fontSize:Number(e.target.value) as ExamLayout["fontSize"]})}>{[10,11,12].map(n=><option key={n} value={n}>{n} pt</option>)}</select></label>
    <label>Exam date<input type="date" value={value.date} onChange={e=>patch({date:e.target.value})}/></label>
    <label>Paper code<input maxLength={60} value={value.paperCode} onChange={e=>patch({paperCode:e.target.value})}/></label>
    <label>Answer lines per written question<select value={value.answerLines} onChange={e=>patch({answerLines:Number(e.target.value)})}>{Array.from({length:13},(_,n)=><option key={n} value={n}>{n===0?"None":n}</option>)}</select></label>
   </div>
-  <div className="exam-toggles">{options.map(([k,label])=><label key={k}><input type="checkbox" checked={value[k]} onChange={e=>patch({[k]:e.target.checked})}/>{label}</label>)}</div>
+  <div className="exam-toggles">{options.filter(([k])=>!pageLayoutOverride||k!=="pageNumbers").map(([k,label])=><label key={k}><input type="checkbox" checked={value[k]} onChange={e=>patch({[k]:e.target.checked})}/>{label}</label>)}</div>
   {value.showLogo&&!branding.logo&&<small className="question-muted">The school logo appears when its image is available on this device.</small>}
  </section>;
 }

@@ -1,17 +1,20 @@
 "use client";
+import {resolveBankSelection,type BankQuestion} from "./question-bank-tools";
+import {canReuseFrom,reusableParts,sameReusablePart,type ReusablePart} from "./document-reuse";
+import {validatePageLayout} from "./page-layout";
 import Dexie, { type Table } from "dexie";
 import {acknowledgeDocument,draftWriteDecision,isDocumentQueueHead,issueForCurrentHead,matchesDocumentAcknowledgement,shouldRefreshDocumentVisit} from "./document-integration";
 import { MATERIAL_FORMAT_VERSION, MATERIAL_MAX_BYTES, materialMime, safeMaterialName, sameMaterialFile, validateMaterialAttachment, validateMaterialInfo, validMaterialHeader, type MaterialAttachment } from "./material-model";
 import { db } from "../db/db";
 import { LESSON_FORMAT_VERSION, validateLessonPlan } from "./lesson-plan";
 import { EXAM_FORMAT_VERSION } from "./exam-layout";
-import { QUESTION_FORMAT_VERSION, validateQuestionSet, usesExamFormat } from "./question-set";
+import { QUESTION_FORMAT_VERSION, validateQuestionSet, usesExamFormat,type Question } from "./question-set";
 import { RICH_FORMAT_VERSION, validateRichDocument } from "./rich-document";
 import { syncHttp } from "../sync/syncHttp";
 import { assertAccountId } from "../sync/syncConfig";
 import { readFinancePortalMembership } from "../sync/financePortalMembership";
 import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortController } from "../auth/sessionGeneration";
-import { canAccessGroup, canCreateDocument, DOCUMENT_ATTRIBUTION_VERSION, documentFields, fieldsFor, groupKey, live, parseCommand, prepareDocument, sameGroup, sameTenant, scopeKey, validPeriod, type DocumentCommand, type DocumentFields, type DocumentGroup, type DocumentReadResponse, type DocumentScope, type DocumentWriteResponse, type Relation, type Relations, type SchoolDocument } from "./document-model";
+import { canAccessGroup, canCreateDocument, DOCUMENT_ATTRIBUTION_VERSION, documentFields, fieldsFor, groupKey, parseCommand, prepareDocument, sameGroup, sameTenant, scopeKey, validPeriod, type DocumentCommand, type DocumentFields, type DocumentGroup, type DocumentReadResponse, type DocumentScope, type DocumentWriteResponse, type Relation, type Relations, type SchoolDocument } from "./document-model";
 
 export type DocumentEntry = {
  key:string; scope:string; group:string;
@@ -34,17 +37,6 @@ export async function readRelations(scope:DocumentScope):Promise<Relations>{
  const read=async(name:string)=> (await db.table(name).where("accountId").equals(scope.accountId).toArray() as Relation[]).filter(r=>sameTenant(r,scope));
  const [classes,subjects,classSubjects,academicPeriods,schoolBranchSettings,academicStructures]=await Promise.all(["classes","subjects","classSubjects","academicPeriods","schoolBranchSettings","academicStructures"].map(read));
  return {classes,subjects,classSubjects,academicPeriods,schoolBranchSettings,academicStructures};
-}
-export function relationPairs(scope:DocumentScope,r:Relations){
- const pairs=new Map<string,{classId:string;subjectId:string;className:string;subjectName:string;historical:boolean}>();
- for(const row of r.classSubjects){
-  if(scope.role!=="branch_admin"&&!live(row))continue;
-  const g={classId:String(row.classId),subjectId:String(row.subjectId),kind:"test" as const};
-  if(!canAccessGroup(scope,g,r))continue;
-  const c=r.classes.find(x=>x.id===g.classId),s=r.subjects.find(x=>x.id===g.subjectId);
-  pairs.set(JSON.stringify([g.classId,g.subjectId]),{classId:g.classId,subjectId:g.subjectId,className:String(c?.name??g.classId),subjectName:String(s?.name??g.subjectId),historical:!canCreateDocument(scope,g,r)});
- }
- return [...pairs.values()].sort((a,b)=>a.className.localeCompare(b.className,undefined,{numeric:true})||a.subjectName.localeCompare(b.subjectName));
 }
 function guardFor(scope:DocumentScope){
  const generation=getSessionGeneration();
@@ -142,6 +134,7 @@ export async function listDocumentDrafts(scope:DocumentScope,group:DocumentGroup
 export async function saveDocumentDraft(scope:DocumentScope,key:string,group:DocumentGroup,fields:DocumentFields,sourceVersion:number,expectedUpdatedAt?:number){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();if(!canAccessGroup(scope,group,relations))throw Error("This class subject is no longer available.");
+ if(fields.pageLayout)validatePageLayout(fields.pageLayout);
  if(fields.richContent)validateRichDocument(fields.richContent);
  if(fields.questionSet)validateQuestionSet(fields.questionSet);
  if(fields.lessonPlan)validateLessonPlan(fields.lessonPlan);
@@ -169,6 +162,66 @@ export async function deleteDocumentDraft(scope:DocumentScope,key:string,expecte
 export async function listDocuments(scope:DocumentScope,group:DocumentGroup){
  return documentsDb.entries.where("[scope+group]").equals([scopeKey(scope),groupKey(group)]).toArray();
 }
+/** Read only currently authorised cached fragments; no automatic network fetch. */
+export async function listReusableDocumentParts(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,currentDocumentId?:string,includeArchived=false){
+ const guard=guardFor(scope);guard();
+ const relations=await readRelations(scope);guard();
+ const ctx={scope,group:destination,relations,currentDocumentId};
+ if(!canReuseFrom(ctx,source))return [];
+ const entries=await listDocuments(scope,source);guard();
+ return reusableParts(ctx,source,entries,includeArchived);
+}
+/** Recheck membership, assignments and the exact current source before insertion. */
+export async function resolveReusableDocumentPart(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,selected:ReusablePart,currentDocumentId?:string,includeArchived=false){
+ const guard=guardFor(scope);guard();
+ const relations=await readRelations(scope);guard();
+ const ctx={scope,group:destination,relations,currentDocumentId};
+ if(!canReuseFrom(ctx,source))throw Error("This class subject is no longer available.");
+ const entry=await documentsDb.entries.get(entryKey(scope,selected.recordId));guard();
+ const matches=reusableParts(ctx,source,entry?[entry]:[],includeArchived);
+ const selectedCurrent=matches.find(p=>sameReusablePart(p,selected));
+ if(!selectedCurrent)throw Error("The source document changed or is unavailable. Select it again.");
+ return selectedCurrent;
+}
+export async function refreshReusableDocumentParts(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup){
+ const guard=guardFor(scope);guard();
+ const relations=await readRelations(scope);guard();
+ if(!canReuseFrom({scope,group:destination,relations},source))throw Error("This class subject is no longer available.");
+ const result=await refreshDocuments(scope,source);guard();return result;
+}
+/** Full questions (including the teacher key) may only be copied into a
+ * teacher/admin test or question collection. Read local data after checking
+ * current assignments; never expose an entire record to the fragment panel. */
+export async function listQuestionCopySources(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,currentDocumentId?:string){
+ const guard=guardFor(scope);guard();
+ const relations=await readRelations(scope);guard();
+ if(!["test","question_bank"].includes(destination.kind)||!["test","question_bank"].includes(source.kind)||!canReuseFrom({scope,group:destination,relations},source))return [];
+ const entries=await listDocuments(scope,source);guard();
+ return entries.filter(e=>e.scope===scopeKey(scope)&&e.group===groupKey(source)&&sameTenant(e.record,scope)&&sameGroup(e.record,source)&&e.record.id!==currentDocumentId&&!e.record.isDeleted&&!e.record.archived&&!e.issue&&!!e.record.questionSet);
+}
+/** Resolve the entire selection from a single local read. Recheck current
+ * assignments after that read; no partial append if any selected row changed. */
+export async function resolveQuestionCopyBatch(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,selection:readonly BankQuestion[],currentDocumentId?:string){
+ const guard=guardFor(scope);guard();
+ const relations=await readRelations(scope);guard();
+ if(!["test","question_bank"].includes(destination.kind)||!["test","question_bank"].includes(source.kind)||!canReuseFrom({scope,group:destination,relations},source))throw Error("This question source is unavailable.");
+ if(!selection.length||selection.length>100)throw Error("Choose up to 100 source questions.");
+ const keys=[...new Set(selection.map(q=>q.recordId))].map(id=>entryKey(scope,id));
+ const entries=(await documentsDb.entries.bulkGet(keys)).filter((e):e is DocumentEntry=>!!e);guard();
+ const latestRelations=await readRelations(scope);guard();
+ return resolveBankSelection({scope,group:destination,relations:latestRelations,currentDocumentId},source,entries,selection);
+}
+export async function resolveQuestionCopySource(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,selected:SchoolDocument,question:Question,currentDocumentId?:string){
+ const guard=guardFor(scope);guard();
+ const relations=await readRelations(scope);guard();
+ if(!["test","question_bank"].includes(destination.kind)||!["test","question_bank"].includes(source.kind)||!canReuseFrom({scope,group:destination,relations},source)||selected.id===currentDocumentId)throw Error("This question source is unavailable.");
+ const entry=await documentsDb.entries.get(entryKey(scope,selected.id));guard();
+ const r=entry?.record;
+ if(!entry||!r||entry.scope!==scopeKey(scope)||entry.group!==groupKey(source)||entry.issue||!sameTenant(r,scope)||!sameGroup(r,source)||r.archived||r.isDeleted||r.version!==selected.version||r.updatedAt!==selected.updatedAt||!r.questionSet)throw Error("The source changed. Choose the question again.");
+ const q=validateQuestionSet(r.questionSet).sections.flatMap(s=>s.questions).find(q=>q.id===question.id);
+ if(!q||JSON.stringify(q)!==JSON.stringify(question))throw Error("The source question changed. Choose it again.");
+ return q;
+}
 export async function saveLocalDocument(scope:DocumentScope,actorId:string,group:DocumentGroup,fields:DocumentFields,existing?:SchoolDocument,operation:"save"|"delete"="save",actorName=""){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();
@@ -181,7 +234,7 @@ export async function saveLocalDocument(scope:DocumentScope,actorId:string,group
   const old=await documentsDb.entries.get(key);
   if(existing&&(!old||old.record.version!==existing.version||old.record.isDeleted))throw Error("This document has changed.");
   if(old?.issue)throw Error("Keep a copy or resolve the unsent change first.");
-  const command=parseCommand({id,mutationId:crypto.randomUUID(),expectedVersion:old?.record.version??0,group,operation,fields:fieldsFor(group.kind,fields)});
+  const command=parseCommand({id,mutationId:crypto.randomUUID(),expectedVersion:old?.record.version??0,group,operation,richFormatVersion:RICH_FORMAT_VERSION,fields:fieldsFor(group.kind,fields)});
   const record=prepareDocument(scope,actorId,command,old?.record,Date.now(),actorName);
   const a=record.materialInfo?.attachment;
   const upload=operation==="save"&&!!a&&!sameMaterialFile(a,old?.record.materialInfo?.attachment);
@@ -313,7 +366,7 @@ async function drainDocumentsOnce(scope:DocumentScope){
     if(!e||!cmd||e.issue)break;
     const relations=await readRelations(scope);guard();
     if(!canAccessGroup(scope,cmd.group,relations)){await setCurrentDocumentIssue(scope,e.key,cmd,"Access to this subject changed.",guard);break;}
-    if(cmd.fields.richContent&&!formatVerified||cmd.fields.questionSet&&!questionFormatVerified||usesExamFormat(cmd.fields.questionSet)&&!examFormatVerified||cmd.fields.lessonPlan&&!lessonFormatVerified||cmd.fields.materialInfo&&!materialFormatVerified){
+    if((cmd.fields.richContent||cmd.fields.pageLayout)&&!formatVerified||cmd.fields.questionSet&&!questionFormatVerified||usesExamFormat(cmd.fields.questionSet)&&!examFormatVerified||cmd.fields.lessonPlan&&!lessonFormatVerified||cmd.fields.materialInfo&&!materialFormatVerified){
      try{
       const capability=await syncHttp<{identity:DocumentScope;formatVersion:number;questionFormatVersion?:number;examFormatVersion?:number;lessonFormatVersion?:number;materialFormatVersion?:number}>("/sync/documents/format",{method:"POST",body:{accountId:scope.accountId,membershipId:scope.membershipId}});
       guard();if(scopeKey(capability.identity)!==scopeKey(scope)||capability.formatVersion!==RICH_FORMAT_VERSION)return;

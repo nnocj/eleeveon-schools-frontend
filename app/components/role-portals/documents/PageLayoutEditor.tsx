@@ -1,0 +1,66 @@
+"use client";
+import React,{useState} from "react";
+import {PAPER_SIZES,pageDimensions,validatePageLayout,columnsFit,type PageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
+
+export default function PageLayoutEditor({value,defaults,sectionColumns,onChange,onClose}:{value?:PageLayout;defaults:PageLayout;sectionColumns:ColumnCount[];onChange:(value:PageLayout|undefined)=>void;onClose:()=>void}){
+ const [draft,setDraft]=useState<PageLayout>(()=>({...(value??defaults)}));
+ const [message,setMessage]=useState("");
+ const patch=(v:Partial<PageLayout>)=>{setDraft(d=>({...d,...v}));setMessage("");};
+ const geometry=pageDimensions(draft);
+ function apply(reset=false){
+  try{
+   const next=validatePageLayout(reset?defaults:draft);
+   if(sectionColumns.some(n=>!columnsFit(next,n)))throw Error("An inserted section has too many columns for this page. Reduce its columns or change the paper size and margins.");
+   onChange(reset?undefined:next);onClose();
+  }catch(e){setMessage(e instanceof Error?e.message:"Invalid page layout.");}
+ }
+ return <section className="docs-page-layout" aria-label="Page layout">
+  <style>{css}</style>
+  <div className="docs-page-layout-head"><strong>Page layout</strong><button type="button" onClick={onClose} aria-label="Close page layout">×</button></div>
+  <div className="docs-page-layout-grid">
+   <div className="docs-page-settings">
+    <div className="docs-layout-fields">
+     <label>Paper size<select value={draft.paperSize} onChange={e=>patch({paperSize:e.target.value as PageLayout["paperSize"]})}>{PAPER_SIZES.map(p=><option key={p}>{p}</option>)}</select></label>
+     <label>Orientation<select value={draft.orientation} onChange={e=>patch({orientation:e.target.value as PageLayout["orientation"]})}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+     <label>Margins <select aria-label="Margin preset" value={draft.top===draft.right&&draft.top===draft.bottom&&draft.top===draft.left&&[12,18,25].includes(draft.top)?draft.top:"custom"} onChange={e=>{const n=Number(e.target.value);if(n)patch({top:n,right:n,bottom:n,left:n});}}><option value="12">Narrow (12 mm)</option><option value="18">Standard (18 mm)</option><option value="25">Wide (25 mm)</option><option value="custom" disabled>Custom</option></select></label>
+    </div>
+    <div className="docs-layout-fields four">{(["top","right","bottom","left"] as const).map(side=><label key={side}>{side[0].toUpperCase()+side.slice(1)} (mm)<input type="number" min={10} max={40} value={draft[side]} onChange={e=>patch({[side]:Number(e.target.value)})}/></label>)}</div>
+    <div className="docs-layout-fields"><label>Body columns<select value={draft.columns} onChange={e=>patch({columns:Number(e.target.value) as ColumnCount})}>{[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Column gap (mm)<input type="number" min={6} max={15} value={draft.gapMm} onChange={e=>patch({gapMm:Number(e.target.value)})}/></label></div>
+    <div className="docs-layout-fields"><label>Running header<select value={draft.header} onChange={e=>patch({header:e.target.value as PageLayout["header"]})}><option value="none">First-page heading only</option><option value="school">School and branch</option><option value="school_title">School, branch and title</option></select></label><label>Page numbers<select value={draft.pageNumbers} onChange={e=>patch({pageNumbers:e.target.value as PageLayout["pageNumbers"]})}><option value="none">None</option><option value="number">Page 1</option><option value="number_total">Page X of Y</option></select></label></div>
+    <label>Footer text<input value={draft.footerText} maxLength={120} onChange={e=>patch({footerText:e.target.value})}/></label>
+    <small>Applies to Word and Print / PDF. Overrides the paper size and page numbering from the examination template. The first-page school heading remains full width.</small>
+   </div>
+   <div className="docs-layout-preview" aria-label="Page geometry preview">
+    <div className="docs-layout-sheet" style={{aspectRatio:geometry.widthMm+"/"+geometry.heightMm,padding:[draft.top/geometry.widthMm,draft.right/geometry.widthMm,draft.bottom/geometry.widthMm,draft.left/geometry.widthMm].map(n=>Math.max(0,n*100)+"%").join(" ")}}>
+     {draft.header!=="none"&&<div className="docs-layout-running">School · Branch</div>}
+     <div className="docs-layout-heading"/>
+     <div className="docs-layout-columns" style={{gridTemplateColumns:"repeat("+draft.columns+",minmax(0,1fr))",gap:Math.max(1,draft.gapMm/geometry.widthMm*100)+"%"}}>
+      {Array.from({length:draft.columns},(_,i)=><div key={i} className="docs-layout-lines"/>)}
+     </div>
+     {(draft.footerText||draft.pageNumbers!=="none")&&<div className="docs-layout-running">{draft.footerText?"Footer":""} {draft.pageNumbers!=="none"?"1":""}</div>}
+    </div>
+    <small>{geometry.widthMm} × {geometry.heightMm} mm · {draft.columns} column{draft.columns===1?"":"s"}</small>
+   </div>
+  </div>
+  {message&&<div role="alert">{message}</div>}
+  <div className="docs-actions"><button type="button" onClick={()=>apply(true)}>Use template defaults</button><button type="button" className="docs-primary" onClick={()=>apply()}>Apply layout</button></div>
+ </section>;
+}
+const css=`
+.docs-page-layout{border:1px solid var(--border,#cbd5e1);border-radius:8px;padding:12px;margin:8px 0;min-width:0;background:var(--surface,#fff)}
+.docs-page-layout-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.docs-page-layout-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,230px);gap:16px;align-items:center}
+.docs-page-settings{display:flex;flex-direction:column;gap:10px;min-width:0}
+.docs-layout-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.docs-layout-fields.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.docs-page-settings label{display:flex;flex-direction:column;gap:4px;font-size:12px;min-width:0}
+.docs-page-settings input,.docs-page-settings select{width:100%;min-width:0;box-sizing:border-box}
+.docs-layout-preview{max-width:230px;width:100%;margin:auto;text-align:center}
+.docs-layout-sheet{width:100%;background:#fff;color:#14213d;border:1px solid #b4bcc7;box-shadow:0 2px 8px #0002;display:flex;flex-direction:column;gap:6px;box-sizing:border-box;overflow:hidden}
+.docs-layout-running{font-size:8px;line-height:10px;white-space:nowrap;overflow:hidden}
+.docs-layout-heading{height:13px;border-bottom:2px solid #526581;background:#eff1f5}
+.docs-layout-columns{display:grid;flex:1;min-height:55px}
+.docs-layout-lines{background:repeating-linear-gradient(to bottom,#9ca9bb 0 1px,transparent 1px 7px)}
+.docs-page-layout [role=alert]{margin:8px 0;color:inherit;border-left:3px solid #e09b22;padding:6px}
+@media(max-width:640px){.docs-page-layout-grid{grid-template-columns:1fr}.docs-layout-preview{max-width:140px}.docs-layout-fields.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+`;

@@ -95,14 +95,14 @@ test("marketing sample uses fictional data and no live identity or portal API",(
  assert.match(css,/data-eleeveon-public-theme="dark"/);
 });
 test("public routes only; previous backend and assessment overlays retained",()=>{
- const m=JSON.parse(read("manifest-phase7j.json"));
- assert.equal(m.phase,"7J");
- assert.deepEqual(m.includes,["6A","6B","6C","6C.1","6D","6E","6F","6G","6G.1","6G.2","6G.3","7A","7B","7C","7D","7E","7F","7G","7H","7H.1","7I","7J"]);
+ const m=JSON.parse(read("manifest-phase8g4.json"));
+ assert.equal(m.phase,"8G.4");
+ assert.deepEqual(m.includes,["6A","6B","6C","6C.1","6D","6E","6F","6G","6G.1","6G.2","6G.3","7A","7B","7C","7D","7E","7F","7G","7H","7H.1","7I","7J","8A","8B","8C","8D","8E","8F","8G","8G.1","8G.2","8G.3","8G.4"]);
  assert.ok(m.files.some(f=>f.path==="app/page.tsx"&&f.baseHash));
  assert.ok(m.files.some(f=>f.path==="app/components/marketing/premium-schools.css"));
  assert.ok(m.files.some(f=>f.path.endsWith("AssessmentReportPreferencePanel.tsx")));
- assert.deepEqual(m.backendFiles.map(f=>f.path).sort(),["src/sync/assessment-report-preferences.ts","src/sync/documents/document-model.ts","src/sync/documents/documents.dto.ts","src/sync/documents/exam-layout.ts","src/sync/documents/lesson-plan.ts","src/sync/documents/material-model.ts","src/sync/documents/material-storage.ts","src/sync/documents/question-set.ts","src/sync/documents/rich-document.ts","src/sync/finance-assessment-preview.ts","src/sync/finance-assessment-publication.ts","src/sync/sync.controller.ts","src/sync/sync.service.ts"]);
- const installer=read("Apply-Phase7J.ps1");
+ assert.deepEqual(m.backendFiles.map(f=>f.path).sort(),["src/sync/assessment-report-preferences.ts","src/sync/documents/document-model.ts","src/sync/documents/documents.dto.ts","src/sync/documents/exam-layout.ts","src/sync/documents/lesson-plan.ts","src/sync/documents/material-model.ts","src/sync/documents/material-storage.ts","src/sync/documents/page-layout.ts","src/sync/documents/question-set.ts","src/sync/documents/rich-document.ts","src/sync/finance-assessment-preview.ts","src/sync/finance-assessment-publication.ts","src/sync/sync.controller.ts","src/sync/sync.service.ts"]);
+ const installer=read("Apply-Phase8G4.ps1");
  assert.match(installer,/components\/marketing/);
- assert.match(installer,/manifest-phase7j.json/);
+ assert.match(installer,/manifest-phase8g4.json/);
 });

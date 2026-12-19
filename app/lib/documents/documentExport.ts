@@ -1,10 +1,13 @@
+import {legacyPageLayout,validatePageLayout,pageDimensions,columnsFit,type PageLayout,type ColumnCount} from "./page-layout";
 import { TEST_TYPES } from "./document-model";
 import { materialSummary, type MaterialInfo } from "./material-model";
 import { lessonExportParts, lessonPlanPlainText, validateLessonPlan, type LessonPlan } from "./lesson-plan";
 import {DEFAULT_EXAM_LAYOUT,candidateFields,examAccent,examDimensions,formatExamDate,validateExamLayout,type ExamLayout} from "./exam-layout";
 import {validatedExamLogo,type ExamBranding} from "./exam-branding";
 import { questionExportGroups, questionExportParts, type QuestionSet, type QuestionAudience } from "./question-set";
-import { jpegBytes, richPlainText, validateRichDocument, type RichDocument, type RichMark, type RichRun } from "./rich-document";
+import {mathOfficeXml,createMathElement} from "./math-render";
+import {drawingPaths,drawingSvgDataUrl,imageLayoutDataUrl,imageDisplayDimensions} from "./drawing-render";
+import { type DrawingObject,type RichDrawingBlock,jpegBytes, richPlainText, validateRichDocument, type RichDocument, type RichMark, type RichRun, type RichRunFormat, type RichParagraphFormat, type RichLayoutBreak } from "./rich-document";
 /** Offline, dependency-free basic document exports.
  * Word is a real OOXML document in a ZIP container, not an HTML file renamed
  * .docx. Print/PDF uses the browser's native print engine for Unicode fonts.
@@ -12,7 +15,7 @@ import { jpegBytes, richPlainText, validateRichDocument, type RichDocument, type
  */
 export type DocumentExportContent={
  title:string;body:string;school:string;branch:string;className:string;subjectName:string;
- period:string;documentType:string;url?:string;richContent?:RichDocument;questionSet?:QuestionSet;questionAudience?:QuestionAudience;lessonPlan?:LessonPlan;materialInfo?:MaterialInfo;examBranding?:ExamBranding;
+ period:string;documentType:string;url?:string;richContent?:RichDocument;questionSet?:QuestionSet;questionAudience?:QuestionAudience;lessonPlan?:LessonPlan;materialInfo?:MaterialInfo;examBranding?:ExamBranding;pageLayout?:PageLayout;
 };
 export const WORD_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const encoder=new TextEncoder();
@@ -32,6 +35,20 @@ function paperLayout(source:DocumentExportContent):ExamLayout|undefined{
  if(source.questionSet?.layout)return validateExamLayout(source.questionSet.layout);
  if(TEST_TYPES.some(type=>type===source.documentType))return {...DEFAULT_EXAM_LAYOUT};
  return undefined;
+}
+export function effectivePageLayout(source:DocumentExportContent):PageLayout{
+ return source.pageLayout?validatePageLayout(source.pageLayout):legacyPageLayout(paperLayout(source));
+}
+function activePageLayout(source:DocumentExportContent){
+ const breaks=[source.richContent,...(source.questionSet?.sections.flatMap(s=>s.questions.map(q=>q.prompt))??[]),...(source.lessonPlan?.sections.map(s=>s.content)??[])].flatMap(d=>d?.blocks.filter((b):b is RichLayoutBreak=>b.type==="layout_break")??[]);
+ if(!source.pageLayout&&!breaks.length)return undefined;
+ const page=effectivePageLayout(source);
+ if(breaks.some(b=>b.kind==="section"&&!columnsFit(page,b.columns)))throw Error("A section has columns too narrow for this paper.");
+ return page;
+}
+function runningHeader(source:DocumentExportContent,layout:PageLayout){
+ const prefix=source.questionAudience==="key"?"CONFIDENTIAL · TEACHER COPY":"";
+ return [prefix,source.school,source.branch,layout.header==="school_title"?source.title:""].filter(Boolean).join(" · ").replace(/[\u0000-\u001f\u007f]/g," ").slice(0,160);
 }
 function paperMetadata(source:DocumentExportContent,layout:ExamLayout){
  return [...materialSummary(source.materialInfo),layout.paperCode.trim()?"Paper: "+layout.paperCode.trim():"",layout.date?"Date: "+formatExamDate(layout.date):""].filter(Boolean);
@@ -88,36 +105,69 @@ export function storedZip(files:ReadonlyArray<{name:string;content:string|Uint8A
 }
 const declaration='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const mainNamespace="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-type ParagraphOptions={bold?:boolean;size?:number;center?:boolean;after?:number;align?:string;color?:string;fill?:string;border?:string;keepNext?:boolean;compact?:boolean};
-function wordRun(text:string,marks:readonly RichMark[]=[],size=22,color?:string):string{
- const props='<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/>'+
+type ParagraphOptions={bold?:boolean;size?:number;center?:boolean;after?:number;align?:string;color?:string;fill?:string;border?:string;keepNext?:boolean;compact?:boolean;paragraph?:RichParagraphFormat;numId?:number};
+function wordRun(text:string,marks:readonly RichMark[]=[],size=22,color?:string,format?:RichRunFormat):string{
+ const font=escapeDocumentXml(format?.font??"Arial"),halfPoints=format?.size!==undefined?Math.round(format.size*2):size;
+ const ink=format?.color?.slice(1)??color;
+ const props='<w:rPr><w:rFonts w:ascii="'+font+'" w:hAnsi="'+font+'" w:eastAsia="'+font+'" w:cs="'+font+'"/>'+
  (marks.includes("bold")?"<w:b/>":"")+(marks.includes("italic")?"<w:i/>":"")+(marks.includes("strike")?"<w:strike/>":"")+
- (color?'<w:color w:val="'+color+'"/>':"")+
- '<w:sz w:val="'+size+'"/><w:szCs w:val="'+size+'"/>'+(marks.includes("underline")?'<w:u w:val="single"/>':"")+
+ (ink?'<w:color w:val="'+ink+'"/>':"")+
+ '<w:sz w:val="'+halfPoints+'"/><w:szCs w:val="'+halfPoints+'"/>'+(marks.includes("underline")?'<w:u w:val="single"/>':"")+
+ (format?.highlight?'<w:shd w:val="clear" w:color="auto" w:fill="'+format.highlight.slice(1)+'"/>':"")+
  (marks.includes("sup")?'<w:vertAlign w:val="superscript"/>':marks.includes("sub")?'<w:vertAlign w:val="subscript"/>':"")+'</w:rPr>';
  const content=text.replace(/\r\n?/g,"\n").split(/(\t|\n)/).map(v=>v==="\t"?"<w:tab/>":v==="\n"?"<w:br/>":'<w:t xml:space="preserve">'+escapeDocumentXml(v)+"</w:t>").join("");
  return "<w:r>"+props+content+"</w:r>";
 }
 function wordParagraph(runs:readonly RichRun[],options:ParagraphOptions={}):string{
  const align=options.center?"center":options.align==="justify"?"both":options.align;
- const pPr='<w:pPr>'+(options.keepNext?'<w:keepNext/>':"")+(options.border?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="4" w:color="'+options.border+'"/></w:pBdr>':"")+(options.fill?'<w:shd w:fill="'+options.fill+'"/>':"")+'<w:spacing w:after="'+(options.after??90)+'" w:line="'+(options.compact?240:276)+'" w:lineRule="auto"/>'+(align?'<w:jc w:val="'+align+'"/>':"")+'</w:pPr>';
- return "<w:p>"+pPr+runs.map(r=>wordRun(r.text,options.bold?[...r.marks,"bold"]:r.marks,options.size??22,options.color)).join("")+"</w:p>";
+ const f=options.paragraph,indent=f?.indent!==undefined||f?.firstLine!==undefined;
+ const pPr='<w:pPr>'+(options.keepNext?'<w:keepNext/>':"")+(options.numId?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+options.numId+'"/></w:numPr>':"")+(options.border?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="4" w:color="'+options.border+'"/></w:pBdr>':"")+(options.fill?'<w:shd w:fill="'+options.fill+'"/>':"")+'<w:spacing'+(f?.before!==undefined?' w:before="'+f.before*20+'"':"")+' w:after="'+(f?.after!==undefined?f.after*20:options.after??90)+'" w:line="'+(f?.line!==undefined?Math.round(f.line*240):options.compact?240:276)+'" w:lineRule="auto"/>'+(indent?'<w:ind w:left="'+((f?.indent??0)*20+(options.numId?360:0))+'"'+(options.numId?' w:hanging="360"':f?.firstLine!==undefined?' w:firstLine="'+f.firstLine*20+'"':"")+'/>':"")+(align?'<w:jc w:val="'+align+'"/>':"")+'</w:pPr>';
+ return "<w:p>"+pPr+runs.map(r=>wordRun(r.text,options.bold?[...r.marks,"bold"]:r.marks,options.size??22,options.color,r.format)).join("")+"</w:p>";
 }
 function paragraph(text:string,options:ParagraphOptions={}):string{return wordParagraph([{text,marks:[]}],options);}
 type BinaryPart={name:string;content:string|Uint8Array};
-type WordFormat={bodySize?:number;width?:number;color?:string;compact?:boolean;keepNext?:boolean;logo?:boolean};
+type WordLists={next:number;instances:{id:number;kind:"bullet"|"numbered"}[]};
+function wordNumbering(lists:WordLists):string{
+ const abstract=(id:number,kind:"bullet"|"numbered")=>'<w:abstractNum w:abstractNumId="'+id+'"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="'+(kind==="bullet"?"bullet":"decimal")+'"/><w:lvlText w:val="'+(kind==="bullet"?"•":"%1.")+'"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="360"/></w:tabs><w:ind w:left="360" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>';
+ return declaration+'<w:numbering xmlns:w="'+mainNamespace+'">'+abstract(1,"bullet")+abstract(2,"numbered")+lists.instances.map(n=>'<w:num w:numId="'+n.id+'"><w:abstractNumId w:val="'+(n.kind==="bullet"?1:2)+'"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>').join("")+'</w:numbering>';
+}
+type WordFormat={flow?:WordPageFlow;drawingIds?:{next:number};lists?:WordLists;bodySize?:number;width?:number;color?:string;compact?:boolean;keepNext?:boolean;logo?:boolean};
+function wordDrawingShape(o:DrawingObject,index:number,scale:number,addImage:(data:string)=>{n:number;relId:string;filename:string}):string{
+ const u=9525,x=o.x*u,y=o.y*u,w=o.width*u,h=o.height*u;
+ const xfrm='<a:xfrm'+(o.rotation?' rot="'+o.rotation*60000+'"':"")+'><a:off x="'+x+'" y="'+y+'"/><a:ext cx="'+w+'" cy="'+h+'"/></a:xfrm>';
+ if(o.kind==="image"){
+  const {n,relId,filename}=addImage(o.data);
+  return '<pic:pic><pic:nvPicPr><pic:cNvPr id="'+n+'" name="'+filename+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+relId+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>'+xfrm+'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>';
+ }
+ const linear=o.kind==="line"||o.kind==="arrow"||o.kind==="pen";
+ const geom=linear?'<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="1000" h="1000" fill="none">'+drawingPaths(o).map(path=>path.map((p,i)=>'<a:'+(i?'lnTo':'moveTo')+'><a:pt x="'+Math.round(p.x)+'" y="'+Math.round(p.y)+'"/></a:'+(i?'lnTo':'moveTo')+'>').join("")).join("")+'</a:path></a:pathLst></a:custGeom>':'<a:prstGeom prst="'+(o.kind==="text"?"rect":o.kind)+'"><a:avLst/></a:prstGeom>';
+ const fill=(v:string)=>v==="none"?'<a:noFill/>':'<a:solidFill><a:srgbClr val="'+v.slice(1)+'"/></a:solidFill>';
+ const label=o.kind==="text"?'<wps:txbx><w:txbxContent>'+o.text.split(/\r?\n/).map(line=>paragraph(line,{size:Math.max(2,Math.round(o.fontSize*1.5*scale/9525)),bold:o.bold,color:o.stroke==="none"?"FFFFFF":o.stroke.slice(1),after:0,compact:true})).join("")+'</w:txbxContent></wps:txbx>':"";
+ return '<wps:wsp><wps:cNvPr id="'+index+'" name="Drawing object '+index+'"/><wps:cNvSpPr'+(o.kind==="text"?' txBox="1"':"")+'/><wps:spPr>'+xfrm+geom+fill(linear?"none":o.fill)+'<a:ln w="'+o.strokeWidth*u+'" cap="rnd">'+fill(o.kind==="text"||o.strokeWidth===0?"none":o.stroke)+'<a:round/></a:ln></wps:spPr>'+label+'<wps:bodyPr lIns="28575" rIns="0" tIns="28575" bIns="0" wrap="none" anchor="t"/></wps:wsp>';
+}
+function wordDrawingGroup(b:RichDrawingBlock,id:number,format:WordFormat,addImage:(data:string)=>{n:number;relId:string;filename:string}):string{
+ const scale=Math.min(9525,Math.min(5500000,(format.width??9300)*635)/b.width,4800000/b.height),cx=Math.round(b.width*scale),cy=Math.round(b.height*scale),w=b.width*9525,h=b.height*9525;
+ const group='<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/><a:chOff x="0" y="0"/><a:chExt cx="'+w+'" cy="'+h+'"/></a:xfrm></wpg:grpSpPr>'+b.objects.map((o,i)=>wordDrawingShape(o,id*1000+i+100,scale,addImage)).join("")+'</wpg:wgp>';
+ return '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+id+'" name="Drawing '+id+'" descr="'+escapeDocumentXml(b.caption||"Editable drawing")+'"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">'+group+'</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'+(b.caption?paragraph(b.caption,{center:true,size:20}):"");
+}
 function richWordBody(content:RichDocument,startImageNo=0,format:WordFormat={}):{xml:string;parts:BinaryPart[];imageRels:string}{
- const doc=validateRichDocument(content),parts:BinaryPart[]=[],rels:string[]=[];let imageNo=startImageNo,number=0;
+ const doc=validateRichDocument(content),parts:BinaryPart[]=[],rels:string[]=[];let imageNo=startImageNo,numId:number|undefined,listKind:string|undefined;
+ const drawingIds=format.drawingIds??{next:startImageNo};
+ const addImage=(data:string)=>{const n=++imageNo,relId="rIdImage"+n,filename="image"+n+".jpeg";parts.push({name:"word/media/"+filename,content:jpegBytes(data)});rels.push('<Relationship Id="'+relId+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/'+filename+'"/>');return {n,relId,filename};};
  const xml=doc.blocks.map(b=>{
   if(b.type==="text"){
-   const prefix=b.style==="bullet"?"• ":b.style==="numbered"?(++number)+". ":"";
-   if(b.style!=="numbered")number=0;
+   const kind=b.style==="bullet"||b.style==="numbered"?b.style:undefined;
+   if(kind&&format.lists&&kind!==listKind){numId=++format.lists.next;format.lists.instances.push({id:numId,kind});}
+   if(!kind)numId=undefined;
+   listKind=kind;
    const base=format.bodySize??22,size=b.style==="heading1"?base+10:b.style==="heading2"?base+6:b.style==="heading3"?base+2:base;
-   return wordParagraph([...(prefix?[{text:prefix,marks:[] as RichMark[]}]:[]),...b.runs],{size,bold:b.style.startsWith("heading"),align:b.align,after:b.style.startsWith("heading")?120:format.compact?40:90,color:b.style.startsWith("heading")?format.color:undefined,compact:format.compact,keepNext:b.style.startsWith("heading")||format.keepNext});
+   return wordParagraph(b.runs,{size,bold:b.style.startsWith("heading"),align:b.align,after:b.style.startsWith("heading")?120:format.compact?40:90,color:b.style.startsWith("heading")?format.color:undefined,compact:format.compact,keepNext:b.style.startsWith("heading")||format.keepNext,paragraph:b.paragraph,numId});
   }
-  number=0;
+  numId=undefined;listKind=undefined;
+  if(b.type==="layout_break")return format.flow?.breakFor(b)??PAGE_BREAK;
+  const currentWidth=format.flow?.width()??format.width;
   if(b.type==="table"){
-   const tableWidth=format.width??9300,width=Math.floor(tableWidth/b.rows[0].length);
+   const tableWidth=currentWidth??9300,width=Math.floor(tableWidth/b.rows[0].length);
    const grid=b.rows[0].map(()=>'<w:gridCol w:w="'+width+'"/>').join("");
    const rows=b.rows.map((row,i)=>'<w:tr>'+(b.header&&i===0?'<w:trPr><w:tblHeader/></w:trPr>':"")+row.map(cell=>'<w:tc><w:tcPr><w:tcW w:w="'+width+'" w:type="dxa"/>'+(b.header&&i===0?'<w:shd w:fill="E9EDF3"/>':"")+'</w:tcPr>'+paragraph(cell,{bold:b.header&&i===0,after:30,size:format.bodySize,compact:format.compact})+'</w:tc>').join("")+'</w:tr>').join("");
    return '<w:tbl><w:tblPr><w:tblW w:w="'+tableWidth+'" w:type="dxa"/><w:tblBorders>'+["top","left","bottom","right","insideH","insideV"].map(side=>'<w:'+side+' w:val="single" w:sz="4" w:color="AAB3BE"/>').join("")+'</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+grid+'</w:tblGrid>'+rows+'</w:tbl>'+paragraph("");
@@ -127,12 +177,14 @@ function richWordBody(content:RichDocument,startImageNo=0,format:WordFormat={}):
    const formula=b.mode==="fraction"?'<m:f><m:num>'+mathRun(b.numerator)+'</m:num><m:den>'+mathRun(b.denominator)+'</m:den></m:f>':mathRun(b.expression);
    return '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><m:oMath>'+formula+'</m:oMath></w:p>';
   }
-  const n=++imageNo,relId="rIdImage"+n,filename="image"+n+".jpeg";
-  parts.push({name:"word/media/"+filename,content:jpegBytes(b.data)});
-  rels.push('<Relationship Id="'+relId+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/'+filename+'"/>');
-  const scale=Math.min(9525,(format.logo?840000:Math.min(5500000,(format.width??9300)*635))/b.width,(format.logo?840000:4800000)/b.height),cx=Math.round(b.width*scale),cy=Math.round(b.height*scale);
+  if(b.type==="math")return '<w:p><w:pPr><w:spacing w:after="80"/><w:jc w:val="center"/></w:pPr><m:oMath>'+mathOfficeXml(b.formula,escapeDocumentXml)+'</m:oMath></w:p>';
+  if(b.type==="drawing")return wordDrawingGroup(b,++drawingIds.next,{...format,width:currentWidth},addImage);
+  const {n,relId,filename}=addImage(b.data),docId=++drawingIds.next;
+  const display=imageDisplayDimensions(b),widthLimit=format.logo?840000:Math.min(5500000,(currentWidth??9300)*635);
+  const scale=Math.min(b.layout?Infinity:9525,widthLimit*(b.layout?.widthPercent??100)/100/display.width,(format.logo?840000:4800000)/display.height),cx=Math.round(display.width*scale),cy=Math.round(display.height*scale);
+  const iw=Math.round(b.width*scale),ih=Math.round(b.height*scale),rotation=b.layout?.rotation??0,align=b.layout?.align??"center";
   const desc=escapeDocumentXml(b.caption||"Document illustration");
-  return '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+n+'" name="Picture '+n+'" descr="'+desc+'"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+n+'" name="'+filename+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+relId+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'+(b.caption?paragraph(b.caption,{center:true,size:20}):"");
+  return '<w:p><w:pPr><w:jc w:val="'+align+'"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+docId+'" name="Picture '+n+'" descr="'+desc+'"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+n+'" name="'+filename+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+relId+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm'+(rotation?' rot="'+rotation*60000+'"':"")+'><a:off x="'+Math.round((cx-iw)/2)+'" y="'+Math.round((cy-ih)/2)+'"/><a:ext cx="'+iw+'" cy="'+ih+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'+(b.caption?paragraph(b.caption,{center:true,size:20}):"");
  }).join("");
  return {xml,parts,imageRels:rels.join("")};
 }
@@ -140,9 +192,21 @@ function answerRule():string{
  return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="9CA3AF"/><w:between w:val="single" w:sz="4" w:space="1" w:color="9CA3AF"/></w:pBdr><w:spacing w:after="0" w:line="400" w:lineRule="atLeast"/></w:pPr><w:r><w:t xml:space="preserve"> </w:t></w:r></w:p>';
 }
 const PAGE_BREAK='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-function groupedWordBody(groups:ReturnType<typeof questionExportGroups>,layout:ExamLayout|undefined,accent:string,startImageNo=0){
+const COLUMN_BREAK='<w:p><w:r><w:br w:type="column"/></w:r></w:p>';
+type WordPageFlow={width:()=>number;section:(columns:ColumnCount,start:"continuous"|"next_page")=>string;breakFor:(b:RichLayoutBreak)=>string;finish:()=>string};
+function wordPageFlow(layout:PageLayout,header:boolean,footer:boolean):WordPageFlow{
+ const d=pageDimensions(layout);let columns:ColumnCount=1,start:"continuous"|"next_page"="next_page";
+ const finish=()=>'<w:sectPr>'+(header?'<w:headerReference w:type="default" r:id="rIdHeader"/>':"")+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+'<w:type w:val="'+(start==="next_page"?"nextPage":"continuous")+'"/><w:pgSz w:w="'+d.width+'" w:h="'+d.height+'"'+(layout.orientation==="landscape"?' w:orient="landscape"':"")+'/><w:pgMar w:top="'+d.top+'" w:right="'+d.right+'" w:bottom="'+d.bottom+'" w:left="'+d.left+'" w:header="'+d.runningDistance+'" w:footer="'+d.runningDistance+'" w:gutter="0"/><w:cols w:num="'+columns+'" w:space="'+d.gap+'"/></w:sectPr>';
+ const section=(next:ColumnCount,nextStart:"continuous"|"next_page")=>{
+  if(!columnsFit(layout,next))throw Error("A section has columns too narrow for this paper.");
+  const end='<w:p><w:pPr>'+finish()+'</w:pPr></w:p>';columns=next;start=nextStart;return end;
+ };
+ return {width:()=>pageDimensions(layout,columns).columnWidth,section,finish,breakFor:b=>b.kind==="section"?section(b.columns,b.start):b.kind==="column"&&columns>1?COLUMN_BREAK:PAGE_BREAK};
+}
+function groupedWordBody(groups:ReturnType<typeof questionExportGroups>,layout:ExamLayout|undefined,accent:string,startImageNo=0,lists?:WordLists,flow?:WordPageFlow){
  const parts:BinaryPart[]=[],xml:string[]=[],rels:string[]=[];
- const format:WordFormat=layout?{bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent,compact:layout.template==="compact_print"}:{};
+ const drawingIds={next:startImageNo};
+ const format:WordFormat=layout?{flow,drawingIds,lists,bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent,compact:layout.template==="compact_print"}:{flow,drawingIds,lists};
  for(const group of groups){
   if(group.pageBreakBefore)xml.push(PAGE_BREAK);
   group.parts.forEach((content,i)=>{
@@ -155,12 +219,12 @@ function groupedWordBody(groups:ReturnType<typeof questionExportGroups>,layout:E
 }
 function candidateTable(layout:ExamLayout,width:number){
  const labels=candidateFields(layout);if(!labels.length)return "";
- const cell=(label:string)=>'<w:tc><w:tcPr><w:tcW w:w="'+width+'" w:type="dxa"/></w:tcPr>'+paragraph(label+": ______________________________________________",{size:20,after:100})+'</w:tc>';
+ const cell=(label:string)=>'<w:tc><w:tcPr><w:tcW w:w="'+width+'" w:type="dxa"/></w:tcPr>'+paragraph(label+": "+"_".repeat(Math.min(46,Math.max(8,Math.floor((width-2400)/105)))),{size:20,after:100})+'</w:tc>';
  const rows=labels.map(l=>'<w:tr>'+cell(l)+'</w:tr>').join("");
  return '<w:tbl><w:tblPr><w:tblW w:w="'+width+'" w:type="dxa"/><w:tblBorders>'+["top","left","bottom","right","insideH"].map(side=>'<w:'+side+' w:val="single" w:sz="4" w:color="9CA3AF"/>').join("")+'</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="'+width+'"/></w:tblGrid>'+rows+'</w:tbl>'+paragraph("",{after:80});
 }
-function examWordHeader(source:DocumentExportContent,layout:ExamLayout,accent:string){
- const width=examDimensions(layout).contentWidth,classic=layout.template==="classic_formal",compact=layout.template==="compact_print",premium=layout.template==="letterhead_premium",colorful=premium&&!layout.inkSaving;
+function examWordHeader(source:DocumentExportContent,layout:ExamLayout,accent:string,widthOverride?:number){
+ const width=widthOverride??examDimensions(layout).contentWidth,classic=layout.template==="classic_formal",compact=layout.template==="compact_print",premium=layout.template==="letterhead_premium",colorful=premium&&!layout.inkSaving;
  const color=accent.slice(1),center=classic,logo=layout.showLogo?validatedExamLogo(source.examBranding?.logo):undefined;
  const image=logo?richWordBody({version:1,blocks:[{id:"school_logo",type:"image",...logo,caption:""}]},0,{logo:true}):undefined;
  const identity=[paragraph(source.school,{bold:true,size:compact?25:34,color,center,after:40}),...(source.branch?[paragraph(source.branch,{size:20,center,after:30})]:[]),...schoolDetailLines(source,layout).map(v=>paragraph(v,{size:18,center,after:30}))].join("");
@@ -172,25 +236,35 @@ function examWordHeader(source:DocumentExportContent,layout:ExamLayout,accent:st
 }
 export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
  const layout=paperLayout(source),accent=layout?examAccent(layout,source.examBranding?.primaryColor):"#25364C";
- const premium=layout?examWordHeader(source,layout,accent):undefined;
+ const page=activePageLayout(source),running=!!page&&page.header!=="none",footer=page?!!page.footerText||page.pageNumbers!=="none":!!layout?.pageNumbers;
+ const flow=page?wordPageFlow(page,running,footer):undefined;
+ const premium=layout?examWordHeader(source,layout,accent,page?pageDimensions(page).contentWidth:undefined):undefined;
  const header=premium?.xml??([source.school,source.branch].filter(Boolean).map((v,i)=>paragraph(v,{bold:i===0,size:i===0?28:22,center:true,after:45})).join("")+
  paragraph(source.title,{bold:true,size:30,center:true,after:140})+
  [source.documentType,[source.className,source.subjectName,source.period].filter(Boolean).join(" · ")].filter(Boolean).map(v=>paragraph(v,{center:true,size:20,after:90})).join(""));
  const groups=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):undefined;
- const rich=groups?groupedWordBody(groups,layout,accent.slice(1),premium?.parts.length??0):source.richContent?richWordBody(source.richContent,premium?.parts.length??0,layout?{bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent.slice(1)}:{}):undefined;
+ const lists:WordLists={next:0,instances:[]};
+ const startBody=flow&&page&&page.columns>1?flow.section(page.columns,"continuous"):"";
+ const rich=groups?groupedWordBody(groups,layout,accent.slice(1),premium?.parts.length??0,lists,flow):source.richContent?richWordBody(source.richContent,premium?.parts.length??0,layout?{flow,lists,bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent.slice(1) }:{flow,lists}):undefined;
  const body=rich?.xml??source.body.replace(/\r\n?/g,"\n").split("\n").map(v=>paragraph(v)).join("");
  const resource=source.url?paragraph("Resource: "+source.url,{size:20}):"";
  const dimensions=layout?examDimensions(layout):{width:11906,height:16838,margin:1134};
- const footer=!!layout?.pageNumbers;
- const namespaces=' xmlns:w="'+mainNamespace+'" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
- const word=declaration+'<w:document'+namespaces+'><w:body>'+header+body+resource+
- '<w:sectPr>'+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+'<w:pgSz w:w="'+dimensions.width+'" w:h="'+dimensions.height+'"/><w:pgMar w:top="'+dimensions.margin+'" w:right="'+dimensions.margin+'" w:bottom="'+dimensions.margin+'" w:left="'+dimensions.margin+'" w:header="480" w:footer="480" w:gutter="0"/></w:sectPr></w:body></w:document>';
+ const namespaces=' xmlns:w="'+mainNamespace+'" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
+ const word=declaration+'<w:document'+namespaces+'><w:body>'+header+startBody+body+resource+
+ (flow?flow.finish():'<w:sectPr>'+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+'<w:pgSz w:w="'+dimensions.width+'" w:h="'+dimensions.height+'"/><w:pgMar w:top="'+dimensions.margin+'" w:right="'+dimensions.margin+'" w:bottom="'+dimensions.margin+'" w:left="'+dimensions.margin+'" w:header="480" w:footer="480" w:gutter="0"/></w:sectPr>')+'</w:body></w:document>';
  const images=[...(premium?.parts??[]),...(rich?.parts??[])];
- const types=declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+(images.length?'<Default Extension="jpeg" ContentType="image/jpeg"/>':"")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+(footer?'<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+'</Types>';
+ const types=declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+(images.length?'<Default Extension="jpeg" ContentType="image/jpeg"/>':"")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+(lists.instances.length?'<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>':"")+(running?'<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>':"")+(footer?'<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+'</Types>';
  const relationships=declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
  const parts:BinaryPart[]=[{name:"[Content_Types].xml",content:types},{name:"_rels/.rels",content:relationships},{name:"word/document.xml",content:word}];
- if(images.length||footer)parts.push({name:"word/_rels/document.xml.rels",content:declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+(premium?.imageRels??"")+(rich?.imageRels??"")+(footer?'<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>':"")+'</Relationships>'},...images);
- if(footer)parts.push({name:"word/footer1.xml",content:declaration+'<w:ftr xmlns:w="'+mainNamespace+'"><w:p><w:pPr><w:jc w:val="center"/></w:pPr>'+wordRun("Page ",[],18)+'<w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple>'+wordRun(" of ",[],18)+'<w:fldSimple w:instr="NUMPAGES"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>'});
+ if(images.length||footer||running||lists.instances.length)parts.push({name:"word/_rels/document.xml.rels",content:declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+(premium?.imageRels??"")+(rich?.imageRels??"")+(lists.instances.length?'<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>':"")+(running?'<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>':"")+(footer?'<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>':"")+'</Relationships>'},...images);
+ if(lists.instances.length)parts.push({name:"word/numbering.xml",content:wordNumbering(lists)});
+ if(running&&page)parts.push({name:"word/header1.xml",content:declaration+'<w:hdr xmlns:w="'+mainNamespace+'">'+paragraph(runningHeader(source,page),{size:18,center:true,after:0,color:accent.slice(1)})+'</w:hdr>'});
+ if(footer){
+  const mode=page?.pageNumbers??"number_total";
+  const field=(name:string)=>'<w:fldSimple w:instr="'+name+'"><w:r><w:t>1</w:t></w:r></w:fldSimple>';
+  const content=(page?.footerText?wordRun(page.footerText+(mode==="none"?"":" · "),[],18):"")+(mode!=="none"?wordRun("Page ",[],18)+field("PAGE")+(mode==="number_total"?wordRun(" of ",[],18)+field("NUMPAGES"):""):"");
+  parts.push({name:"word/footer1.xml",content:declaration+'<w:ftr xmlns:w="'+mainNamespace+'"><w:p><w:pPr><w:jc w:val="center"/></w:pPr>'+content+'</w:p></w:ftr>'});
+ }
  return storedZip(parts);
 }
 function downloadBlob(blob:Blob,filename:string){
@@ -206,8 +280,15 @@ export function downloadTextDocument(source:DocumentExportContent){
  // BOM lets older Windows editors identify UTF-8, including Ghanaian letters.
  downloadBlob(new Blob(["\ufeff",documentPlainText(source)],{type:"text/plain;charset=utf-8"}),documentFileName(source.title,"txt"));
 }
+const cssText=(value:string)=>'"'+Array.from(value).map(c=>"\\"+c.codePointAt(0)!.toString(16)+" ").join("")+'"';
+function printPageRule(source:DocumentExportContent,page:PageLayout){
+ const d=pageDimensions(page),header=page.header==="none"?"":'@top-center{content:'+cssText(runningHeader(source,page))+';font:9pt Arial,sans-serif;color:#555}';
+ const footer=[page.footerText?cssText(page.footerText+(page.pageNumbers==="none"?"":" · ")):"",page.pageNumbers!=="none"?' "Page " counter(page)'+(page.pageNumbers==="number_total"?' " of " counter(pages)':''):""].join(" ").trim();
+ return '@page{size:'+d.widthMm+'mm '+d.heightMm+'mm;margin:'+page.top+'mm '+page.right+'mm '+page.bottom+'mm '+page.left+'mm;'+header+(footer?'@bottom-center{content:'+footer+';font:9pt Arial,sans-serif;color:#555}':"")+'}';
+}
 export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  const layout=paperLayout(source),dimensions=layout?examDimensions(layout):undefined;
+ const page=activePageLayout(source),geometry=page?pageDimensions(page):undefined;
  const content=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):source.richContent?[{kind:"intro",parts:[validateRichDocument(source.richContent)],pageBreakBefore:false,answerLines:0}]:null;
  const preview=window.open("","_blank");
  if(!preview)throw Error("Allow the document preview to open, then try Print / PDF again.");
@@ -217,12 +298,12 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  doc.title=documentFileName(source.title,"pdf").replace(/\.pdf$/,"");
  const style=doc.createElement("style");
  style.textContent=`
- @page{size:${layout?.paperSize??"A4"};margin:${dimensions?.marginMm??18}mm;${layout?.pageNumbers?'@bottom-center{content:"Page " counter(page) " of " counter(pages);font:9pt Arial,sans-serif;color:#555}':""}}
+ ${page?printPageRule(source,page):'@page{size:'+(layout?.paperSize??"A4")+';margin:'+(dimensions?.marginMm??18)+'mm;'+(layout?.pageNumbers?'@bottom-center{content:"Page " counter(page) " of " counter(pages);font:9pt Arial,sans-serif;color:#555}':"")+'}'}
  *{box-sizing:border-box}body{margin:0;color:#111827;background:#edf0f4;font-family:Arial,"Noto Sans","DejaVu Sans",sans-serif}
  .toolbar{position:sticky;top:0;background:#fff;border-bottom:1px solid #d8dee7;padding:10px;display:flex;align-items:center;justify-content:flex-end;gap:8px}
  button{font:inherit;border:1px solid #c7cdd6;border-radius:7px;background:#fff;padding:9px 13px;cursor:pointer}
  button.primary{background:#18243a;color:white;border-color:#18243a}
- main{width:min(${layout?.paperSize==="Letter"?"216mm":"210mm"},100%);min-height:${layout?.paperSize==="Letter"?"279mm":"297mm"};margin:12px auto;background:#fff;padding:${dimensions?.marginMm??18}mm;box-shadow:0 2px 12px #0002}
+ main{width:${geometry?geometry.widthMm+"mm":'min('+(layout?.paperSize==="Letter"?"216mm":"210mm")+',100%)'};min-height:${geometry?geometry.heightMm+"mm":layout?.paperSize==="Letter"?"279mm":"297mm"};margin:12px auto;background:#fff;padding:${page?[page.top,page.right,page.bottom,page.left].map(n=>n+"mm").join(" "):(dimensions?.marginMm??18)+"mm"};box-shadow:0 2px 12px #0002}
  header{text-align:center;border-bottom:1px solid #9ca3af;padding-bottom:12px;margin-bottom:18px}
  h1{font-size:18pt;line-height:1.25;margin:7px 0;overflow-wrap:anywhere}
  .school{font-size:16pt;font-weight:700;margin:0 0 4px;overflow-wrap:anywhere}
@@ -242,7 +323,10 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  .exam-confidential{font-size:10pt;font-weight:800;text-align:center;color:var(--accent);border:1px solid var(--accent);padding:5pt;margin:8pt 0}
  .exam-answer-line{height:7mm;border-bottom:1px solid #9ca3af;break-inside:avoid}.exam-group{margin-bottom:5pt}.exam-group.question>.rich-print-text:first-child{break-after:avoid}.exam-break{break-before:page;page-break-before:always}
  .resource{font-size:10pt;overflow-wrap:anywhere;white-space:pre-wrap}
- @media(max-width:600px){main{padding:9mm;min-height:0;margin:0}.toolbar{flex-wrap:wrap}}
+ .document-flow{column-fill:balance;min-width:0}.document-column-break{break-before:column;min-height:1px}.document-page-start{break-before:page;page-break-before:always}
+ .preview-running{display:none}
+ @media screen{.preview-running{display:block;font-size:9pt;color:#555;text-align:center;margin:0 0 8px;overflow-wrap:anywhere}.document-page-start{border-top:1px dashed #9ca3af;margin-top:20px;padding-top:20px}}
+ @media(max-width:600px){${page?"":"main{padding:9mm;min-height:0;margin:0}"} .toolbar{flex-wrap:wrap;justify-content:flex-start}}
  @media print{body{background:#fff;color:#000}.toolbar{display:none}main{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}header{break-inside:avoid}.rich-print-table thead{display:table-header-group}.rich-print-table tr{break-inside:avoid}.rich-print-table{break-inside:auto}}
  `;
  doc.head.appendChild(style);
@@ -276,14 +360,30 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
    for(const v of candidateFields(layout)){const row=doc.createElement("div");add(row,"span",v+":");add(row,"span","");candidate.appendChild(row);}head.appendChild(candidate);
   }
  }
+ if(page&&page.header!=="none")add(sheet,"div",runningHeader(source,page),"preview-running");
  sheet.appendChild(head);
+ let cols:ColumnCount=page?.columns??1,flow:HTMLElement=sheet;
+ const newFlow=(count:ColumnCount,nextPage=false)=>{
+  if(page&&!columnsFit(page,count))throw Error("A section has columns too narrow for this paper.");
+  cols=count;flow=doc.createElement("div");flow.className="document-flow"+(nextPage?" document-page-start":"");
+  flow.style.columnCount=String(count);flow.style.columnGap=(page?.gapMm??8)+"mm";sheet.appendChild(flow);
+ };
+ if(page)newFlow(cols);
  if(content){
   for(const group of content){
-   const target=doc.createElement("section");target.className="exam-group "+group.kind+(group.pageBreakBefore?" exam-break":"");
+   if(page&&group.pageBreakBefore)newFlow(cols,true);
+   const newTarget=()=>{const target=doc.createElement("section");target.className="exam-group "+group.kind+(!page&&group.pageBreakBefore?" exam-break":"");return target;};
+   let target=newTarget();
    for(const rich of group.parts){let number=0;
   for(const block of rich.blocks){
    if(block.type==="text"){
     const p=doc.createElement(block.style==="heading1"?"h2":block.style==="heading2"?"h3":block.style==="heading3"?"h4":"p");p.className="rich-print-text";p.style.textAlign=block.align;
+    const pf=block.paragraph;
+    if(pf?.before!==undefined)p.style.marginTop=pf.before+"pt";
+    if(pf?.after!==undefined)p.style.marginBottom=pf.after+"pt";
+    if(pf?.line!==undefined)p.style.lineHeight=String(pf.line);
+    if(pf?.indent!==undefined)p.style.marginLeft=pf.indent+"pt";
+    if(pf?.firstLine!==undefined)p.style.textIndent=pf.firstLine+"pt";
     if(block.style==="bullet")p.appendChild(doc.createTextNode("• "));
     else if(block.style==="numbered")p.appendChild(doc.createTextNode((++number)+". "));
     if(block.style!=="numbered")number=0;
@@ -292,12 +392,22 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
      if(run.marks.includes("bold"))span.style.fontWeight="bold";
      if(run.marks.includes("italic"))span.style.fontStyle="italic";
      span.style.textDecoration=[run.marks.includes("underline")?"underline":"",run.marks.includes("strike")?"line-through":""].filter(Boolean).join(" ");
-     if(run.marks.includes("sup")||run.marks.includes("sub")){span.style.verticalAlign=run.marks.includes("sup")?"super":"sub";span.style.fontSize=".75em";}
+     const f=run.format;
+     if(f?.font)span.style.fontFamily='"'+f.font+'","Noto Sans","DejaVu Sans",sans-serif';
+     if(f?.size!==undefined)span.style.fontSize=f.size+"pt";
+     if(f?.color)span.style.color=f.color;
+     if(f?.highlight){span.style.backgroundColor=f.highlight;span.style.setProperty?.("print-color-adjust","exact");}
+     if(run.marks.includes("sup")||run.marks.includes("sub")){span.style.verticalAlign=run.marks.includes("sup")?"super":"sub";span.style.fontSize=f?.size!==undefined?(f.size*.75)+"pt":".75em";}
      p.appendChild(span);
     }
     if(!p.textContent)p.appendChild(doc.createElement("br"));target.appendChild(p);continue;
    }
    number=0;
+   if(block.type==="layout_break"){
+    if(block.kind==="column"&&cols>1){const marker=doc.createElement("div");marker.className="document-column-break";target.appendChild(marker);}
+    else{flow.appendChild(target);newFlow(block.kind==="section"?block.columns:cols,block.kind!=="section"||block.start==="next_page");target=newTarget();}
+    continue;
+   }
    if(block.type==="table"){
     const table=doc.createElement("table");table.className="rich-print-table";
     const thead=block.header?doc.createElement("thead"):undefined,tbody=doc.createElement("tbody");
@@ -310,15 +420,20 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
     else p.textContent=block.expression;
     target.appendChild(p);continue;
    }
-   const figure=doc.createElement("figure");figure.className="rich-print-image";const img=doc.createElement("img");img.src=block.data;img.alt=block.caption||"Document illustration";img.width=block.width;img.height=block.height;figure.appendChild(img);
+   if(block.type==="math"){const math=doc.createElement("div");math.className="rich-print-math";math.appendChild(createMathElement(doc,block.formula));target.appendChild(math);continue;}
+   const figure=doc.createElement("figure");figure.className="rich-print-image";const img=doc.createElement("img");img.src=block.type==="drawing"?drawingSvgDataUrl(block):imageLayoutDataUrl(block);img.alt=block.caption||(block.type==="drawing"?"Drawing":"Document illustration");const dims=block.type==="drawing"?block:imageDisplayDimensions(block);img.width=dims.width;img.height=dims.height;
+   if(block.type==="drawing"){img.style.width="100%";img.style.maxHeight="none";}
+   else if(block.layout){img.style.width=block.layout.widthPercent+"%";img.style.marginLeft=block.layout.align==="left"?"0":"auto";img.style.marginRight=block.layout.align==="right"?"0":"auto";}
+   figure.appendChild(img);
    if(block.caption)add(figure,"figcaption",block.caption);target.appendChild(figure);
   }
    }
    for(let i=0;i<group.answerLines;i++)add(target,"div","","exam-answer-line");
-   sheet.appendChild(target);
+   flow.appendChild(target);
   }
- }else add(sheet,"div",source.body,"body");
- if(source.url)add(sheet,"p","Resource: "+source.url,"resource");
+ }else add(flow,"div",source.body,"body");
+ if(source.url)add(flow,"p","Resource: "+source.url,"resource");
+ if(page&&(page.footerText||page.pageNumbers!=="none"))add(sheet,"div",[page.footerText,page.pageNumbers!=="none"?"Page numbers in print preview":""].filter(Boolean).join(" · "),"preview-running");
  doc.body.replaceChildren(toolbar,sheet);
  preview.focus();
  // Preview remains usable if the browser suppresses an automatic print dialog.

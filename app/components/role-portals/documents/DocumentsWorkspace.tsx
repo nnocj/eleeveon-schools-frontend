@@ -1,11 +1,15 @@
 "use client";
-import React,{useEffect,useMemo,useRef,useState} from "react";
+import PageLayoutEditor from "./PageLayoutEditor";
+import {legacyPageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {liveQuery} from "dexie";
 import RichDocumentEditor from "./RichDocumentEditor";
 import {DEFAULT_EXAM_LAYOUT} from "../../../lib/documents/exam-layout";
 import {examBrandingFromRows,type ExamLogo} from "../../../lib/documents/exam-branding";
 import {readExamLogo} from "../../../lib/documents/exam-branding-local";
 import QuestionPaperEditor from "./QuestionPaperEditor";
+import PaperVersionsPanel from "./PaperVersionsPanel";
+import {type PaperVersion} from "../../../lib/documents/question-bank-tools";
 import LessonPlanEditor from "./LessonPlanEditor";
 import MaterialDetailsEditor from "./MaterialDetailsEditor";
 import {emptyMaterialInfo,MATERIAL_TYPES,materialSearchText,materialFileSize,sameMaterialFile,type MaterialType} from "../../../lib/documents/material-model";
@@ -17,11 +21,12 @@ import { downloadWordDocument, downloadTextDocument, openDocumentPrint, type Doc
 import BranchViewportPortal from "../shell/BranchViewportPortal";
 import {useRegisterBranchWorkspaceToolbar} from "../shell/BranchWorkspaceToolbar";
 import {useDocumentScope} from "../../../lib/documents/useDocumentScope";
+import {activeDocumentCatalogue,activeDocumentSelection} from "../../../lib/documents/document-catalog";
 import {canAccessGroup,canCreateDocument,documentAuthorLabel,matchesHandoverFilter,handoverRegisterText,documentFields,emptyFields,groupKey,live,scopeKey,TEST_TYPES,type DocumentAuthorFilter,type DocumentStatusFilter,type DocumentFields,type DocumentGroup,type DocumentKind,type DocumentScope,type Relation,type Relations,type SchoolDocument} from "../../../lib/documents/document-model";
-import {drainDocuments,keepDocumentCopy,listDocuments,readRelations,refreshDocuments,refreshDocumentsOnVisit,relationPairs,saveLocalDocument,useSchoolVersion,readDocumentDraft,saveDocumentDraft,deleteDocumentDraft,listDocumentDrafts,documentDraftLogicalKey,stageMaterialFile,downloadMaterialFile,previewMaterialMedia,prepareMaterialCopy,type LocalDocumentDraft,type DocumentEntry} from "../../../lib/documents/documentStore";
+import {drainDocuments,keepDocumentCopy,listDocuments,readRelations,refreshDocuments,refreshDocumentsOnVisit,saveLocalDocument,useSchoolVersion,readDocumentDraft,saveDocumentDraft,deleteDocumentDraft,listDocumentDrafts,documentDraftLogicalKey,stageMaterialFile,downloadMaterialFile,previewMaterialMedia,prepareMaterialCopy,type LocalDocumentDraft,type DocumentEntry} from "../../../lib/documents/documentStore";
 
 const kinds:{kind:DocumentKind;label:string;singular:string;icon:string}[]=[
- {kind:"test",label:"Tests",singular:"test",icon:"📝"},
+ {kind:"test",label:"Test Papers",singular:"test paper",icon:"📝"},
  {kind:"question_bank",label:"Question Bank",singular:"question collection",icon:"🗂️"},
  {kind:"lesson_note",label:"Lesson Notes",singular:"lesson note",icon:"📓"},
  {kind:"material",label:"Materials",singular:"material",icon:"📁"},
@@ -29,6 +34,7 @@ const kinds:{kind:DocumentKind;label:string;singular:string;icon:string}[]=[
 type DraftSession={key:string;expectedUpdatedAt?:number;base:string;wrote:boolean};
 type Edit={group:DocumentGroup;fields:DocumentFields;existing?:SchoolDocument;draftKey?:string;draftSession?:DraftSession};
 const editFingerprint=(e:Edit)=>JSON.stringify([e.group,e.fields]);
+// Edit and export are in-flow pages; only utility views use a dialog.
 type Modal="edit"|"filter"|"more"|"export"|"print"|"drafts"|null;
 function safeResourceUrl(value:string){try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)&&!u.username&&!u.password?u.href:"";}catch{return "";}}
 const msg=(error:unknown)=>error instanceof Error?error.message:"Unable to complete the action.";
@@ -40,9 +46,13 @@ export default function DocumentsWorkspace(){
 }
 function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string;actorName:string}){
  const {activeSchool,activeBranch}=useActiveBranch();
- const [kind,setKind]=useState<DocumentKind>("test"),[classId,setClass]=useState(""),[subjectId,setSubject]=useState("");
+ const [kind,setKind]=useState<DocumentKind>("test"),[selectedClassId,setClass]=useState(""),[selectedSubjectId,setSubject]=useState("");
  const [relations,setRelations]=useState<Relations>(emptyRelations),[entries,setEntries]=useState<DocumentEntry[]>([]);
  const [modal,setModal]=useState<Modal>(null),[edit,setEdit]=useState<Edit|null>(null),[localDrafts,setLocalDrafts]=useState<LocalDocumentDraft[]>([]);
+ const [propertiesOpen,setPropertiesOpen]=useState(false),[exportsOpen,setExportsOpen]=useState(false),[layoutOpen,setLayoutOpen]=useState(false);
+ const workspaceRef=useRef<HTMLDivElement>(null),mounted=useRef(true);
+ const returnScroll=useRef<{group:string;top:number}|null>(null);
+ const pageOpen=modal==="edit"||modal==="export";
  const [draftNotice,setDraftNotice]=useState(""),[draftReady,setDraftReady]=useState(""),[recovery,setRecovery]=useState<LocalDocumentDraft|undefined>();
  const editRef=useRef<Edit|null>(edit);editRef.current=edit;
  const draftWrites=useRef<Promise<void>>(Promise.resolve()),draftTimer=useRef<ReturnType<typeof setTimeout>|null>(null),skipDraft=useRef(false);
@@ -54,21 +64,25 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  useEffect(()=>()=>{if(mediaPreview)URL.revokeObjectURL(mediaPreview.url);},[mediaPreview]);
  useEffect(()=>()=>{previewGeneration.current++;},[]);
  const canPreviewMedia=(r:SchoolDocument)=>/^(image|video|audio)\//.test(r.materialInfo?.attachment?.mimeType??"");
+ const [pasteReviewOpen,setPasteReviewOpen]=useState(false);
  const [message,setMessage]=useState(""),[saving,setSaving]=useState(false),[refreshing,setRefreshing]=useState(false);
  const savingRef=useRef(false);
  const type=kinds.find(k=>k.kind===kind)!;
- const testsTab=kind==="test"||kind==="question_bank";
+ const isQuestionDocument=kind==="test"||kind==="question_bank";
  const brandInfo=useMemo(()=>examBrandingFromRows(scope,activeSchool as unknown as Relation|undefined,activeBranch as unknown as Relation|undefined,relations.schoolBranchSettings??[]),[scope,activeSchool,activeBranch,relations.schoolBranchSettings]);
  const brandRevision=JSON.stringify(brandInfo.owners.map(o=>[o.table,o.id,o.mediaId,o.revision,o.legacy.startsWith("data:")?[o.legacy.length,o.legacy.slice(-32)]:o.legacy]));
  const [logoState,setLogoState]=useState<{key:string;logo?:ExamLogo}>({key:""});
  const branding={...brandInfo.branding,logo:logoState.key===brandRevision?logoState.logo:undefined};
- useEffect(()=>{if(!testsTab&&kind!=="lesson_note"&&kind!=="material"&&!edit?.fields.questionSet&&edit?.group.kind!=="lesson_note"&&edit?.group.kind!=="material")return;let alive=true;void readExamLogo(scope,brandInfo.owners,brandRevision,true).then(logo=>{if(alive)setLogoState({key:brandRevision,logo});});return()=>{alive=false;};},[scope,brandRevision,testsTab,kind,!!edit?.fields.questionSet,edit?.group.kind]);
- const selectKind=(next:DocumentKind)=>{setKind(next);setSearch("");setDocumentStatus("active");setAuthorFilter("all");setPeriod("");setWeek("");setMaterialType("");};
- const pairs=useMemo(()=>relationPairs(scope,relations),[scope,relations]);
- const classes=useMemo(()=>scope.role==="branch_admin"?relations.classes.filter(c=>live(c)||pairs.some(p=>p.classId===c.id)).map(c=>[String(c.id),String(c.name)] as [string,string]).sort((a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true})):Array.from(new Map(pairs.map(p=>[p.classId,p.className])).entries()),[pairs,relations.classes,scope.role]);
+ useEffect(()=>{if(!isQuestionDocument&&kind!=="lesson_note"&&kind!=="material"&&!edit?.fields.questionSet&&edit?.group.kind!=="lesson_note"&&edit?.group.kind!=="material")return;let alive=true;void readExamLogo(scope,brandInfo.owners,brandRevision,true).then(logo=>{if(alive)setLogoState({key:brandRevision,logo});});return()=>{alive=false;};},[scope,brandRevision,isQuestionDocument,kind,!!edit?.fields.questionSet,edit?.group.kind]);
+ const selectKind=(next:DocumentKind)=>{setKind(next);setSearch("");setDocumentStatus("active");setAuthorFilter("all");setPeriod("");setWeek("");setMaterialType("");setMessage("");const pane=document.querySelector<HTMLElement>(".role-shell.workspace-locked-scroll .app-content");if(pane)pane.scrollTop=0;};
+ const catalogue=useMemo(()=>activeDocumentCatalogue(scope,relations),[scope,relations]);
+ const {classes,pairs}=catalogue;
+ const activePairs=pairs;
+ // Derive safe IDs before rendering to avoid even one frame of retired
+ // classes or a stale document list when local assignments change.
+ const {classId,subjectId}=activeDocumentSelection(catalogue,selectedClassId,selectedSubjectId);
  const subjects=pairs.filter(p=>p.classId===classId);
- const activePairs=pairs.filter(p=>!p.historical);
- const classIsHistorical=(id:string)=>!relations.classes.some(c=>c.id===id&&live(c));
+ useEffect(()=>{if(selectedClassId!==classId)setClass(classId);if(selectedSubjectId!==subjectId)setSubject(subjectId);},[selectedClassId,selectedSubjectId,classId,subjectId]);
  const handover=authorFilter==="others"&&documentStatus==="all";
  const authorName=(r:SchoolDocument)=>documentAuthorLabel(r.createdByName,r.createdByUserId,actorId);
  const editorName=(r:SchoolDocument)=>documentAuthorLabel(r.updatedByName,r.updatedByUserId,actorId);
@@ -76,6 +90,27 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  const toggleHandover=()=>{setAuthorFilter(handover?"all":"others");setDocumentStatus(handover?"active":"all");setPeriod("");setWeek("");setMaterialType("");setSearch("");};
  const group=useMemo<DocumentGroup|null>(()=>classId&&subjectId&&pairs.some(p=>p.classId===classId&&p.subjectId===subjectId)?{classId,subjectId,kind}:null,[classId,subjectId,kind,pairs]);
  const groupId=group?groupKey(group):"";
+ // Keep one shell scroll surface; record-list scroll is restored when returning
+ // to the same class subject. A copy saved elsewhere starts at the top.
+ function toggleEditorPanel(panel:"details"|"downloads"|"layout"){
+  const open=panel==="details"?propertiesOpen:panel==="layout"?layoutOpen:exportsOpen;
+  if(panel==="details"){setPropertiesOpen(!open);if(!open){setExportsOpen(false);setLayoutOpen(false);}}
+  else if(panel==="layout"){setLayoutOpen(!open);if(!open){setPropertiesOpen(false);setExportsOpen(false);}}
+  else{setExportsOpen(!open);if(!open){setPropertiesOpen(false);setLayoutOpen(false);}}
+  if(!open){const pane=workspaceRef.current?.closest<HTMLElement>(".app-content");if(pane)pane.scrollTop=0;}
+ }
+ function rememberCatalogue(){
+  if(returnScroll.current)return;
+  const pane=workspaceRef.current?.closest<HTMLElement>(".app-content");
+  if(pane)returnScroll.current={group:groupId,top:pane.scrollTop};
+ }
+ useLayoutEffect(()=>{
+  const pane=workspaceRef.current?.closest<HTMLElement>(".app-content");if(!pane)return;
+  if(pageOpen){pane.scrollTop=0;return;}
+  const previous=returnScroll.current;if(!previous)return;
+  returnScroll.current=null;pane.scrollTop=previous.group===groupId?previous.top:0;
+ },[pageOpen,groupId]);
+ const visibleDrafts=group?localDrafts.filter(d=>groupKey(d.group)===groupId):[];
  const periods=relations.academicPeriods.filter(p=>p.isDeleted!==true);
  const currentPeriod=String((relations.schoolBranchSettings??[]).filter(live).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0))[0]?.currentAcademicPeriodId??"");
  const defaultPeriod=periods.some(p=>p.id===currentPeriod)?currentPeriod:"";
@@ -97,7 +132,9 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  },[scope,groupId]);
  function beginEdit(next:Edit,key:string,expectedUpdatedAt?:number){
   const base=editFingerprint(next),session:DraftSession={key,base,wrote:false,expectedUpdatedAt};
-  const first={...next,draftKey:key,draftSession:session};setDraftNotice("");setDraftReady("");setRecovery(undefined);setEdit(first);setModal("edit");setMessage("");
+  const first={...next,draftKey:key,draftSession:session};
+  rememberCatalogue();setPropertiesOpen(key.startsWith("copy:")||key.startsWith("recovered:")||!group);setExportsOpen(false);setLayoutOpen(false);editRef.current=first;
+  setPasteReviewOpen(false);setDraftNotice("");setDraftReady("");setRecovery(undefined);setEdit(first);setModal("edit");setMessage("");
  }
  useEffect(()=>{
   if(modal!=="edit"||!edit?.draftKey)return;
@@ -123,8 +160,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   draftWrites.current=draftWrites.current.catch(()=>{}).then(async()=>{
    const saved=await saveDocumentDraft(scope,session.key,value.group,value.fields,value.existing?.version??0,session.expectedUpdatedAt);
    session.key=saved.key;session.expectedUpdatedAt=saved.updatedAt;session.wrote=true;
-   if(editRef.current?.draftSession===session)setDraftNotice("Draft saved on this device.");
-  }).catch(()=>{if(editRef.current?.draftSession===session)setDraftNotice("Could not save the local draft. Use Save or Download.");});
+   if(mounted.current&&editRef.current?.draftSession===session)setDraftNotice("Draft saved on this device.");
+  }).catch(()=>{if(mounted.current&&editRef.current?.draftSession===session)setDraftNotice("Could not save the local draft. Use Save or Download.");});
  }
  function clearDraftTimer(){if(draftTimer.current!==null){clearTimeout(draftTimer.current);draftTimer.current=null;}}
  useEffect(()=>{
@@ -133,8 +170,11 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   return clearDraftTimer;
  },[edit,modal,draftReady,recovery]);
  useEffect(()=>{const flush=()=>{if(document.visibilityState==="hidden"&&editRef.current?.draftSession&&!savingRef.current){clearDraftTimer();queueDraft(editRef.current);}};document.addEventListener("visibilitychange",flush);return()=>document.removeEventListener("visibilitychange",flush);},[scope]);
+ // Also preserve the draft when a user switches portal workspaces without
+ // using the document Back button. Writes are scoped to the captured membership.
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;clearDraftTimer();const current=editRef.current;if(current?.draftSession&&!savingRef.current&&!skipDraft.current)queueDraft(current);};},[scope]);
  function resumeDraft(draft:LocalDocumentDraft,forceCopy=false){
-  if(!canAccessGroup(scope,draft.group,relations)){setMessage("This class subject is no longer available.");return;}
+  if(!canCreateDocument(scope,draft.group,relations)){setMessage("This class subject is no longer available.");return;}
   const key=documentDraftLogicalKey(draft),id=key.startsWith("edit:")?key.slice(5):"";
   const existing=!forceCopy?entries.find(e=>e.record.id===id&&e.record.version===draft.sourceVersion&&!e.record.isDeleted&&!e.issue)?.record:undefined;
   const target=existing?draft.group:canCreateDocument(scope,draft.group,relations)?draft.group:(activePairs[0]?{classId:activePairs[0].classId,subjectId:activePairs[0].subjectId,kind:draft.group.kind}:null);
@@ -146,7 +186,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   setDraftNotice(existing?"Draft recovered on this device.":"Local draft opened as a new document.");
  }
  function restoreDraftCopy(){
-  if(recovery)resumeDraft(recovery,true);
+  if(recovery){clearDraftTimer();if(editRef.current)queueDraft(editRef.current);resumeDraft(recovery,true);}
  }
  async function discardRecovery(){
   if(!recovery)return;
@@ -163,13 +203,13 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   if(!pair){setMessage("Assign a class subject in Setup first.");return;}
   const g={classId:pair.classId,subjectId:pair.subjectId,kind};
   const fields=emptyFields(kind,kind==="question_bank"?"":defaultPeriod);
-  if(testsTab){fields.questionSet={...emptyQuestionSet(crypto.randomUUID()),...(kind==="test"?{layout:{...DEFAULT_EXAM_LAYOUT}}:{})};fields.body=questionSetPlainText(fields.questionSet);}
+  if(isQuestionDocument){fields.questionSet={...emptyQuestionSet(crypto.randomUUID()),...(kind==="test"?{layout:{...DEFAULT_EXAM_LAYOUT}}:{})};fields.body=questionSetPlainText(fields.questionSet);}
   if(kind==="material")fields.materialInfo=emptyMaterialInfo();
   if(kind==="lesson_note"){fields.lessonPlan=emptyLessonPlan(()=>crypto.randomUUID());fields.body=lessonPlanPlainText(fields.lessonPlan);}
   beginEdit({group:g,fields},"new:"+groupKey(g));
  }
- function open(record:SchoolDocument){beginEdit({group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:{...documentFields(record),...(record.kind==="material"&&!record.materialInfo?{materialInfo:emptyMaterialInfo()}:{})},existing:record},"edit:"+record.id);}
- function openExport(record:SchoolDocument){if(record.isDeleted)return;previewGeneration.current++;setMediaPreview(null);setEdit({group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:documentFields(record),existing:record});setModal("export");setMessage("");}
+ function open(record:SchoolDocument){if(!canCreateDocument(scope,record,relations))return;beginEdit({group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:{...documentFields(record),...(record.kind==="material"&&!record.materialInfo?{materialInfo:emptyMaterialInfo()}:{})},existing:record},"edit:"+record.id);}
+ function openExport(record:SchoolDocument){if(record.isDeleted||!canCreateDocument(scope,record,relations))return;rememberCatalogue();previewGeneration.current++;setMediaPreview(null);setEdit({group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:documentFields(record),existing:record});setModal("export");setMessage("");}
  async function duplicate(record:SchoolDocument){
   if(fileBusy)return;
   const destination=activePairs.find(p=>p.classId===record.classId&&p.subjectId===record.subjectId)??activePairs.find(p=>p.classId===record.classId)??activePairs.find(p=>p.subjectId===record.subjectId)??activePairs[0];
@@ -227,7 +267,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   try{await downloadMaterialFile(scope,record);}catch(error){setMessage(msg(error));}finally{setFileBusy(false);}
  }
  async function viewMedia(record:SchoolDocument){
-  if(fileBusy||!canPreviewMedia(record)||record.isDeleted)return;
+  if(fileBusy||!canPreviewMedia(record)||record.isDeleted||!canCreateDocument(scope,record,relations))return;
   openExport(record);const generation=previewGeneration.current;setFileBusy(true);
   try{
    const url=await previewMaterialMedia(scope,record);
@@ -245,10 +285,29 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
    const title=target.fields.title.trim();if(!title)throw Error("Enter a title first.");
    const school=brandInfo.school;
    const branch=brandInfo.branch;
-   const source:DocumentExportContent={title:audience==="key"?title+(target.fields.questionSet?.layout?" — Marking scheme":" — Answer key"):title,body:target.fields.body,school,branch,className:pair.className,subjectName:pair.subjectName,period:target.fields.academicPeriodId?periodName(target.fields.academicPeriodId):"",documentType:target.group.kind==="test"?target.fields.category:target.group.kind==="question_bank"?"Question collection":target.group.kind==="lesson_note"?"Lesson Note":"Learning Material",url:target.group.kind==="material"?target.fields.url:undefined,richContent:target.fields.richContent,questionSet:target.fields.questionSet,lessonPlan:target.fields.lessonPlan,materialInfo:target.fields.materialInfo,questionAudience:audience,examBranding:branding};
+   const source:DocumentExportContent={title:audience==="key"?title+(target.fields.questionSet?.layout?" — Marking scheme":" — Answer key"):title,body:target.fields.body,school,branch,className:pair.className,subjectName:pair.subjectName,period:target.fields.academicPeriodId?periodName(target.fields.academicPeriodId):"",documentType:target.group.kind==="test"?target.fields.category:target.group.kind==="question_bank"?"Question collection":target.group.kind==="lesson_note"?"Lesson Note":"Learning Material",url:target.group.kind==="material"?target.fields.url:undefined,richContent:target.fields.richContent,questionSet:target.fields.questionSet,lessonPlan:target.fields.lessonPlan,materialInfo:target.fields.materialInfo,pageLayout:target.fields.pageLayout,questionAudience:audience,examBranding:branding};
    if(format==="word")downloadWordDocument(source);
    else if(format==="text")downloadTextDocument(source);
    else openDocumentPrint(source,format!=="preview");
+  }catch(error){setMessage(msg(error));}
+ }
+ function versionEdit(version:PaperVersion,title:string,revision:string):Edit{
+  const current=editRef.current;
+  if(!current||current.group.kind!=="test"||!current.fields.questionSet||editFingerprint(current)!==revision||pasteReviewOpen||savingRef.current||!canCreateDocument(scope,current.group,relations))throw Error("The original paper or workspace changed. Generate versions again.");
+  const questionSet=validateQuestionSet(version.set);
+  return {...current,fields:{...current.fields,title,questionSet,body:questionSetPlainText(questionSet),archived:false}};
+ }
+ function exportVersion(format:"word"|"pdf"|"text"|"preview",version:PaperVersion,title:string,revision:string,audience:QuestionAudience){
+  try{exportCurrent(format,versionEdit(version,title,revision),audience);}catch(error){setMessage(msg(error));}
+ }
+ function editVersionCopy(version:PaperVersion,title:string,revision:string){
+  try{
+   const next=versionEdit(version,title,revision),original=editRef.current;
+   clearDraftTimer();if(modal==="edit"&&original)queueDraft(original);
+   beginEdit({group:next.group,fields:next.fields},"copy:version:"+crypto.randomUUID());
+   const draft=editRef.current;
+   if(draft?.draftSession){draft.draftSession.wrote=true;queueDraft(draft);}
+   setDraftNotice("Separate version copy. Save to retain it as a school paper.");
   }catch(error){setMessage(msg(error));}
  }
  const exportActions=()=> <div className="docs-actions docs-export-actions" aria-label="Document downloads">
@@ -258,9 +317,10 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   <button type="button" onClick={()=>exportCurrent("word")}>Word (.docx)</button>
   <button type="button" onClick={()=>exportCurrent("pdf")}>Print / PDF</button>
   <button type="button" onClick={()=>exportCurrent("text")}>Text (.txt)</button>
-  {edit?.fields.questionSet&&<div className="docs-answer-exports"><strong>Teacher copy</strong><button type="button" onClick={()=>exportCurrent("word",edit,"key")}>Marking scheme (.docx)</button><button type="button" onClick={()=>exportCurrent("pdf",edit,"key")}>Print marking scheme</button></div>}
+  {edit?.fields.questionSet&&<div className="docs-answer-exports"><strong>Teacher copy · Confidential</strong><button type="button" onClick={()=>exportCurrent("preview",edit,"key")}>Preview marking scheme</button><button type="button" onClick={()=>exportCurrent("text",edit,"key")}>Marking scheme (.txt)</button><button type="button" onClick={()=>exportCurrent("word",edit,"key")}>Marking scheme (.docx)</button><button type="button" onClick={()=>exportCurrent("pdf",edit,"key")}>Print marking scheme</button></div>}
+  {edit?.group.kind==="test"&&edit.fields.questionSet&&<PaperVersionsPanel key={edit.draftKey??edit.existing?.id} title={edit.fields.title} value={edit.fields.questionSet} sourceRevision={editFingerprint(edit)} disabled={pasteReviewOpen||saving||fileBusy} onExport={exportVersion} onEditableCopy={editVersionCopy}/>}
  </div>;
- function close(){previewGeneration.current++;setMediaPreview(null);clearDraftTimer();if(modal==="edit"&&edit&&!skipDraft.current&&!savingRef.current)queueDraft(edit);skipDraft.current=false;setModal(null);setEdit(null);setMessage("");setRecovery(undefined);}
+ function close(){if(pasteReviewOpen&&!window.confirm("Discard the unapplied question selection?"))return;setPasteReviewOpen(false);previewGeneration.current++;setMediaPreview(null);clearDraftTimer();if(modal==="edit"&&edit&&!skipDraft.current&&!savingRef.current)queueDraft(edit);skipDraft.current=false;editRef.current=null;setModal(null);setEdit(null);setMessage("");setRecovery(undefined);}
  const refresh=async()=>{if(!group||refreshing)return;setRefreshing(true);setMessage("");try{await drainDocuments(scope);await refreshDocuments(scope,group);}catch{setMessage("Could not connect. Your local documents remain available.");}finally{setRefreshing(false);}};
  const printRecord=(record:SchoolDocument)=>exportCurrent("pdf",{group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:documentFields(record),existing:record});
  function exportHandoverRegister(){
@@ -278,9 +338,18 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   if(printable.length===1){printRecord(printable[0].record);return;}
   setMessage("");setModal("print");
  }
- useRegisterBranchWorkspaceToolbar("documentsWorkspace",{add:newDocument,filter:()=>setModal("filter"),search:setSearch,more:()=>setModal("more"),print:sharedPrint});
- async function save(asCopy=false){if(!edit||savingRef.current||fileBusy)return;savingRef.current=true;setSaving(true);setMessage("");try{
+ // The persistent shell toolbar must never replace an open editor with a
+ // catalogue dialog. Its actions follow the current page instead.
+ useRegisterBranchWorkspaceToolbar("documentsWorkspace",{
+  add:()=>{if(!pageOpen)newDocument();else if(modal==="edit")workspaceRef.current?.querySelector<HTMLButtonElement>(".question-add button:not(:disabled),.lesson-add button:not(:disabled),.rich-toolbar button:not(:disabled)")?.focus();},
+  filter:()=>{if(modal==="edit")toggleEditorPanel("details");else if(!pageOpen)setModal("filter");},
+  search:value=>{if(!pageOpen)setSearch(value);},
+  more:()=>{if(modal==="edit")toggleEditorPanel("downloads");else if(!pageOpen)setModal("more");},
+  print:()=>{if(pageOpen)exportCurrent("pdf");else sharedPrint();}
+ });
+ async function save(asCopy=false){if(pasteReviewOpen){setMessage("Insert or close the question selection before saving.");return;}if(!edit||savingRef.current||fileBusy)return;savingRef.current=true;setSaving(true);setMessage("");try{
   clearDraftTimer();queueDraft(edit);
+  if(!canCreateDocument(scope,edit.group,relations))throw Error("This class subject is no longer available. Your local work is preserved.");
   if(asCopy&&edit.existing?.materialInfo?.attachment&&sameMaterialFile(edit.fields.materialInfo?.attachment,edit.existing.materialInfo.attachment))await prepareMaterialCopy(scope,edit.existing);
   const fields=asCopy?{...edit.fields,title:(edit.fields.title+" (copy)").slice(0,160),archived:false}:edit.fields;
   await saveLocalDocument(scope,actorId,edit.group,fields,asCopy?undefined:edit.existing,"save",actorName);
@@ -293,6 +362,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   void drainDocuments(scope).catch(()=>{});
  }catch(error){setMessage(msg(error));}finally{savingRef.current=false;setSaving(false);}}
  async function change(record:SchoolDocument,operation:"save"|"delete",fields=documentFields(record)){
+  if(!canCreateDocument(scope,record,relations))return;
   if(operation==="delete"&&!window.confirm("Delete this school document for everyone with access? Archive it instead if it may be useful to another teacher."))return;
   setMessage("");try{await saveLocalDocument(scope,actorId,record,fields,record,operation,actorName);void drainDocuments(scope).catch(()=>{});}catch(error){setMessage(msg(error));}
  }
@@ -303,15 +373,16 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   else{if(!navigator.onLine){setMessage("Connect to use the school version.");return;}if(!window.confirm("Replace your unsent changes with the school's version?"))return;await useSchoolVersion(scope,entry);}}
   catch(error){setMessage(msg(error));}finally{setWorking("");}
  }
- return <div className="docs-workspace ba-page">
+ return <div ref={workspaceRef} className={"docs-workspace ba-page"+(pageOpen?" docs-page-open":"")}>
   <style>{css}</style>
-  <nav className="docs-tabs" aria-label="Document type">{kinds.filter(k=>k.kind!=="question_bank").map(k=><button type="button" key={k.kind} className={k.kind==="test"?testsTab?"docs-active":"":kind===k.kind?"docs-active":""} onClick={()=>selectKind(k.kind)}>{k.label}</button>)}</nav>
-  {testsTab&&<div className="docs-test-tabs" role="group" aria-label="Tests workspace"><button type="button" className={kind==="test"?"docs-active":""} onClick={()=>selectKind("test")}>Papers</button><button type="button" className={kind==="question_bank"?"docs-active":""} onClick={()=>selectKind("question_bank")}>Question Bank</button></div>}
+  {!pageOpen&&<>
+  <nav className="docs-tabs report-no-print" aria-label="Document views"><div className="docs-subtab-list" role="group" aria-label="Select document view">{kinds.map(k=><button type="button" key={k.kind} aria-pressed={kind===k.kind} className={kind===k.kind?"is-active":""} onClick={()=>selectKind(k.kind)}>{k.label}</button>)}</div></nav>
+  <div className="docs-browser">
   <div className="docs-trail">{classId&&<button type="button" onClick={()=>{setClass("");setSubject("");}}>← Classes</button>}{classId&&<strong>{classes.find(c=>c[0]===classId)?.[1]}</strong>}{subjectId&&<><button type="button" onClick={()=>setSubject("")}>← Subjects</button><strong>{subjects.find(s=>s.subjectId===subjectId)?.subjectName}</strong></>}{!classId&&<strong>Classes</strong>}{group&&canCreateDocument(scope,group,relations)&&<button type="button" className="docs-new" onClick={newDocument}>+ New {type.singular}</button>}</div>
   {!modal&&message&&<div className="docs-message" role="status">{message}<button type="button" onClick={()=>setMessage("")} aria-label="Dismiss message">×</button></div>}
-  {!classId?<div className="docs-grid">{classes.map(([id,name])=><button type="button" key={id} className="docs-card" onClick={()=>{setClass(id);setSubject("");}}><span className="docs-icon">🏫</span><span><strong>{name}{classIsHistorical(id)?" · Previous class":""}</strong><small>{pairs.filter(p=>p.classId===id).length} subjects</small></span><span className="docs-arrow">›</span></button>)}{!classes.length&&<p className="docs-muted">No class subjects available.</p>}</div>
-   :!subjectId?<div className="docs-grid">{subjects.map(s=><button type="button" key={s.subjectId} className="docs-card" onClick={()=>setSubject(s.subjectId)}><span className="docs-icon">{type.icon}</span><span><strong>{s.subjectName}</strong>{s.historical&&<small>Previous subject</small>}</span><span className="docs-arrow">›</span></button>)}{!subjects.length&&<p className="docs-muted">No subjects available.</p>}</div>
-   :group?<><div className="docs-trail docs-filters"><span>{documentStatus==="archived"?"Archived":documentStatus==="all"?"All "+type.label.toLowerCase():type.label}{authorFilter==="mine"?" · My documents":authorFilter==="others"?" · Other staff":""}{period?" · "+periodName(period):""}{kind==="lesson_note"&&week?" · Week "+week:""}{kind==="material"&&materialType?" · "+materialType:""}{search?" · "+search:""}</span><div className="docs-actions">{localDrafts.length>0&&<button type="button" onClick={()=>setModal("drafts")}>Drafts ({localDrafts.length})</button>}<button type="button" className={handover?"docs-active":""} aria-pressed={handover} onClick={toggleHandover}>Handover</button><button type="button" onClick={()=>setModal("filter")}>Filter</button></div></div>
+  {!classId?<div className="docs-grid">{classes.map(([id,name])=><button type="button" key={id} className="docs-card" onClick={()=>{setClass(id);setSubject("");}}><span className="docs-icon">🏫</span><span><strong>{name}</strong><small>{pairs.filter(p=>p.classId===id).length} subjects</small></span><span className="docs-arrow">›</span></button>)}{!classes.length&&<p className="docs-muted">No active classes available.</p>}</div>
+   :!subjectId?<div className="docs-grid">{subjects.map(s=><button type="button" key={s.subjectId} className="docs-card" onClick={()=>setSubject(s.subjectId)}><span className="docs-icon">{type.icon}</span><span><strong>{s.subjectName}</strong></span><span className="docs-arrow">›</span></button>)}{!subjects.length&&<p className="docs-muted">No subjects available.</p>}</div>
+   :group?<><div className="docs-trail docs-filters"><span>{documentStatus==="archived"?"Archived":documentStatus==="all"?"All "+type.label.toLowerCase():type.label}{authorFilter==="mine"?" · My documents":authorFilter==="others"?" · Other staff":""}{period?" · "+periodName(period):""}{kind==="lesson_note"&&week?" · Week "+week:""}{kind==="material"&&materialType?" · "+materialType:""}{search?" · "+search:""}</span><div className="docs-actions">{visibleDrafts.length>0&&<button type="button" onClick={()=>setModal("drafts")}>Drafts ({visibleDrafts.length})</button>}<button type="button" className={handover?"docs-active":""} aria-pressed={handover} onClick={toggleHandover}>Handover</button><button type="button" onClick={()=>setModal("filter")}>Filter</button></div></div>
    <div className="docs-grid">{visible.map(e=><article className="docs-card docs-record" key={e.key}>
      <button type="button" className="docs-record-open" onClick={()=>{if(!e.record.isDeleted)open(e.record);}}><span className="docs-icon">{kind==="material"?(e.record.materialInfo?.type==="Video"?"🎬":e.record.materialInfo?.type==="Audio"?"🎧":e.record.materialInfo?.type==="Image"?"🖼️":"📄"):type.icon}</span><span><strong>{e.record.title}</strong><small>{[e.record.category,periodName(e.record.academicPeriodId),e.record.questionSet?questionCount(e.record.questionSet)+" questions · "+questionSetMarks(e.record.questionSet)+" marks":"",...(e.record.lessonPlan?lessonMetadata(e.record.lessonPlan):[]),...(kind==="material"?[e.record.materialInfo?.type??"Other",e.record.materialInfo?.topic??"",...(e.record.materialInfo?.tags??[])]:[])].filter(Boolean).join(" · ")}</small></span><span className="docs-arrow">›</span></button>
      <small className="docs-author">Created by {authorName(e.record)} · {dateLabel(e.record.createdAt)}{e.record.archived?" · Archived":""}</small>
@@ -319,42 +390,68 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
      {e.pending.length>0&&<small className="docs-muted">{e.issue??"Saved on this device"}</small>}
      {e.issue?<div className="docs-actions"><button type="button" disabled={!!working} onClick={()=>void resolve(e,true)}>Keep a copy</button><button type="button" disabled={!!working} onClick={()=>void resolve(e,false)}>Use school version</button>{!e.record.isDeleted&&<button type="button" onClick={()=>openExport(e.record)}>Download local copy</button>}</div>:<div className="docs-actions"><button type="button" onClick={()=>open(e.record)}>Edit</button><button type="button" disabled={fileBusy} onClick={()=>void duplicate(e.record)}>{e.record.kind==="lesson_note"||e.record.kind==="material"?"Reuse":"Duplicate"}</button>{e.record.materialInfo?.attachment&&<button type="button" disabled={fileBusy} onClick={()=>void downloadOriginal(e.record)}>Download original</button>}{canPreviewMedia(e.record)&&<button type="button" disabled={fileBusy} onClick={()=>void viewMedia(e.record)}>Preview media</button>}{e.record.kind==="material"&&safeResourceUrl(e.record.url)&&<a className="docs-link-button" href={safeResourceUrl(e.record.url)} target="_blank" rel="noopener noreferrer">Open link ↗</a>}<button type="button" onClick={()=>openExport(e.record)}>{e.record.kind==="material"?"Export notes":"Download"}</button><button type="button" onClick={()=>void change(e.record,"save",{...documentFields(e.record),archived:!e.record.archived})}>{e.record.archived?"Restore":"Archive"}</button><button type="button" className="docs-danger" onClick={()=>void change(e.record,"delete")}>Delete</button></div>}
    </article>)}{!visible.length&&<p className="docs-muted">{handover?"No documents from other staff in this class subject.":documentStatus==="archived"?"No archived documents.":`No ${type.label.toLowerCase()} match this view.`}</p>}</div></>:<p className="docs-muted">Choose a class subject.</p>}
-  {modal&&<BranchViewportPortal themeSourceClass=".docs-workspace" onEscape={close}><div className="ba-modal-backdrop" onClick={close}><section className={"ba-modal docs-modal"+(modal==="edit"&&(edit?.fields.questionSet||edit?.fields.lessonPlan)?" docs-structured-modal":"")} role="dialog" aria-modal="true" aria-label={modal==="edit"?(edit?.existing?"Edit":"New")+" "+type.singular:modal==="filter"?"Filters":modal==="export"?"Download document":modal==="print"?"Print documents":modal==="drafts"?"Local drafts":"More"} onClick={e=>e.stopPropagation()}>
-   <header className="ba-modal-head docs-modal-head"><h2>{modal==="edit"?(edit?.existing?"Edit":"New")+" "+type.singular:modal==="filter"?"Filters":modal==="export"?"Download document":modal==="print"?"Print documents":modal==="drafts"?"Local drafts":"More"}</h2><button className="ba-modal-close" aria-label="Close" type="button" onClick={close}>×</button></header>
-   {message&&<p className="docs-message" role="status">{message}</p>}
-   {modal==="edit"&&edit&&<form onSubmit={e=>{e.preventDefault();void save();}}>
+  </div>
+  </>}
+  {modal==="edit"&&edit&&<section className="docs-editor-page" aria-label="Document editor">
+   <form className="docs-editor-form" onSubmit={e=>{e.preventDefault();void save();}} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!saving&&!fileBusy)void save();}}}>
+    <header className="docs-editor-bar">
+     <button type="button" className="docs-back" onClick={close} aria-label="Back to documents">← Documents</button>
+     <div className="docs-editor-heading"><strong>{edit.fields.title.trim()||"Untitled "+kinds.find(k=>k.kind===edit.group.kind)!.singular}</strong><small>{[classes.find(c=>c[0]===edit.group.classId)?.[1],pairs.find(p=>p.classId===edit.group.classId&&p.subjectId===edit.group.subjectId)?.subjectName,periodName(edit.fields.academicPeriodId)].filter(Boolean).join(" · ")}</small></div>
+     <small className="docs-editor-status" role="status">{saving?"Saving…":draftNotice}</small>
+     <div className="docs-editor-tools">
+      <button type="button" aria-expanded={propertiesOpen} aria-controls="docs-editor-properties" disabled={pasteReviewOpen} onClick={()=>toggleEditorPanel("details")}>Details</button>
+      <button type="button" aria-expanded={layoutOpen} onClick={()=>toggleEditorPanel("layout")}>Page layout</button>
+      <button type="button" onClick={()=>exportCurrent("preview")}>Preview</button>
+      <button type="button" aria-expanded={exportsOpen} aria-controls="docs-editor-downloads" onClick={()=>toggleEditorPanel("downloads")}>Download</button>
+      <button type="submit" className="docs-primary" disabled={saving||fileBusy||pasteReviewOpen}>{saving?"Saving…":"Save"}</button>
+     </div>
+     {message&&<div className="docs-message docs-editor-feedback" role="status">{message}{edit.existing&&canCreateDocument(scope,edit.group,relations)&&/changed|elsewhere|copy|resolve/i.test(message)&&<button type="button" disabled={saving||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}<button type="button" aria-label="Dismiss message" onClick={()=>setMessage("")}>×</button></div>}
+    </header>
     <fieldset className="docs-edit-fields" disabled={saving}>
+     {propertiesOpen&&!pasteReviewOpen&&<section id="docs-editor-properties" className="docs-editor-properties" aria-label="Document details">
     <div className="docs-form-grid"><label>Class<select value={edit.group.classId} disabled={!!edit.existing} onChange={e=>{const id=e.target.value;setEdit({...edit,group:{...edit.group,classId:id,subjectId:activePairs.find(p=>p.classId===id)?.subjectId??""}});}}>{classes.filter(([id])=>edit.existing?id===edit.group.classId:activePairs.some(p=>p.classId===id)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-    <label>Subject<select value={edit.group.subjectId} disabled={!!edit.existing} onChange={e=>setEdit({...edit,group:{...edit.group,subjectId:e.target.value}})}>{pairs.filter(p=>p.classId===edit.group.classId&&(edit.existing?p.subjectId===edit.group.subjectId:!p.historical)).map(p=><option key={p.subjectId} value={p.subjectId}>{p.subjectName}</option>)}</select></label>
+    <label>Subject<select value={edit.group.subjectId} disabled={!!edit.existing} onChange={e=>setEdit({...edit,group:{...edit.group,subjectId:e.target.value}})}>{pairs.filter(p=>p.classId===edit.group.classId&&(!edit.existing||p.subjectId===edit.group.subjectId)).map(p=><option key={p.subjectId} value={p.subjectId}>{p.subjectName}</option>)}</select></label>
     <label>Academic period<select value={edit.fields.academicPeriodId} onChange={e=>setEdit({...edit,fields:{...edit.fields,academicPeriodId:e.target.value}})}><option value="">Any period</option>{edit.fields.academicPeriodId&&!periods.some(p=>p.id===edit.fields.academicPeriodId)&&<option value={edit.fields.academicPeriodId}>Previous period (retained)</option>}{periods.map(p=><option key={String(p.id)} value={String(p.id)}>{periodName(String(p.id))}</option>)}</select></label>
     {edit.group.kind==="test"&&<label>Test type<select value={edit.fields.category} onChange={e=>setEdit({...edit,fields:{...edit.fields,category:e.target.value}})}>{TEST_TYPES.map(t=><option key={t}>{t}</option>)}</select></label>}</div>
     {edit.existing&&<div className="docs-authorship"><span>Created by <strong>{authorName(edit.existing)}</strong> · {dateLabel(edit.existing.createdAt)}</span><span>Last edited by <strong>{editorName(edit.existing)}</strong> · {dateLabel(edit.existing.updatedAt)}</span></div>}
-    {draftNotice&&<small className="docs-muted" role="status">{draftNotice}</small>}
-    {recovery&&<div className="docs-actions docs-draft-recovery"><span>Another local draft is available.</span><button type="button" onClick={restoreDraftCopy}>Open as copy</button><button type="button" onClick={()=>void discardRecovery()}>Discard local draft</button></div>}
     {edit.group.kind==="test"&&!edit.fields.questionSet&&<div className="docs-actions docs-mode"><button type="button" onClick={useStructuredTest}>Organize as questions</button></div>}
     {edit.group.kind==="test"&&edit.fields.questionSet&&!edit.existing&&questionCount(edit.fields.questionSet)===0&&<div className="docs-actions docs-mode"><button type="button" onClick={useFreeformTest}>Use freeform editor</button></div>}
     {edit.group.kind==="lesson_note"&&!edit.fields.lessonPlan&&<div className="docs-actions docs-mode"><button type="button" onClick={useStructuredLesson}>Organize as lesson plan</button></div>}
     {edit.group.kind==="lesson_note"&&edit.fields.lessonPlan&&!edit.existing&&!lessonHasWork(edit.fields.lessonPlan)&&<div className="docs-actions docs-mode"><button type="button" onClick={useFreeformLesson}>Use freeform editor</button></div>}
     {edit.draftKey?.startsWith("copy:")&&<p className="docs-muted">Choose the destination class, subject and academic period. The original document is unchanged.</p>}
+     </section>}
+     {layoutOpen&&<PageLayoutEditor key={edit.draftKey} value={edit.fields.pageLayout} defaults={legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:"modern_clean",pageNumbers:true})} sectionColumns={[edit.fields.richContent,...(edit.fields.questionSet?.sections.flatMap(s=>s.questions.map(q=>q.prompt))??[]),...(edit.fields.lessonPlan?.sections.map(s=>s.content)??[])].flatMap(d=>d?.blocks.flatMap(b=>b.type==="layout_break"&&b.kind==="section"?[b.columns]:[])??[]) as ColumnCount[]} onChange={pageLayout=>setEdit(current=>current?{...current,fields:{...current.fields,pageLayout}}:current)} onClose={()=>setLayoutOpen(false)}/>}
+     {exportsOpen&&<section id="docs-editor-downloads" className="docs-editor-downloads" aria-label="Document downloads">{exportActions()}</section>}
+    {recovery&&!pasteReviewOpen&&<div className="docs-actions docs-draft-recovery"><span>Another local draft is available.</span><button type="button" onClick={restoreDraftCopy}>Open as copy</button><button type="button" onClick={()=>void discardRecovery()}>Discard local draft</button></div>}
+     <div className="docs-editor-canvas">
     {edit.group.kind==="material"&&<MaterialDetailsEditor key={edit.draftKey} value={edit.fields.materialInfo??emptyMaterialInfo()} url={edit.fields.url} busy={fileBusy||saving}
       onChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,materialInfo:value}}:current)}
       onUrlChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,url:value}}:current)}
       onAttach={file=>void attachFile(file)}
       onDownload={edit.existing?.materialInfo?.attachment&&sameMaterialFile(edit.fields.materialInfo?.attachment,edit.existing.materialInfo.attachment)?()=>void downloadOriginal(edit.existing!):undefined}/>}
-    {edit.fields.lessonPlan?<LessonPlanEditor key={edit.draftKey} title={edit.fields.title} value={edit.fields.lessonPlan}
+    {edit.fields.lessonPlan?<LessonPlanEditor key={edit.draftKey} reuseContext={{scope,group:edit.group,relations,currentDocumentId:edit.existing?.id}} title={edit.fields.title} value={edit.fields.lessonPlan}
       onTitleChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,title:value}}:current)}
-      onChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,richContent:undefined,body:lessonPlanPlainText(value),lessonPlan:value}}:current)}/>:edit.fields.questionSet?<QuestionPaperEditor key={edit.draftKey} school={brandInfo.school} branch={brandInfo.branch} branding={branding} scope={scope} group={edit.group} relations={relations} currentDocumentId={edit.existing?.id} title={edit.fields.title} value={edit.fields.questionSet}
+      onChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,richContent:undefined,body:lessonPlanPlainText(value),lessonPlan:value}}:current)}/>:edit.fields.questionSet?<QuestionPaperEditor key={edit.draftKey} school={brandInfo.school} branch={brandInfo.branch} branding={branding} scope={scope} group={edit.group} relations={relations} currentDocumentId={edit.existing?.id} pageLayoutOverride={!!edit.fields.pageLayout} title={edit.fields.title} value={edit.fields.questionSet} onPasteReviewChange={setPasteReviewOpen}
       onTitleChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,title:value}}:current)}
-      onChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,richContent:undefined,body:questionSetPlainText(value),questionSet:value}}:current)}/>:<RichDocumentEditor key={edit.draftKey} title={edit.fields.title} body={edit.fields.body} content={edit.fields.richContent}
+      onChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,richContent:undefined,body:questionSetPlainText(value),questionSet:value}}:current)}/>:<RichDocumentEditor key={edit.draftKey} reuseContext={{scope,group:edit.group,relations,currentDocumentId:edit.existing?.id}} title={edit.fields.title} body={edit.fields.body} content={edit.fields.richContent}
       bodyLabel={edit.group.kind==="test"?"Questions":edit.group.kind==="lesson_note"?"Lesson notes":"Description"}
       onTitleChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,title:value}}:current)}
       onContentChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,body:richPlainText(value),richContent:value}}:current)}/>}
-    {exportActions()}
     {edit.group.kind==="material"&&safeResourceUrl(edit.fields.url)&&<a href={safeResourceUrl(edit.fields.url)} target="_blank" rel="noopener noreferrer">Open resource</a>}
-    </fieldset><footer className="docs-actions docs-save-footer"><button type="button" onClick={close}>{saving?"Close":"Cancel"}</button>{edit.existing&&canCreateDocument(scope,edit.group,relations)&&message&&/changed|elsewhere|copy|resolve/i.test(message)&&<button type="button" disabled={saving||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}<button type="submit" className="docs-primary" disabled={saving||fileBusy}>{saving?"Saving…":"Save"}</button></footer>
-   </form>}
-   {modal==="export"&&edit&&<div><h3 className="docs-export-title">{edit.fields.title}</h3>{mediaPreview&&mediaPreview.documentId===edit.existing?.id&&<div className="docs-media-preview">{mediaPreview.mimeType.startsWith("image/")?<img src={mediaPreview.url} alt={edit.fields.title}/>:mediaPreview.mimeType.startsWith("video/")?<video src={mediaPreview.url} controls playsInline preload="metadata"/>:<audio src={mediaPreview.url} controls preload="metadata"/>}</div>}{edit.existing&&canPreviewMedia(edit.existing)&&!mediaPreview&&<button type="button" disabled={fileBusy} onClick={()=>void viewMedia(edit.existing!)}>{fileBusy?"Preparing media…":"Preview media"}</button>}{edit.existing?.materialInfo?.attachment&&<button type="button" disabled={fileBusy} onClick={()=>void downloadOriginal(edit.existing!)}>Download original file</button>}{exportActions()}<footer className="docs-actions"><button type="button" onClick={close}>Close</button></footer></div>}
-   {modal==="drafts"&&<div className="docs-print-list">{localDrafts.map(d=><article key={d.key} className="docs-draft-card"><strong>{d.fields.title.trim()||"Untitled draft"}</strong><small className="docs-muted">{new Date(d.updatedAt).toLocaleString()}</small><div className="docs-actions"><button type="button" onClick={()=>resumeDraft(d)}>Resume</button><button type="button" onClick={()=>void discardDraft(d)}>Discard draft</button></div></article>)}{!localDrafts.length&&<p className="docs-muted">No local drafts.</p>}</div>}
+     </div>
+    </fieldset>
+    <footer className="docs-actions docs-save-footer"><button type="button" onClick={close}>Back to documents</button><button type="submit" className="docs-primary" disabled={saving||fileBusy||pasteReviewOpen}>{saving?"Saving…":"Save"}</button></footer>
+   </form>
+  </section>}
+  {modal==="export"&&edit&&<section className="docs-editor-page docs-reader-page" aria-label="Document downloads">
+   <header className="docs-editor-bar"><button type="button" className="docs-back" onClick={close}>← Documents</button><div className="docs-editor-heading"><strong>{edit.fields.title}</strong><small>{kinds.find(k=>k.kind===edit.group.kind)!.label}</small></div><button type="button" onClick={()=>exportCurrent("preview")}>Preview</button></header>
+   {message&&<p className="docs-message" role="status">{message}</p>}
+   <div className="docs-editor-canvas">{mediaPreview&&mediaPreview.documentId===edit.existing?.id&&<div className="docs-media-preview">{mediaPreview.mimeType.startsWith("image/")?<img src={mediaPreview.url} alt={edit.fields.title}/>:mediaPreview.mimeType.startsWith("video/")?<video src={mediaPreview.url} controls playsInline preload="metadata"/>:<audio src={mediaPreview.url} controls preload="metadata"/>}</div>}{edit.existing&&canPreviewMedia(edit.existing)&&!mediaPreview&&<button type="button" disabled={fileBusy} onClick={()=>void viewMedia(edit.existing!)}>{fileBusy?"Preparing media…":"Preview media"}</button>}{edit.existing?.materialInfo?.attachment&&<button type="button" disabled={fileBusy} onClick={()=>void downloadOriginal(edit.existing!)}>Download original file</button>}{exportActions()}</div>
+  </section>}
+  {modal&&!pageOpen&&<BranchViewportPortal themeSourceClass=".docs-workspace" onEscape={close}><div className="ba-modal-backdrop" onClick={close}><section className="ba-modal docs-modal" role="dialog" aria-modal="true" aria-label={modal==="filter"?"Filters":modal==="print"?"Print documents":modal==="drafts"?"Local drafts":"More"} onClick={e=>e.stopPropagation()}>
+   <header className="ba-modal-head docs-modal-head"><h2>{modal==="filter"?"Filters":modal==="print"?"Print documents":modal==="drafts"?"Local drafts":"More"}</h2><button className="ba-modal-close" aria-label="Close" type="button" onClick={close}>×</button></header>
+   {message&&<p className="docs-message" role="status">{message}</p>}
+   {modal==="drafts"&&<div className="docs-print-list">{visibleDrafts.map(d=><article key={d.key} className="docs-draft-card"><strong>{d.fields.title.trim()||"Untitled draft"}</strong><small className="docs-muted">{new Date(d.updatedAt).toLocaleString()}</small><div className="docs-actions"><button type="button" onClick={()=>resumeDraft(d)}>Resume</button><button type="button" onClick={()=>void discardDraft(d)}>Discard draft</button></div></article>)}{!visibleDrafts.length&&<p className="docs-muted">No local drafts.</p>}</div>}
    {modal==="print"&&<div className="docs-print-list">{visible.filter(e=>!e.record.isDeleted).map(e=><button type="button" key={e.key} onClick={()=>printRecord(e.record)}>{e.record.title} · Print / PDF</button>)}</div>}
    {modal==="filter"&&<div><label>Search<input value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Academic period<select value={period} onChange={e=>setPeriod(e.target.value)}><option value="">All periods</option>{periods.map(p=><option key={String(p.id)} value={String(p.id)}>{periodName(String(p.id))}</option>)}</select></label>{kind==="material"&&<label>Resource type<select value={materialType} onChange={e=>setMaterialType(e.target.value as MaterialType|"")}><option value="">All types</option>{MATERIAL_TYPES.map(t=><option key={t}>{t}</option>)}</select></label>}{kind==="lesson_note"&&<label>Week<select value={week} onChange={e=>setWeek(e.target.value)}><option value="">All weeks</option>{Array.from({length:53},(_,i)=><option key={i+1} value={i+1}>Week {i+1}</option>)}</select></label>}<label>Created by<select value={authorFilter} onChange={e=>setAuthorFilter(e.target.value as DocumentAuthorFilter)}><option value="all">All staff</option><option value="mine">Me</option><option value="others">Other staff</option></select></label><label>Document status<select value={documentStatus} onChange={e=>setDocumentStatus(e.target.value as DocumentStatusFilter)}><option value="active">Active</option><option value="archived">Archived</option><option value="all">All documents</option></select></label><footer className="docs-actions"><button type="button" onClick={()=>{setSearch("");setPeriod("");setWeek("");setMaterialType("");setDocumentStatus("active");setAuthorFilter("all");}}>Clear</button><button type="button" className="docs-primary" onClick={close}>Done</button></footer></div>}
    {modal==="more"&&<div className="docs-actions">{group&&<button type="button" disabled={!visible.some(e=>!e.record.isDeleted&&!e.issue)} onClick={exportHandoverRegister}>Download handover register (.docx)</button>}<button type="button" onClick={()=>{close();void refresh();}} disabled={!group||refreshing}>Refresh documents</button><button type="button" onClick={close}>Close</button></div>}
@@ -362,13 +459,56 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  </div>;
 }
 const css=`
-.docs-workspace{width:100%;min-width:0;padding:6px;box-sizing:border-box;color:var(--text,#172033)}
+/* Authoring pages use the existing role shell scroll container; no fixed
+   modal, viewport backdrop, nested form scroller or maximum page width. */
+.docs-editor-page{box-sizing:border-box;min-width:0;width:100%;padding:0 0 calc(10px + var(--wak-dock-inset,0px));color:var(--text,#172033)}
+.docs-editor-form{min-width:0;margin:0}
+.docs-editor-bar{position:sticky;top:0;z-index:25;display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:7px 8px;margin:0 0 8px;min-width:0;background:var(--surface,#fff);border-bottom:1px solid var(--border,#d4dae3)}
+.docs-editor-heading{flex:1;min-width:0;display:grid;gap:3px}
+.docs-editor-heading strong,.docs-editor-heading small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.docs-editor-heading strong{font-size:14px}.docs-editor-heading small,.docs-editor-status{font-size:11px;color:var(--muted,#64748b)}
+.docs-editor-status{max-width:190px;overflow-wrap:anywhere}
+.docs-editor-tools{display:flex;gap:4px;align-items:center;flex:none}.docs-editor-bar button{white-space:nowrap}
+.docs-editor-properties,.docs-editor-downloads{box-sizing:border-box;padding:10px 12px;margin:0 0 8px;background:var(--surface,#fff);border:1px solid var(--border,#d4dae3);border-radius:8px;min-width:0}
+.docs-editor-properties .docs-form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.docs-editor-properties label{margin-bottom:6px}
+.docs-editor-properties .docs-authorship{margin-bottom:0}
+.docs-editor-downloads .docs-export-actions{margin:0;padding:0;border:0}
+.docs-editor-canvas{box-sizing:border-box;min-width:0;min-height:48vh;background:var(--surface,#fff);padding:14px;border:1px solid var(--border,#d4dae3);border-radius:8px}
+.docs-editor-page :is(input,select,textarea){color:var(--text,#172033);background:var(--surface,#fff)}
+.docs-editor-page .rich-toolbar{position:static}
+.docs-editor-page .docs-save-footer{margin-top:8px;padding-inline:8px}
+.docs-editor-page .docs-message{margin:0 0 8px}.docs-editor-bar .docs-editor-feedback{flex:1 0 100%;box-sizing:border-box;order:5;margin:0;min-width:0;overflow-wrap:anywhere;gap:6px}.docs-editor-feedback button{flex:none}
+.docs-editor-page .wak-editor :is(input,textarea){scroll-margin-block-start:88px}
+@media(min-width:821px){.docs-editor-page .question-layout,.docs-editor-page .lesson-layout{grid-template-columns:minmax(170px,220px) minmax(0,1fr)}}
+@media(max-width:900px){.docs-editor-bar{flex-wrap:wrap;gap:5px}.docs-editor-status{order:3;max-width:none;flex:1}.docs-editor-properties .docs-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .docs-editor-bar{padding:5px 3px;margin-bottom:5px;gap:4px}
+ .docs-editor-bar .docs-back{padding-inline:6px;max-width:114px}
+ .docs-editor-heading{flex:1 1 0}.docs-editor-heading strong{font-size:12px}.docs-editor-heading small{font-size:10px}
+ .docs-editor-tools{width:100%;justify-content:flex-end;order:2}.docs-editor-tools button{flex:1 1 auto;min-width:0;padding:6px 4px;min-height:37px}
+ .docs-editor-status:empty{display:none}.docs-editor-status{font-size:10px}
+ .docs-editor-canvas{padding:8px 5px;border-radius:5px}.docs-editor-properties,.docs-editor-downloads{padding:7px}
+ .docs-editor-properties .docs-form-grid{grid-template-columns:1fr 1fr;gap:5px}
+ .docs-editor-page .docs-save-footer button{min-height:40px}
+ .docs-editor-page .wak-editor :is(input,textarea){scroll-margin-block-start:102px}
+}
+@media print{.docs-editor-bar,.docs-editor-page .docs-save-footer{display:none!important}}
+
+.docs-workspace{width:100%;max-width:none;min-width:0;margin:0;padding:0;box-sizing:border-box;color:var(--text,#172033)}
 .docs-workspace button,.docs-modal button{font:inherit;font-size:12px;font-weight:700;cursor:pointer;color:var(--text,#172033);background:var(--surface,#fff);border:1px solid var(--border,#d4dae3);border-radius:9px;padding:8px 12px}
 .docs-workspace button:disabled,.docs-modal button:disabled{opacity:.55;cursor:default}
-.docs-tabs{display:flex;gap:5px;overflow:auto;position:sticky;top:0;background:var(--eds-shell-bg,var(--surface,#fff));z-index:20;padding:4px 0 6px}
-.docs-tabs button{white-space:nowrap;min-height:33px}
-.docs-tabs button.docs-active,.docs-test-tabs button.docs-active,.docs-filters button.docs-active{color:var(--text,#172033);border-color:var(--primary-color,#8a38cb);background:color-mix(in srgb,var(--primary-color,#8a38cb) 12%,var(--surface,#fff))}
-.docs-test-tabs{display:flex;gap:5px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border,#d4dae3)}
+/* Match Branch Admin + Teacher Reports/Finance contextual subtabs. Their
+   workspace-local CSS isn't mounted here, so keep geometry and tokens scoped. */
+.docs-browser{padding:6px;min-width:0}
+.docs-tabs{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;width:100%;margin:0;padding:4px 0 5px;position:sticky;top:0;z-index:22;background:var(--eds-shell-bg,var(--bg,var(--surface,#fff)));border-bottom:1px solid var(--border,rgba(15,23,42,.10));backdrop-filter:blur(12px)}
+.docs-subtab-list{display:flex;flex:1 1 auto;min-width:0;gap:4px;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;white-space:nowrap}
+.docs-workspace .docs-subtab-list button{box-sizing:border-box;flex:0 0 auto;min-height:31px;border-radius:7px;padding:4px 9px;border:1px solid var(--border,rgba(0,0,0,.14));background:var(--surface,#fff);color:var(--text,#111827);font:inherit;font-size:11px;font-weight:700;white-space:nowrap}
+.docs-workspace .docs-subtab-list button.is-active{border-color:var(--primary-color,#2563eb);background:color-mix(in srgb,var(--primary-color,#2563eb) 10%,var(--surface,#fff))}
+.docs-workspace .docs-subtab-list button:focus-visible{outline:2px solid var(--primary-color,#2563eb);outline-offset:2px}
+.docs-filters button.docs-active{color:var(--text,#172033);border-color:var(--primary-color,#8a38cb);background:color-mix(in srgb,var(--primary-color,#8a38cb) 12%,var(--surface,#fff))}
+@media(max-width:640px){.docs-tabs{flex-direction:column;align-items:stretch;gap:5px;padding-bottom:5px}.docs-subtab-list{width:100%;min-width:0;flex:0 0 auto;overflow-x:auto;padding-bottom:1px}}
+@media print{.docs-tabs{display:none!important}}
 .docs-mode{margin-bottom:8px;justify-content:flex-start}
 .docs-answer-exports{display:flex;flex-wrap:wrap;gap:5px;align-items:center;width:100%;padding-top:7px;margin-top:5px;border-top:1px solid var(--border,#d4dae3);font-size:12px}
 .docs-trail{display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:8px 0;font-size:13px}
@@ -389,17 +529,16 @@ const css=`
 .docs-filters{justify-content:space-between;color:var(--muted,#64748b)}
 .docs-message{background:color-mix(in srgb,var(--primary-color,#8a38cb) 9%,var(--surface,#fff));border:1px solid var(--border,#ddd);border-radius:8px;padding:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px}
 .docs-modal{padding:18px}
-.ba-modal.docs-structured-modal{width:min(1160px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box}
 .docs-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
 .docs-modal h2{font-size:17px;margin:0}
 .docs-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.docs-modal label{display:flex;flex-direction:column;gap:5px;margin:0 0 12px;font-weight:650;font-size:13px}
-.docs-modal input,.docs-modal select,.docs-modal textarea{font:inherit;font-size:14px;border:1px solid var(--border,#d4dae3);border-radius:8px;padding:10px;min-width:0;width:100%;box-sizing:border-box}
-.docs-modal textarea{resize:vertical;line-height:1.5}
-.docs-modal .docs-check{display:flex;flex-direction:row;align-items:center}.docs-check input{width:auto}
-.docs-modal .docs-primary{background:var(--primary-color,#8a38cb);color:#fff;border-color:transparent}
+:is(.docs-modal,.docs-editor-page) label{display:flex;flex-direction:column;gap:5px;margin:0 0 12px;font-weight:650;font-size:13px}
+:is(.docs-modal,.docs-editor-page) :is(input,select,textarea){font:inherit;font-size:14px;border:1px solid var(--border,#d4dae3);border-radius:8px;padding:10px;min-width:0;width:100%;box-sizing:border-box}
+:is(.docs-modal,.docs-editor-page) textarea{resize:vertical;line-height:1.5}
+:is(.docs-modal,.docs-editor-page) .docs-check{display:flex;flex-direction:row;align-items:center}.docs-check input{width:auto}
+:is(.docs-modal,.docs-editor-page) .docs-primary{background:var(--primary-color,#8a38cb);color:#fff;border-color:transparent}
 .docs-modal footer{margin-top:12px}.docs-edit-fields{border:0;margin:0;padding:0;min-width:0}.docs-draft-card{display:grid;gap:5px;padding:12px;border:1px solid var(--border,#d4dae3);border-radius:9px;overflow-wrap:anywhere}.docs-save-footer{background:var(--surface,#fff);padding:8px 0;border-top:1px solid var(--border,#d4dae3)}
-@media(max-width:640px){.docs-modal:not([data-wak-docked="true"]) .docs-save-footer{position:sticky;bottom:0;z-index:5;padding-bottom:max(8px,env(safe-area-inset-bottom,0px))}.docs-save-footer button{min-height:40px}}
+
 .docs-draft-recovery{justify-content:flex-start;font-size:12px;margin:5px 0}
 .docs-export-actions{justify-content:flex-start;border-top:1px solid var(--border,#d4dae3);padding-top:9px;margin:12px 0 0}
 .docs-print-list{display:grid;gap:7px}.docs-print-list button{text-align:left;overflow-wrap:anywhere}

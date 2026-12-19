@@ -65,7 +65,7 @@ test("store protects draft transactions and pending queue; refresh never discard
 });
 test("draft recovery and local save work in the same editor without a network prerequisite",()=>{
  const w=read("frontend/app/components/role-portals/documents/DocumentsWorkspace.tsx"),k=read("frontend/app/components/role-portals/documents/WakDocumentEditor.tsx");
- for(const value of ["listDocumentDrafts(scope,group)","queueDraft(edit)","Save as copy","refreshDocumentsOnVisit","resumeDraft(d)","Discard draft","docs-save-footer","position:sticky;bottom:0","disabled={saving}","session.expectedUpdatedAt","session.key!==key"])assert.ok(w.includes(value),value);
+ for(const value of ["listDocumentDrafts(scope,group)","queueDraft(edit)","Save as copy","refreshDocumentsOnVisit","resumeDraft(d)","Discard draft","docs-save-footer","position:sticky;top:0","disabled={saving}","session.expectedUpdatedAt","session.key!==key"])assert.ok(w.includes(value),value);
  assert.match(k,/matches\(":disabled"\)/);
  const save=w.slice(w.indexOf("async function save(asCopy"),w.indexOf("async function change("));
  assert.ok(save.indexOf("queueDraft(edit)")<save.indexOf("saveLocalDocument("));

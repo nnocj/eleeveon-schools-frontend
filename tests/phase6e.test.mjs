@@ -99,11 +99,11 @@ test("shared Filter supports both individual and batch layouts, uses full-size r
   assert.match(read(reports+"student-report-templates/SchoolExaminationResultTemplate.tsx"),/width:"210mm", minHeight:"297mm"/);
 });
 test("all manifest paths exist and match, previous stage retained, no schema changes",()=>{
-  const m=JSON.parse(read("manifest-phase7j.json"));
-  assert.equal(m.phase,"7J");
-  assert.equal(m.files.length,92);
-  assert.equal(m.backendFiles.length,13);
-  assert.deepEqual(m.includes,["6A","6B","6C","6C.1","6D","6E","6F","6G","6G.1","6G.2","6G.3","7A","7B","7C","7D","7E","7F","7G","7H","7H.1","7I","7J"]);
+  const m=JSON.parse(read("manifest-phase8g4.json"));
+  assert.equal(m.phase,"8G.4");
+  assert.equal(m.files.length,115);
+  assert.equal(m.backendFiles.length,14);
+  assert.deepEqual(m.includes,["6A","6B","6C","6C.1","6D","6E","6F","6G","6G.1","6G.2","6G.3","7A","7B","7C","7D","7E","7F","7G","7H","7H.1","7I","7J","8A","8B","8C","8D","8E","8F","8G","8G.1","8G.2","8G.3","8G.4"]);
   for(const [dir,entries] of [["frontend",m.files],["backend",m.backendFiles]]){
     for(const e of entries) assert.equal(hash(read(dir+"/"+e.path)),e.targetHash);
     assert.deepEqual(readdirSync(new URL(dir+"/",root),{recursive:true}).filter(s=>/\.(ts|tsx|css)$/.test(s)).sort(),entries.map(e=>e.path).sort());

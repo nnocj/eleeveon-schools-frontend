@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {fieldsFor,emptyFields,groupKey,scopeKey} from "../frontend/app/lib/documents/document-model.ts";
+import {richFromPlain,richPlainText,newDrawing,makeDrawingObject,validateRichDocument,MAX_RICH_BLOCKS} from "../frontend/app/lib/documents/rich-document.ts";
+import {emptyQuestion,emptyQuestionSet,appendQuestion,validateQuestionSet} from "../frontend/app/lib/documents/question-set.ts";
+import {emptyLessonSection,validateLessonPlan} from "../frontend/app/lib/documents/lesson-plan.ts";
+import {canReuseFrom,reusableParts,reusableContent,insertRichContent,matchesReusablePart,sameReusablePart,reusableKinds,partKey} from "../frontend/app/lib/documents/document-reuse.ts";
+import {buildDocumentDocx,documentPlainText} from "../frontend/app/lib/documents/documentExport.ts";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const scope={accountId:"a",schoolId:"s",branchId:"b",membershipId:"m",role:"teacher",teacherId:"t"},tenant={accountId:"a",schoolId:"s",branchId:"b"};
+const relations={classes:[{...tenant,id:"c",active:true},{...tenant,id:"d",active:true},{...tenant,id:"retired",active:false}],subjects:[{...tenant,id:"ga",active:true},{...tenant,id:"math",active:true}],classSubjects:[{...tenant,id:"1",classId:"c",subjectId:"ga",teacherId:"t",active:true},{...tenant,id:"2",classId:"d",subjectId:"ga",teacherId:"other",active:true},{...tenant,id:"3",classId:"c",subjectId:"math",teacherId:"t",active:true},{...tenant,id:"4",classId:"retired",subjectId:"ga",teacherId:"t",active:true}],academicPeriods:[]};
+const group=(kind,classId="c",subjectId="ga")=>({classId,subjectId,kind});
+const context=(kind="test",overrides={})=>({scope,group:group(kind),relations,...overrides});
+const txt=(id,text)=>({id,type:"text",style:"paragraph",align:"left",runs:[{text,marks:["bold"],format:{color:"#145690",size:14}}]});
+const eq={id:"eq",type:"equation",mode:"fraction",expression:"",numerator:"1",denominator:"2"};
+const math={id:"math",type:"math",formula:{kind:"fraction",children:[{kind:"text",value:"3"},{kind:"text",value:"4"}]}};
+const br={id:"break",type:"layout_break",kind:"section",columns:3,start:"next_page"};
+const rich=validateRichDocument({version:5,blocks:[txt("a","Nii Tɛiko Tsuru — français"),eq,math,br]});
+const question={...emptyQuestion("q","multiple_choice"),prompt:rich,marks:2,topic:"PRIVATE TOPIC",options:["Student option A","Student option B"],correctIndex:1,answer:"SECRET ANSWER",rubric:[{id:"rubric",description:"SECRET CRITERION",marks:2}]};
+const questionSet=appendQuestion(emptyQuestionSet("sec"),"sec",question);
+const buildRecord=(kind,fields={},overrides={})=>({...tenant,...group(kind),...emptyFields(kind),title:"Source document",id:"record",createdByUserId:"staff",createdByTeacherId:"t",updatedByUserId:"staff",createdAt:1,updatedAt:10,version:2,isDeleted:false,...fields,...overrides});
+const entry=(record,overrides={})=>({scope:scopeKey(scope),group:groupKey(record),record,...overrides});
+const project=(ctx,record,includeArchived=false)=>reusableParts(ctx,group(record.kind,record.classId,record.subjectId),[entry(record)],includeArchived);
+const ids=()=>{let n=0;return ()=>"fresh_"+(++n);};
+test("reuse sources use live branch classes and the same role assignment rules",()=>{
+ assert.ok(canReuseFrom(context(),group("lesson_note","c","math")));
+ assert.ok(!canReuseFrom(context(),group("lesson_note","d","ga")));
+ assert.ok(!canReuseFrom(context(),group("lesson_note","retired","ga")));
+ assert.ok(!canReuseFrom(context("material"),group("test")));
+ assert.ok(!canReuseFrom(context("lesson_note"),group("question_bank")));
+ assert.deepEqual(reusableKinds("lesson_note"),["lesson_note","material"]);
+ assert.ok(canReuseFrom(context("test",{scope:{...scope,role:"branch_admin"}}),group("lesson_note","d","ga")));
+ assert.ok(!canReuseFrom(context("test",{group:group("test","d","ga")}),group("lesson_note")));
+});
+test("cached projections exclude foreign tenant records, wrong memberships, conflicts, current record and archived records by default",()=>{
+ const r=buildRecord("material",{body:"Rich note"});
+ const source=group("material"),ctx=context();
+ assert.equal(project(ctx,r).length,1);
+ for(const e of [
+  entry({...r,accountId:"other"}),entry({...r,schoolId:"other"}),entry({...r,branchId:"other"}),entry({...r,isDeleted:true}),entry(r,{scope:"old-membership"}),entry(r,{group:"other-group"}),entry(r,{issue:"conflict"})
+ ])assert.equal(reusableParts(ctx,source,[e]).length,0);
+ assert.equal(project(context("test",{currentDocumentId:r.id}),r).length,0);
+ assert.equal(project(ctx,{...r,archived:true}).length,0);
+ assert.equal(project(ctx,{...r,archived:true},true).length,1);
+});
+test("only explicit student prompt structure is projected from exams; never answers, options, rubric, secret topic or attachment metadata",()=>{
+ const record=buildRecord("test",{questionSet,body:"SECRET FREEFORM TEXT",url:"https://secret.example"});
+ const parts=project(context(),record);
+ assert.equal(parts.length,1);
+ const serialized=JSON.stringify(parts);
+ for(const hidden of ["SECRET ANSWER","SECRET CRITERION","PRIVATE TOPIC","Student option A","correctIndex","SECRET FREEFORM TEXT","https://secret.example","createdByUserId","layout_break"])assert.ok(!serialized.includes(hidden),hidden);
+ assert.equal(parts[0].content.blocks.length,3);
+ assert.equal(project(context("material"),record).length,0);
+ assert.equal(project(context(),buildRecord("test",{body:"Mixed exam notes and answers"})).length,0);
+});
+test("reuse lesson sections and material descriptions independently, preserving Unicode and rich objects",()=>{
+ const plan=validateLessonPlan({version:1,week:3,date:"",durationMinutes:null,sections:[{...emptyLessonSection("a","Learning activities"),content:rich},emptyLessonSection("b","Empty")]});
+ const lesson=project(context("lesson_note"),buildRecord("lesson_note",{lessonPlan:plan,body:"UNRELATED FLATTENED TEXT"}));
+ assert.equal(lesson.length,1);assert.equal(lesson[0].label,"Learning activities");
+ assert.match(richPlainText(lesson[0].content),/Nii Tɛiko Tsuru — français/);
+ assert.equal(lesson[0].content.blocks[0].runs[0].format.color,"#145690");
+ const material=project(context("lesson_note"),buildRecord("material",{richContent:rich,body:"legacy",url:"https://private.test",materialInfo:{attachment:{storagePath:"secret-path"}}}));
+ assert.equal(material.length,1);assert.ok(!JSON.stringify(material).includes("private.test"));assert.ok(!JSON.stringify(material).includes("secret-path"));
+ assert.ok(matchesReusablePart(lesson[0],"TƐIKO"));assert.ok(matchesReusablePart(lesson[0],"learning activities"));assert.ok(!matchesReusablePart(lesson[0],"SECRET"));
+ assert.equal(reusableContent({version:5,blocks:[br]}),undefined);
+});
+test("insert creates fresh IDs and independent native math, table and grouped drawing objects without page breaks",()=>{
+ let drawing=newDrawing("draw");
+ drawing={...drawing,objects:[{...makeDrawingObject("r","rect",drawing),group:"g"},{...makeDrawingObject("o","ellipse",drawing),group:"g"}]};
+ const source=validateRichDocument({version:5,blocks:[...rich.blocks,drawing,{id:"table",type:"table",header:true,rows:[["Ɛ","ɔ"],["1","2"]]}]});
+ const snapshot=JSON.stringify(source);
+ const dest=richFromPlain("Existing content");
+ const result=insertRichContent(dest,source,dest.blocks[0].id,ids());
+ const newBlocks=result.document.blocks.slice(1);
+ assert.equal(result.blockCount,5);
+ assert.equal(result.document.blocks[0].runs[0].text,"Existing content");
+ assert.ok(newBlocks.every(b=>!source.blocks.some(s=>s.id===b.id)));
+ assert.deepEqual(newBlocks.find(b=>b.type==="math").formula,math.formula);
+ const copied=newBlocks.find(b=>b.type==="drawing");assert.notEqual(copied.objects[0].group,"g");assert.equal(copied.objects[0].group,copied.objects[1].group);
+ assert.notEqual(copied.objects[0].id,"r");
+ assert.equal(JSON.stringify(source),snapshot);
+ assert.ok(!result.document.blocks.some(b=>b.type==="layout_break"));
+ const blank=richFromPlain("");const inserted=insertRichContent(blank,rich,blank.blocks[0].id,ids());
+ assert.equal(inserted.document.blocks.length,3);
+ const duplicate=insertRichContent(dest,{version:5,blocks:[br]},dest.blocks[0].id,ids(),false);
+ assert.equal(duplicate.document.blocks[1].type,"layout_break");
+});
+test("copy is atomic and respects block/aggregate structured constraints",()=>{
+ const dest=validateRichDocument({version:1,blocks:Array.from({length:MAX_RICH_BLOCKS},(_,i)=>txt("b"+i,"x"))}),before=JSON.stringify(dest);
+ assert.throws(()=>insertRichContent(dest,rich,"b0",ids()),/structure/);
+ assert.equal(JSON.stringify(dest),before);
+ assert.throws(()=>insertRichContent(richFromPlain("a"),rich,"missing",ids()),/insertion point/);
+ const part=project(context(),buildRecord("material",{body:"A"}))[0];
+ assert.ok(sameReusablePart(part,{...part}));
+ assert.ok(!sameReusablePart(part,{...part,recordVersion:3}));
+ assert.ok(!sameReusablePart(part,{...part,content:richFromPlain("B")}));
+ assert.notEqual(partKey(part),partKey({...part,partId:"other"}));
+});
+test("copied prompts remain editable and do not expose teacher-only answers in student Word or text exports",()=>{
+ const prompt=insertRichContent(richFromPlain(""),rich,"legacy-text",ids()).document;
+ const set=appendQuestion(emptyQuestionSet("s"),"s",{...question,prompt});
+ const src={title:"Paper",body:"",school:"School",branch:"Main",className:"Basic 6",subjectName:"Ga",period:"Term 1",documentType:"Mock examination",questionSet:set};
+ const student=documentPlainText(src),key=documentPlainText({...src,questionAudience:"key"});
+ assert.ok(student.includes("Nii Tɛiko"));assert.ok(student.includes("Student option A"));assert.ok(!student.includes("SECRET ANSWER"));assert.ok(!student.includes("SECRET CRITERION"));
+ assert.ok(key.includes("SECRET ANSWER"));assert.ok(key.includes("SECRET CRITERION"));
+ const word=new TextDecoder().decode(new Uint8Array(buildDocumentDocx(src)));assert.ok(!word.includes("SECRET ANSWER"));assert.ok(word.includes("Nii Tɛiko"));
+ assert.ok(fieldsFor("test",{...emptyFields("test"),title:"Saved",questionSet:validateQuestionSet(set)}).questionSet);
+});
+test("all four workspaces route through the same content insertion and recheck source authorization at insert time",()=>{
+ const base="frontend/app/components/role-portals/documents/";
+ for(const f of ["DocumentsWorkspace.tsx","LessonPlanEditor.tsx","QuestionPaperEditor.tsx"])assert.match(read(base+f),/reuseContext=/);
+ const rich=read(base+"RichDocumentEditor.tsx");assert.match(rich,/<DocumentReusePanel/);assert.match(rich,/onContentChange\(normalized\)===false/);assert.match(rich,/Duplicate block/);
+ const store=read("frontend/app/lib/documents/documentStore.ts");assert.match(store,/resolveReusableDocumentPart[\s\S]*?guard\(\)[\s\S]*?canReuseFrom[\s\S]*?sameReusablePart/);
+ const panel=read(base+"DocumentReusePanel.tsx");assert.match(panel,/liveQuery\(\(\)=>listReusableDocumentParts/);assert.match(panel,/resolveReusableDocumentPart/);assert.match(panel,/Refresh source/);
+ const workspace=read(base+"DocumentsWorkspace.tsx");assert.match(workspace,/exportCurrent\("preview",edit,"key"\)/);assert.match(workspace,/exportCurrent\("text",edit,"key"\)/);
+});

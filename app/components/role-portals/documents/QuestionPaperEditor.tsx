@@ -1,6 +1,11 @@
 "use client";
-import React,{useEffect,useMemo,useRef,useState} from "react";
-import {liveQuery} from "dexie";
+import React,{useRef,useState} from "react";
+import QuestionBankPanel from "./QuestionBankPanel";
+import QuestionOrganizer from "./QuestionOrganizer";
+import {appendReviewedBankQuestions,type BankQuestion} from "../../../lib/documents/question-bank-tools";
+import QuestionPastePanel from "./QuestionPastePanel";
+import type {PasteMode,PasteSection} from "../../../lib/documents/question-paste";
+import {appendApprovedImport,type ImportApproval} from "../../../lib/documents/question-import-review";
 import RichDocumentEditor from "./RichDocumentEditor";
 import ExamLayoutEditor from "./ExamLayoutEditor";
 import {DEFAULT_EXAM_LAYOUT,criterionTotal} from "../../../lib/documents/exam-layout";
@@ -8,24 +13,23 @@ import type {ExamBranding} from "../../../lib/documents/exam-branding";
 import WakDocumentEditor from "./WakDocumentEditor";
 import {QUESTION_TYPES,QUESTION_LABELS,MAX_QUESTIONS,MAX_SECTIONS,appendQuestion,changeQuestionType,choicesFor,copyQuestion,emptyQuestion,moveInList,optionLabel,paperReadiness,questionCount,questionReadiness,questionSetMarks,sectionAwardedMarks,optionalSectionIssue,validateQuestionSet,type Question,type QuestionSection,type QuestionSet,type QuestionType} from "../../../lib/documents/question-set";
 import {richPlainText} from "../../../lib/documents/rich-document";
-import {canAccessGroup,groupKey,sameGroup,sameTenant,type DocumentScope,type DocumentGroup,type Relations,type SchoolDocument} from "../../../lib/documents/document-model";
-import {listDocuments,refreshDocuments,type DocumentEntry} from "../../../lib/documents/documentStore";
+import {canAccessGroup,type DocumentScope,type DocumentGroup,type Relations} from "../../../lib/documents/document-model";
 
-type Props={school:string;branch:string;branding:ExamBranding;scope:DocumentScope;group:DocumentGroup;relations:Relations;currentDocumentId?:string;title:string;value:QuestionSet;onTitleChange:(v:string)=>void;onChange:(v:QuestionSet)=>void};
+type Props={school:string;branch:string;branding:ExamBranding;scope:DocumentScope;group:DocumentGroup;relations:Relations;currentDocumentId?:string;pageLayoutOverride?:boolean;title:string;value:QuestionSet;onTitleChange:(v:string)=>void;onChange:(v:QuestionSet)=>void;onPasteReviewChange?:(open:boolean)=>void};
 type EditField="instructions"|"sectionTitle"|"sectionInstructions"|"prompt"|"answer"|"topic"|"option"|"criterion";
-type Source={record:SchoolDocument;section:QuestionSection;question:Question;number:number};
 const id=()=>crypto.randomUUID();
 const summary=(q:Question)=>richPlainText(q.prompt).trim().replace(/\s+/g," ")||"Untitled question";
 const errorText=(error:unknown)=>error instanceof Error?error.message:"Unable to update questions.";
 
-export default function QuestionPaperEditor({school,branch,branding,scope,group,relations,currentDocumentId,title,value,onTitleChange,onChange}:Props){
+export default function QuestionPaperEditor({school,branch,branding,scope,group,relations,currentDocumentId,pageLayoutOverride,title,value,onTitleChange,onChange,onPasteReviewChange}:Props){
+ const [pasteOpen,setPasteOpen]=useState(false);
  const [layoutOpen,setLayoutOpen]=useState(false),[criterionIndex,setCriterionIndex]=useState(0);
  const bank=group.kind==="question_bank";
  const [sectionId,setSectionId]=useState(value.sections[0].id),[questionId,setQuestionId]=useState("");
  const [field,setField]=useState<EditField>("instructions"),[option,setOption]=useState(0),[newType,setNewType]=useState<QuestionType>("multiple_choice");
+ const [outlineOpen,setOutlineOpen]=useState(false);
  const [wakEnabled,setWakEnabled]=useState(false),[message,setMessage]=useState("");
- const [reuseOpen,setReuseOpen]=useState(false),[sourceSearch,setSourceSearch]=useState(""),[sourceKind,setSourceKind]=useState<"question_bank"|"test">("question_bank"),[sourceEntries,setSourceEntries]=useState<DocumentEntry[]>([]);
- const [refreshStatus,setRefreshStatus]=useState("");
+ const [reuseOpen,setReuseOpen]=useState(false),[organizeOpen,setOrganizeOpen]=useState(false);
  const setRef=useRef(value);setRef.current=value;
  const section=value.sections.find(s=>s.id===sectionId)??value.sections[0];
  const question=section.questions.find(q=>q.id===questionId);
@@ -33,34 +37,6 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
  const selectedOption=question?.type==="multiple_choice"?Math.min(option,question.options.length-1):0;
  const rubric=question?.rubric??[],selectedCriterion=Math.max(0,Math.min(criterionIndex,rubric.length-1));
  const access=canAccessGroup(scope,group,relations);
- const sourceGroup:DocumentGroup={classId:group.classId,subjectId:group.subjectId,kind:sourceKind};
- const sourceGroupId=groupKey(sourceGroup);
- const sourceAccess=canAccessGroup(scope,sourceGroup,relations);
-
- // Only request questions when the copy panel is open. Cached questions are
- // available immediately and an authorized refresh runs separately.
- useEffect(()=>{
-  setSourceEntries([]);setRefreshStatus("");
-  if(!reuseOpen||!sourceAccess)return;
-  let alive=true;
-  const subscription=liveQuery(()=>listDocuments(scope,sourceGroup)).subscribe({next:rows=>{if(alive)setSourceEntries(rows);},error:()=>{if(alive)setRefreshStatus("Could not read local questions.");}});
-  if(navigator.onLine)void refreshDocuments(scope,sourceGroup).catch(()=>{if(alive)setRefreshStatus("Could not refresh. Showing local questions.");});
-  return ()=>{alive=false;subscription.unsubscribe();};
- },[scope,sourceGroupId,reuseOpen,sourceAccess]);
- const sourceQuestions=useMemo(()=>{
-  if(!sourceAccess)return [];
-  const found:Source[]=[];
-  for(const entry of sourceEntries){
-   const r=entry.record;
-   if(entry.group!==sourceGroupId||!sameTenant(r,scope)||!sameGroup(r,sourceGroup)||r.id===currentDocumentId||r.isDeleted||r.archived||entry.issue||!r.questionSet)continue;
-   let number=0;
-   for(const section of r.questionSet.sections)for(const q of section.questions){
-    number++;
-    if([r.title,section.title,q.topic,QUESTION_LABELS[q.type],summary(q)].join(" ").toLowerCase().includes(sourceSearch.toLowerCase().trim()))found.push({record:r,section,question:q,number});
-   }
-  }
-  return found;
- },[sourceEntries,sourceGroupId,sourceSearch,sourceAccess,currentDocumentId,scope]);
  function commit(next:QuestionSet):boolean{
   if(!access){setMessage("This class subject is no longer available.");return false;}
   try{const normalized=validateQuestionSet(next);setRef.current=normalized;onChange(normalized);setMessage("");return true;}
@@ -105,9 +81,9 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
   const i=selectedOption;
   if(updateQuestion(q=>({...q,options:q.options.filter((_,j)=>j!==i),correctIndex:q.correctIndex===i?null:q.correctIndex!==null&&q.correctIndex>i?q.correctIndex-1:q.correctIndex})))setOption(Math.max(0,i-1));
  }
- function importQuestion(source:Source){
-  if(!sourceAccess||!sameTenant(source.record,scope)||!sameGroup(source.record,sourceGroup)||source.record.isDeleted||source.record.archived)return;
-  try{addQuestion(copyQuestion(source.question,id()));}catch(error){setMessage(errorText(error));}
+ function applyBank(rows:readonly BankQuestion[],target:string,approval:string){
+  try{const added=appendReviewedBankQuestions(setRef.current,target,rows,approval,id);if(!commit(added.set))return false;selectQuestion(target,added.firstId);setMessage("Copied "+added.count+" questions.");return true;}
+  catch(error){setMessage(errorText(error));return false;}
  }
  let number=0;
  const count=questionCount(value),readiness=paperReadiness(value);
@@ -128,33 +104,40 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
   else if(activeField==="criterion")updateQuestion(q=>({...q,rubric:(q.rubric??[]).map((r,i)=>i===selectedCriterion?{...r,description:v}:r)}));
   else if(activeField==="option")updateQuestion(q=>({...q,options:q.options.map((a,i)=>i===selectedOption?v:a)}));
  }
+ function closePaste(){setPasteOpen(false);onPasteReviewChange?.(false);setMessage("");}
+ function applyPaste(sections:PasteSection[],selected:ReadonlySet<string>,mode:PasteMode,approval:ImportApproval){
+  try{const added=appendApprovedImport(setRef.current,sections,selected,mode,section.id,approval,id);if(!commit(added.set))return false;selectQuestion(added.firstSectionId,added.firstQuestionId);closePaste();setMessage("Inserted "+added.count+" reviewed questions.");return true;}
+  catch(error){setMessage(errorText(error));return false;}
+ }
  const sharedWak={wakEnabled,onWakToggle:setWakEnabled,title,onTitleChange};
  return <div className="question-editor">
   <style>{css}</style>
+  {pasteOpen&&<><QuestionPastePanel destination={section.title||"Current section"} existing={value} destinationSectionId={section.id} onClose={closePaste} onApply={applyPaste}/>{message&&<div className="question-status" role="alert">{message}</div>}</>}
+  {reuseOpen&&<><QuestionBankPanel scope={scope} group={group} relations={relations} currentDocumentId={currentDocumentId} value={value} sectionId={section.id} onClose={()=>{setReuseOpen(false);onPasteReviewChange?.(false);}} onApply={applyBank}/>{message&&<div className="question-status" role="alert">{message}</div>}</>}
+  {organizeOpen&&<QuestionOrganizer value={value} onChange={next=>{if(!commit(next))return false;const moved=next.sections.find(s=>s.questions.some(q=>q.id===questionId));if(moved)setSectionId(moved.id);return true;}} onClose={()=>setOrganizeOpen(false)}/>}
+  <div hidden={pasteOpen||reuseOpen||organizeOpen} style={pasteOpen||reuseOpen||organizeOpen?{display:"none"}:undefined}>
   <div className="question-toolbar">
    <strong>{count} {count===1?"question":"questions"} · {questionSetMarks(value)} marks</strong>
    {!bank&&<label className="question-duration">Minutes<input type="number" min="1" max="1440" step="1" value={value.durationMinutes??""} placeholder="Optional" onChange={e=>{const v=e.target.value;commit({...setRef.current,durationMinutes:v===""?null:Number(v)});}}/></label>}
    <button type="button" className={activeField==="instructions"?"question-selected":""} onClick={()=>selectSection(section.id,"instructions")}>Instructions</button>
    <button type="button" onClick={addSection} disabled={value.sections.length>=MAX_SECTIONS}>+ Section</button>
-   {!bank&&<button type="button" className={layoutOpen?"question-selected":""} aria-expanded={layoutOpen} onClick={()=>{if(!layoutOpen&&!setRef.current.layout)commit({...setRef.current,layout:{...DEFAULT_EXAM_LAYOUT}});setLayoutOpen(v=>!v);}}>Paper layout</button>}
-   <button type="button" className={reuseOpen?"question-selected":""} aria-expanded={reuseOpen} onClick={()=>setReuseOpen(v=>!v)}>Copy questions</button>
+   {!bank&&<button type="button" className={layoutOpen?"question-selected":""} aria-expanded={layoutOpen} onClick={()=>{if(!layoutOpen&&!setRef.current.layout)commit({...setRef.current,layout:{...DEFAULT_EXAM_LAYOUT}});setLayoutOpen(v=>!v);}}>Paper template</button>}
+   <button type="button" className={reuseOpen?"question-selected":""} aria-expanded={reuseOpen} onClick={()=>{setWakEnabled(false);setMessage("");setReuseOpen(true);onPasteReviewChange?.(true);}}>Copy questions</button>
+   <button type="button" disabled={!access||!count} onClick={()=>{setWakEnabled(false);setOrganizeOpen(true);}}>Organize</button>
+   <button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>{setWakEnabled(false);setReuseOpen(false);setMessage("");setPasteOpen(true);onPasteReviewChange?.(true);}}>Import / paste questions</button>
   </div>
-  {layoutOpen&&!bank&&<ExamLayoutEditor value={value.layout??DEFAULT_EXAM_LAYOUT} onChange={layout=>commit({...setRef.current,layout})} school={school} branch={branch} branding={branding} title={title}/>}
+  {layoutOpen&&!bank&&<ExamLayoutEditor pageLayoutOverride={pageLayoutOverride} value={value.layout??DEFAULT_EXAM_LAYOUT} onChange={layout=>commit({...setRef.current,layout})} school={school} branch={branch} branding={branding} title={title}/>}
   {message&&<div className="question-status" role="status">{message}</div>}
   {!bank&&readiness&&count>0&&<small className="question-muted">{readiness} You can still save your work.</small>}
-  {reuseOpen&&<section className="question-reuse" aria-label="Copy questions from existing documents">
-   <div className="question-toolbar"><strong>Copy into {section.title||"current section"}</strong><button type="button" onClick={()=>setReuseOpen(false)}>Close</button></div>
-   <div className="question-toolbar"><button type="button" className={sourceKind==="question_bank"?"question-selected":""} onClick={()=>setSourceKind("question_bank")}>Question bank</button><button type="button" className={sourceKind==="test"?"question-selected":""} onClick={()=>setSourceKind("test")}>Saved tests</button><input aria-label="Search reusable questions" placeholder="Search questions or topics" value={sourceSearch} onChange={e=>setSourceSearch(e.target.value)}/></div>
-   {refreshStatus&&<small className="question-muted">{refreshStatus}</small>}
-   <div className="question-sources">{sourceQuestions.map(s=><article key={s.record.id+":"+s.question.id} className="question-source"><span><strong>{summary(s.question)}</strong><small>{s.record.title} · Q{s.number} · {QUESTION_LABELS[s.question.type]} · {s.question.marks} marks{s.question.topic?" · "+s.question.topic:""}</small></span><button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>importQuestion(s)}>+ Copy</button></article>)}
-   {!sourceQuestions.length&&<p className="question-muted">No matching saved questions for this class subject.</p>}</div>
-  </section>}
   <div className="question-layout">
    <aside className="question-list" aria-label="Sections and questions">
+    <button type="button" className="question-outline-toggle" aria-expanded={outlineOpen} aria-controls="question-outline-items" onClick={()=>setOutlineOpen(v=>!v)}>{outlineOpen?"Hide sections and questions":"Sections and questions"} {outlineOpen?"▴":"▾"}</button>
+    <div id="question-outline-items" className={"question-outline-items"+(outlineOpen?" is-open":"")}>
     {value.sections.map((s,i)=><section className="question-section" key={s.id}>
-     <button type="button" className={"question-section-head"+(section.id===s.id?" question-selected":"")} onClick={()=>selectSection(s.id)}><span>{s.title||"Section "+(i+1)}</span><small>{sectionAwardedMarks(s)} marks{!bank&&s.answerCount!=null?" · Answer "+s.answerCount:""}</small></button>
-     {s.questions.map(q=><button type="button" className={"question-row"+(question?.id===q.id?" question-selected":"")} key={q.id} onClick={()=>selectQuestion(s.id,q.id)}><span className="question-number">{++number}.</span><span><strong>{summary(q)}</strong><small>{QUESTION_LABELS[q.type]} · {q.marks}{questionReadiness(q)?" · Draft":""}</small></span></button>)}
+     <button type="button" className={"question-section-head"+(section.id===s.id?" question-selected":"")} onClick={()=>{selectSection(s.id);setOutlineOpen(false);}}><span>{s.title||"Section "+(i+1)}</span><small>{sectionAwardedMarks(s)} marks{!bank&&s.answerCount!=null?" · Answer "+s.answerCount:""}</small></button>
+     {s.questions.map(q=><button type="button" className={"question-row"+(question?.id===q.id?" question-selected":"")} key={q.id} onClick={()=>{selectQuestion(s.id,q.id);setOutlineOpen(false);}}><span className="question-number">{++number}.</span><span><strong>{summary(q)}</strong><small>{QUESTION_LABELS[q.type]} · {q.marks}{questionReadiness(q)?" · Draft":""}</small></span></button>)}
     </section>)}
+    </div>
     <div className="question-add"><select aria-label="New question type" value={newType} onChange={e=>setNewType(e.target.value as QuestionType)}>{QUESTION_TYPES.map(t=><option key={t} value={t}>{QUESTION_LABELS[t]}</option>)}</select><button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>addQuestion()}>+ Question</button></div>
    </aside>
    <section className="question-detail">
@@ -180,8 +163,9 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
     {question.type==="matching"&&activeField==="prompt"&&<small className="question-muted">Use a table for the two columns. Put the correct pairs in Answer notes.</small>}
     </>:activeField!=="instructions"&&<div className="question-toolbar question-fields"><button type="button" className={activeField==="sectionTitle"?"question-selected":""} onClick={()=>setField("sectionTitle")}>Section title</button><button type="button" className={activeField==="sectionInstructions"?"question-selected":""} onClick={()=>setField("sectionInstructions")}>Section instructions</button></div>}
     {!bank&&!question&&activeField!=="instructions"&&<div className="question-meta"><label>Questions to answer<input type="number" min={1} max={100} step={1} placeholder="All questions" value={section.answerCount??""} onChange={e=>{const v=e.target.value;updateSection(section.id,s=>({...s,answerCount:v===""?null:Number(v)}));}}/></label><small className="question-muted">{optionalSectionIssue(section)||"Leave blank to require every question. Alternatives must carry equal marks."}</small></div>}
-    {question&&activeField==="prompt"?<RichDocumentEditor key={question.id} {...sharedWak} body={richPlainText(question.prompt)} content={question.prompt} bodyLabel="Question" onContentChange={prompt=>updateQuestion(q=>({...q,prompt}))}/>:<WakDocumentEditor {...sharedWak} body={text} bodyLabel={label} bodyIdentity={[section.id,question?.id??"",activeField,selectedOption,selectedCriterion].join(":")} bodyMaxLength={max} bodyRows={activeField==="answer"||activeField==="instructions"||activeField==="sectionInstructions"?6:3} onBodyChange={updateText}/>}
+    {question&&activeField==="prompt"?<RichDocumentEditor key={question.id} reuseContext={{scope,group,relations,currentDocumentId}} {...sharedWak} body={richPlainText(question.prompt)} content={question.prompt} bodyLabel="Question" onContentChange={prompt=>updateQuestion(q=>({...q,prompt}))}/>:<WakDocumentEditor {...sharedWak} body={text} bodyLabel={label} bodyIdentity={[section.id,question?.id??"",activeField,selectedOption,selectedCriterion].join(":")} bodyMaxLength={max} bodyRows={activeField==="answer"||activeField==="instructions"||activeField==="sectionInstructions"?6:3} onBodyChange={updateText}/>}
    </section>
+  </div>
   </div>
  </div>;
 }
@@ -191,6 +175,7 @@ const css=`
 .question-toolbar input{flex:1;width:auto;min-width:100px;padding:7px}.question-toolbar .question-duration{flex-direction:row;margin:0;align-items:center;gap:5px}.question-duration input{width:91px;min-width:0}
 .question-editor .question-selected{border-color:var(--primary-color,#8a38cb)!important;background:color-mix(in srgb,var(--primary-color,#8a38cb) 13%,var(--surface,#fff))!important}
 .question-layout{display:grid;grid-template-columns:minmax(170px,.64fr) minmax(0,1.8fr);gap:10px;align-items:start}.question-list,.question-detail{min-width:0}
+.question-editor .question-outline-toggle{display:none}.question-outline-items{min-width:0}
 .question-section{border:1px solid var(--border,#d4dae3);border-radius:9px;overflow:hidden;margin-bottom:7px}.question-editor .question-section-head{border-radius:0;display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;border:0;gap:4px}
 .question-editor .question-row{display:flex;width:100%;text-align:left;align-items:flex-start;border:0;border-radius:0;border-top:1px solid var(--border,#ddd);gap:6px;padding:9px 6px}
 .question-row span:last-child,.question-source span{min-width:0;flex:1;text-align:left}.question-row strong,.question-source strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
@@ -200,5 +185,5 @@ const css=`
 .question-fields{border-bottom:1px solid var(--border,#d4dae3);padding-bottom:6px}.question-muted{font-size:12px;color:var(--muted,#64748b)}.question-status{padding:8px;background:color-mix(in srgb,var(--primary-color,#8a38cb) 12%,var(--surface,#fff));font-size:12px;border-radius:7px;margin:6px 0}
 .question-reuse{padding:9px;border:1px solid var(--border,#d4dae3);border-radius:9px;margin:8px 0}.question-sources{max-height:230px;overflow:auto;display:grid;gap:5px}.question-source{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border,#d4dae3);padding:5px 0}
 @media(max-width:1120px){.question-detail .rich-layout{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:820px){.question-layout{grid-template-columns:1fr}.question-list{max-height:300px;overflow:auto}.question-add{grid-template-columns:minmax(0,1fr) auto;position:sticky;bottom:0;background:var(--surface,#fff);padding:3px}.question-meta{grid-template-columns:minmax(0,1fr) minmax(80px,.5fr)}}
+@media(max-width:820px){.question-layout{grid-template-columns:1fr}.question-list{min-width:0}.question-editor .question-outline-toggle{display:block;width:100%;text-align:left;margin-bottom:5px}.question-outline-items:not(.is-open){display:none}.question-outline-items.is-open{max-height:240px;overflow:auto}.question-add{grid-template-columns:minmax(0,1fr) auto;position:static;background:var(--surface,#fff);padding:3px}.question-meta{grid-template-columns:minmax(0,1fr) minmax(80px,.5fr)}}
 `;

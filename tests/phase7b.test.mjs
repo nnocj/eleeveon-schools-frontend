@@ -87,14 +87,14 @@ test("both portals use the existing toolbar and route-specific academic dependen
  assert.match(read("frontend/app/components/role-portals/shell/RolePortalShellContent.tsx"),/tab === "documentsWorkspace".*"classes".*"classSubjects".*"academicPeriods"/);
 });
 test("cumulative manifest has all previous files, new selected overlay, and no schema change or build",()=>{
- const m=JSON.parse(read("manifest-phase7j.json"));
- assert.equal(m.phase,"7J");assert.equal(m.files.length,92);assert.equal(m.backendFiles.length,13);
- assert.equal(m.documentsPaths.length,24);assert.equal(m.documentsBackendPaths.length,10);
+ const m=JSON.parse(read("manifest-phase8g4.json"));
+ assert.equal(m.phase,"8G.4");assert.equal(m.files.length,115);assert.equal(m.backendFiles.length,14);
+ assert.equal(m.documentsPaths.length,47);assert.equal(m.documentsBackendPaths.length,11);
  for(const [folder,all] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of all){
   assert.equal(f.targetHash,createHash("sha256").update(read(folder+"/"+f.path).replace(/\r\n?/g,"\n")).digest("hex"),f.path);
   assert.doesNotMatch(f.path,/schema\.prisma|migrations\//);
  }
- const push=read("Apply-and-Push-Phase7J.ps1"),apply=read("Apply-Phase7J.ps1");
+ const push=read("Apply-and-Push-Phase8G4.ps1"),apply=read("Apply-Phase8G4.ps1");
  assert.match(push,/\$DocumentsOnly/);assert.match(apply,/\$manifest.documentsBackendPaths/);
  assert.doesNotMatch(push,/(npm|pnpm|yarn)\s+(run\s+)?build|prisma\s+(migrate|generate)/i);
 });

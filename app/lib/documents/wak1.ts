@@ -134,3 +134,14 @@ export function wakDockGeometry(viewport:{width:number;height:number;offsetTop?:
  const availableHeight=visibleHeight-height;
  return {width,left,viewportTop,height,availableHeight,top:viewportTop+availableHeight};
 }
+
+
+// The dock sits outside the role shell. Reserve only the part of its
+// height that actually overlaps the shell's scrolling viewport.
+export function wakWorkspaceInsets(pane:{top:number;bottom:number},dockTop:number,viewportTop=0){
+ const paneHeight=Math.max(0,pane.bottom-pane.top);
+ return {
+  inset:Math.max(0,Math.min(paneHeight,pane.bottom-dockTop)),
+  available:Math.max(0,Math.min(pane.bottom,dockTop)-Math.max(pane.top,viewportTop)),
+ };
+}

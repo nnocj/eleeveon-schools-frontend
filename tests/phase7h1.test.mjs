@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const show=read("frontend/app/components/marketing/PremiumSchoolsShowcase.tsx");
 const page=read("frontend/app/page.tsx");
 const css=read("frontend/app/components/marketing/premium-schools.css");
-const m=JSON.parse(read("manifest-phase7j.json"));
+const m=JSON.parse(read("manifest-phase8g4.json"));
 const start=show.indexOf("function growthScenario("),end=show.indexOf("function GrowthStory(");
 const calculate=Function(stripTypeScriptTypes(show.slice(start,end))+";return growthScenario;")();
 test("growth scenario calculates illustrative gross fees in cents",()=>{
@@ -45,12 +45,12 @@ test("growth and confidence are integrated alongside previous marketing sections
  assert.match(css,/@media\(max-width:400px\)\{\.ps-growth-inputs\{grid-template-columns:minmax\(0,1fr\)/);
 });
 test("website-only selector retains the three earlier marketing files",()=>{
- assert.equal(m.phase,"7J");
+ assert.equal(m.phase,"8G.4");
  assert.equal(m.websitePaths.length,3);
  assert.ok(m.includes.includes("7H.1"));
  assert.ok(m.websitePaths.every(p=>m.files.some(f=>f.path===p)));
- assert.equal(m.backendFiles.length,13);
- assert.equal(m.files.length,92);
- assert.match(read("Apply-Phase7J.ps1"),/if \(!\$WebsiteOnly -and \$backendEntries.Count -gt 0\)/);
- assert.match(read("Apply-and-Push-Phase7J.ps1"),/if \(@\(\$backendPaths\).Count -gt 0\)/);
+ assert.equal(m.backendFiles.length,14);
+ assert.equal(m.files.length,115);
+ assert.match(read("Apply-Phase8G4.ps1"),/if \(!\$WebsiteOnly -and \$backendEntries.Count -gt 0\)/);
+ assert.match(read("Apply-and-Push-Phase8G4.ps1"),/if \(@\(\$backendPaths\).Count -gt 0\)/);
 });

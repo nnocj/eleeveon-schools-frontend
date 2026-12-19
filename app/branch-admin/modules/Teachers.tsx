@@ -1,5 +1,8 @@
 "use client";
 
+import ProfilePhotoReview from "./ProfilePhotoReview";
+import { verifyPhotoChoice, type PhotoChoice } from "../../lib/media/photoReview";
+
 
 /**
  * app/branch-admin/modules/Teachers.tsx
@@ -231,6 +234,7 @@ function selectedWorkspaceBranchId(args: {
 }
 
 type FormState = {
+  reviewedPhoto?: PhotoChoice;
   id?: string;
   organizationId: string;
   fullName: string;
@@ -1278,6 +1282,7 @@ export default function TeachersPage() {
       updateForm({
         [field]: result.previewUrl,
         [`${field}MediaId`]: uploadedAssetId,
+        ...(field === "photo" ? { reviewedPhoto: undefined } : {}),
       } as Partial<FormState>);
 
       showToast(
@@ -1525,6 +1530,19 @@ export default function TeachersPage() {
       const existing = form.id
         ? rows.find((row: any) => sameId(row.id, form.id))
         : undefined;
+      const review = form.reviewedPhoto;
+      if (review && (!existing || !form.id || !form.photoMediaId || uploadedMediaAssetIds.current.photo ||
+          existing.version !== review.personVersion || existing.updatedAt !== review.personTime)) {
+        throw new Error("The profile changed during photo review. Reopen it before saving.");
+      }
+      const expectedPhotoOwner = review ? await verifyPhotoChoice({
+        accountId, schoolId, branchId, ownerTable: "teachers", ownerId: String(form.id),
+        reference: String(form.photoMediaId),
+      }, review, "link") : undefined;
+      if (review && (String(existing?.email || "").trim() !== form.email.trim() ||
+          String(existing?.phone || "").trim() !== form.phone.trim())) {
+        throw new Error("Save contact changes separately from a photo repair.");
+      }
       const linked = form.id ? teacherAccessContacts[idOf(form.id)] : undefined;
       if (linked?.userId &&
           (safeLower(linked.email) !== safeLower(form.email) ||
@@ -1552,8 +1570,8 @@ export default function TeachersPage() {
         fullName: form.fullName.trim(),
         gender: form.gender.trim() || undefined,
         age: form.age === "" ? undefined : Number(form.age),
-        photo: safeRecordMediaValue(form.photo),
-        photoMediaId: form.photoMediaId || undefined,
+        photo: review ? undefined : safeRecordMediaValue(form.photo),
+        photoMediaId: review?.assetId || form.photoMediaId || undefined,
         coverPhoto: safeRecordMediaValue(form.coverPhoto),
         coverPhotoMediaId: form.coverPhotoMediaId || undefined,
         email: form.email.trim() || undefined,
@@ -1592,7 +1610,7 @@ export default function TeachersPage() {
 
       const savedTeacher =
         form.id && existing
-          ? await updateLocal("teachers", String(form.id), payload)
+          ? await updateLocal("teachers", String(form.id), payload, expectedPhotoOwner)
           : await createLocal("teachers", payload as unknown as Teacher);
 
       const savedTeacherId = savedEntityId(
@@ -1664,6 +1682,7 @@ export default function TeachersPage() {
           {
             photoMediaId:
               committedPhotoId ||
+              review?.assetId ||
               form.photoMediaId ||
               existing?.photoMediaId ||
               undefined,
@@ -1677,7 +1696,7 @@ export default function TeachersPage() {
               form.signatureMediaId ||
               existing?.signatureMediaId ||
               undefined,
-            photo: safeRecordMediaValue(existing?.photo),
+            photo: review ? undefined : safeRecordMediaValue(existing?.photo),
             coverPhoto: safeRecordMediaValue(existing?.coverPhoto),
             signature: safeRecordMediaValue(existing?.signature),
           } as Partial<Teacher>,
@@ -2050,6 +2069,13 @@ export default function TeachersPage() {
         <BranchViewportPortal themeSourceClass=".ba-page" onEscape={() => setModalOpen(false)}>
         <TeacherModal
           form={form}
+          photoReview={authenticated && form.id && accountId && schoolId && branchId && form.photoMediaId &&
+            !uploadedMediaAssetIds.current.photo && db.name === "EleeveonDB" ? (
+            <ProfilePhotoReview key={JSON.stringify([accountId,schoolId,branchId,form.id,form.photoMediaId])}
+              accountId={accountId} schoolId={schoolId} branchId={branchId} ownerTable="teachers"
+              ownerId={form.id} reference={form.photoMediaId} saving={saving}
+              selected={form.reviewedPhoto} onSelect={reviewedPhoto=>updateForm({ reviewedPhoto })}/>
+          ) : null}
           saving={saving}
           organizations={organizations}
           setModalOpen={setModalOpen}
@@ -2577,6 +2603,7 @@ function TableView({
 
 function TeacherModal({
   form,
+  photoReview,
   saving,
   organizations,
   setModalOpen,
@@ -2587,6 +2614,7 @@ function TeacherModal({
   save,
 }: {
   form: FormState;
+  photoReview?: React.ReactNode;
   saving: boolean;
   organizations: Organization[];
   setModalOpen: (open: boolean) => void;
@@ -3013,6 +3041,7 @@ function TeacherModal({
         </section>
         <section className="ba-form-section">
           <h3>Photos</h3>
+          {photoReview}
           <div className="ba-form two">
             <label>
               <span>Teacher Photo</span>
@@ -3040,9 +3069,9 @@ function TeacherModal({
                 Upload from files or take a quick camera photo. The image is
                 optimized and saved as a media asset.
               </small>
-              {form.photo && (
+              {(form.reviewedPhoto?.src || form.photo) && (
                 <img
-                  src={form.photo}
+                  src={form.reviewedPhoto?.src || form.photo}
                   alt="Teacher preview"
                   className="ba-preview-photo"
                 />

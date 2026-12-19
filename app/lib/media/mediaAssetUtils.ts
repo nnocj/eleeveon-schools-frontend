@@ -46,6 +46,7 @@
  */
 
 import { db } from "../db";
+import { isProfilePhoto, samePhotoOwner } from "./profilePhotoSync";
 import { createLocal, updateLocal } from "../sync/syncUtils";
 import { getDeviceId } from "../sync/syncConfig";
 import {
@@ -1188,6 +1189,7 @@ export async function getMediaObjectUrl(assetId?: string | null) {
     return "";
   }
 
+  if (isProfilePhoto(asset)) return resolveMediaAssetUrl(asset);
   if (asset?.publicUrl) return asset.publicUrl;
   if (asset?.remoteUrl) return asset.remoteUrl;
 
@@ -1260,6 +1262,20 @@ export async function resolveOwnerMediaUrl(params: {
   fieldKey: string;
   fallbackAssetId?: string | null;
 }) {
+  if (isProfilePhoto(params) && params.ownerId && params.accountId) {
+    const expectedId = cleanString(params.fallbackAssetId);
+    // For photos the owner's explicit media UUID takes priority over a
+    // different upload with a higher version counter.
+    if (expectedId) {
+      const expected = await getMediaAsset(expectedId);
+      if (expected) {
+        if (expected.isDeleted || expected.active === false || !samePhotoOwner(expected, params)) return "";
+        return resolveMediaAssetUrl(expected);
+      }
+    }
+    const owned = await getOwnerFieldMediaAsset(params);
+    return samePhotoOwner(owned, params) ? resolveMediaAssetUrl(owned) : "";
+  }
   const ownedAsset = await getOwnerFieldMediaAsset({
     accountId: params.accountId,
     ownerTable: params.ownerTable,

@@ -17,6 +17,7 @@
  */
 
 import { db } from "../db";
+import { isSeparateMediaRecord, localPhotoFields } from "../media/profilePhotoSync";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 
 import {
@@ -487,6 +488,9 @@ async function findExistingRecord(
   const permanentId = clean(
     record.localId || record.entityId || record.payload?.id || record.id,
   );
+  if (tableName === "mediaAssets" && permanentId && isSeparateMediaRecord(record)) {
+    return (await table.get(permanentId)) ?? null;
+  }
   const direct = await findById(table, permanentId);
   if (direct) return direct;
 
@@ -593,7 +597,9 @@ async function applyLocalFirstRecord(
     return false;
   }
 
-  await table.put(incoming);
+  await table.put(record.tableName === "mediaAssets"
+    ? { ...incoming, ...localPhotoFields(existing, incoming) }
+    : incoming);
   return true;
 }
 

@@ -1,5 +1,6 @@
 /** Canonical permanent-ID media ownership and URL resolution. */
 import { db } from "../db";
+import { isProfilePhoto, photoPreview } from "./profilePhotoSync";
 
 /**
  * Shared Portal Highlight media ownership contract.
@@ -370,6 +371,38 @@ function normalizeMediaRemoteUrl(
 }
 
 
+// Never use a different asset's numeric local pointer. Other devices may
+// have the same auto-increment value, but their account + asset ID must match.
+async function devicePhoto(asset: any): Promise<string> {
+  if (!asset.id || !asset.accountId || !asset.ownerId) return "";
+  const preview = photoPreview(asset.previewDataUrl);
+  if (preview) return preview;
+  const matches = (b: any) => Boolean(b && !b.isDeleted && b.active !== false
+    && b.accountId === asset.accountId && b.assetId === asset.id
+    && (!b.schoolId || !asset.schoolId || b.schoolId === asset.schoolId)
+    && (!b.branchId || !asset.branchId || b.branchId === asset.branchId));
+  let row: any = null;
+  if (Number.isSafeInteger(asset.localBlobId) && asset.localBlobId > 0) {
+    row = await db.mediaBlobs.get(asset.localBlobId).catch(() => null);
+  }
+  if (!matches(row)) {
+    row = await db.mediaBlobs.where("assetId").equals(asset.id)
+      .filter(matches).first().catch(() => null);
+  }
+  if (!matches(row)) return "";
+  const file = row.blob instanceof Blob ? row.blob : row.arrayBuffer
+    ? new Blob([row.arrayBuffer],{ type: row.mimeType || asset.mimeType || "image/webp" }) : null;
+  if (!file || !file.size || !/^image\/(?:png|jpeg|webp|gif|avif)$/i.test(file.type)) return "";
+  // The existing card views share previews. A stable data URL avoids revoking
+  // a blob URL in one view while another is still displaying it.
+  return new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(photoPreview(reader.result));
+    reader.onabort = reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
 export async function resolveMediaAssetUrl(asset: any): Promise<string> {
   if (!asset || asset.isDeleted || asset.active === false) {
     return "";
@@ -382,6 +415,11 @@ export async function resolveMediaAssetUrl(asset: any): Promise<string> {
       asset.storageUrl ||
       asset.downloadUrl
   );
+
+  if (isProfilePhoto(asset)) {
+    const local = await devicePhoto(asset).catch(() => "");
+    return local || remote || photoPreview(asset.thumbnailDataUrl);
+  }
 
   if (remote) {
     return remote;

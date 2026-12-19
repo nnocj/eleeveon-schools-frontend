@@ -1,5 +1,8 @@
 "use client";
 
+import ProfilePhotoReview from "./ProfilePhotoReview";
+import { verifyPhotoChoice, type PhotoChoice } from "../../lib/media/photoReview";
+
 
 /**
  * app/branch-admin/modules/Students.tsx
@@ -293,6 +296,7 @@ function selectedWorkspaceBranchId(args: {
 }
 
 type FormState = {
+  reviewedPhoto?: PhotoChoice;
   id?: string;
   organizationId: string;
   currentClassId: string;
@@ -1662,6 +1666,7 @@ export default function StudentsPage() {
       updateForm({
         [field]: result.previewUrl,
         [`${field}MediaId`]: uploadedAssetId,
+        ...(field === "photo" ? { reviewedPhoto: undefined } : {}),
       } as Partial<FormState>);
 
       showToast(
@@ -2585,6 +2590,15 @@ export default function StudentsPage() {
         ? await resolveAdmissionNumber({ accountId, schoolId, branchId, supplied: form.admissionNumber })
         : { admissionNumber: form.admissionNumber.trim() || undefined, provisional: false };
 
+      const review = form.reviewedPhoto;
+      if (review && (!existing || !form.id || !form.photoMediaId || uploadedMediaAssetIds.current.photo ||
+          existing.version !== review.personVersion || existing.updatedAt !== review.personTime)) {
+        throw new Error("The profile changed during photo review. Reopen it before saving.");
+      }
+      const expectedPhotoOwner = review ? await verifyPhotoChoice({
+        accountId, schoolId, branchId, ownerTable: "students", ownerId: String(form.id),
+        reference: String(form.photoMediaId),
+      }, review, "link") : undefined;
       const payload: Partial<Student> = {
         accountId,
         schoolId: schoolId,
@@ -2610,8 +2624,8 @@ export default function StudentsPage() {
         gender: form.gender.trim() || undefined,
         age: form.dateOfBirth ? ageFromBirthDate(form.dateOfBirth) : (form.age === "" ? undefined : Number(form.age)),
         dateOfBirth: form.dateOfBirth || undefined,
-        photo: safeRecordMediaValue(form.photo),
-        photoMediaId: form.photoMediaId || undefined,
+        photo: review ? undefined : safeRecordMediaValue(form.photo),
+        photoMediaId: review?.assetId || form.photoMediaId || undefined,
         coverPhoto: safeRecordMediaValue(form.coverPhoto),
         coverPhotoMediaId: form.coverPhotoMediaId || undefined,
         parentName: form.parentName.trim() || undefined,
@@ -2652,6 +2666,7 @@ export default function StudentsPage() {
               "students",
               String(form.id),
               payload,
+              expectedPhotoOwner,
             )
           : independentAdmission
             ? await createIndependentStudentWithAdmission({ accountId, schoolId, branchId, supplied: form.admissionNumber, student: payload })
@@ -2736,6 +2751,7 @@ export default function StudentsPage() {
           {
             photoMediaId:
               committedPhotoId ||
+              review?.assetId ||
               form.photoMediaId ||
               existing?.photoMediaId ||
               undefined,
@@ -2750,7 +2766,7 @@ export default function StudentsPage() {
              * data/blob preview strings in the student sync record.
              */
             photo:
-              safeRecordMediaValue(
+              review ? undefined : safeRecordMediaValue(
                 existing?.photo,
               ),
             coverPhoto:
@@ -3678,6 +3694,13 @@ export default function StudentsPage() {
       {modalOpen && (
         <StudentModal
           form={form}
+          photoReview={authenticated && form.id && accountId && schoolId && branchId && form.photoMediaId &&
+            !uploadedMediaAssetIds.current.photo && db.name === "EleeveonDB" ? (
+            <ProfilePhotoReview key={JSON.stringify([accountId,schoolId,branchId,form.id,form.photoMediaId])}
+              accountId={accountId} schoolId={schoolId} branchId={branchId} ownerTable="students"
+              ownerId={form.id} reference={form.photoMediaId} saving={saving}
+              selected={form.reviewedPhoto} onSelect={reviewedPhoto=>updateForm({ reviewedPhoto })}/>
+          ) : null}
           saving={saving}
           classes={classes}
           organizations={organizations}
@@ -4423,6 +4446,7 @@ function TableView({
 
 function StudentModal({
   form,
+  photoReview,
   saving,
   classes,
   organizations,
@@ -4437,6 +4461,7 @@ function StudentModal({
   save,
 }: {
   form: FormState;
+  photoReview?: React.ReactNode;
   saving: boolean;
   classes: Class[];
   organizations: Organization[];
@@ -4975,6 +5000,7 @@ function StudentModal({
 
         <section className="ba-form-section">
           <h3>Photos</h3>
+          {photoReview}
           <div className="ba-form two">
             <label>
               <span>Student Photo</span>
@@ -5003,9 +5029,9 @@ function StudentModal({
                 Upload from files or take a quick camera photo. The image is
                 optimized and saved as a media asset.
               </small>
-              {form.photo && (
+              {(form.reviewedPhoto?.src || form.photo) && (
                 <img
-                  src={form.photo}
+                  src={form.reviewedPhoto?.src || form.photo}
                   alt="Student preview"
                   className="ba-preview-photo"
                 />

@@ -29,6 +29,7 @@
  */
 
 import { db } from "../db";
+import { isSeparateMediaRecord } from "../media/profilePhotoSync";
 import { assertLocalRecordAccount } from "./localAccountGuard";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 
@@ -180,6 +181,8 @@ async function findExistingMediaAsset(table: any, record: any) {
   const payload = record.payload || {};
   const localId = String(record.localId || payload.id || "").trim();
   const accountId = String(record.accountId || payload.accountId || "").trim();
+  // A delayed deletion for a different UUID must never replace today's photo.
+  if (localId && isSeparateMediaRecord(record)) return (await table.get(localId)) ?? null;
   const byId = await findById(table, localId);
   if (byId && String(byId.accountId || "") === accountId) return byId;
 

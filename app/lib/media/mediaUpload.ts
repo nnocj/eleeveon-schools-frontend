@@ -36,11 +36,13 @@
  */
 
 import { db } from "../db";
+import { verifyPhotoChoice, type PhotoChoice } from "./photoReview";
 import { renewAccessToken } from "../auth/renewAccessToken";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 
 import {
   getApiBaseUrl,
+  getAccountId,
   getAuthToken,
 } from "../sync/syncConfig";
 
@@ -351,6 +353,11 @@ async function blobForAsset(
     }
   }
 
+  if (asset.fieldKey==="photo" && (asset.ownerTable==="students" || asset.ownerTable==="teachers") &&
+      row && (row.accountId!==asset.accountId || row.assetId!==asset.id ||
+      (asset.schoolId && row.schoolId && asset.schoolId!==row.schoolId) ||
+      (asset.branchId && row.branchId && asset.branchId!==row.branchId))) return null;
+
   if (
     !row ||
     row.isDeleted ||
@@ -471,7 +478,14 @@ function appendOptionalField(
 
 export async function uploadMediaAsset(
   assetId: string,
+  manual?: PhotoChoice,
 ): Promise<MediaUploadResult> {
+  if (manual) {
+    if (manual.assetId !== assetId || queued.has(assetId) || activeFlush) {
+      throw new Error("Wait for pending media uploads to finish.");
+    }
+    await verifyPhotoChoice(manual.scope, manual, "retry");
+  }
   const id =
     String(
       assetId || "",
@@ -509,6 +523,14 @@ export async function uploadMediaAsset(
     return {
       skipped: true,
     };
+  }
+
+  if (manual && (asset.version !== manual.assetVersion || asset.updatedAt !== manual.assetTime ||
+      asset.accountId !== manual.scope.accountId || asset.ownerId !== manual.scope.ownerId ||
+      asset.ownerTable !== manual.scope.ownerTable || asset.fieldKey !== "photo" ||
+      asset.schoolId !== manual.scope.schoolId || asset.branchId !== manual.scope.branchId ||
+      !isSessionGenerationCurrent(manual.generation) || getAccountId() !== manual.scope.accountId)) {
+    throw new Error("The selected photo changed. Reopen the profile.");
   }
 
   const existingRemote =
@@ -644,7 +666,7 @@ export async function uploadMediaAsset(
     );
   }
 
-  await updateLocal(
+  const started = await updateLocal(
     "mediaAssets" as any,
     id,
     {
@@ -656,8 +678,13 @@ export async function uploadMediaAsset(
         new Date()
           .toISOString(),
     } as any,
+    manual ? { version:manual.assetVersion, updatedAt:manual.assetTime, ownerId:manual.scope.ownerId,
+      ownerTable:manual.scope.ownerTable, fieldKey:"photo", accountId:manual.scope.accountId,
+      schoolId:manual.scope.schoolId, branchId:manual.scope.branchId } : undefined,
   );
 
+  if (manual && (!started || !isSessionGenerationCurrent(manual.generation) ||
+      getAccountId()!==manual.scope.accountId)) throw new Error("Session changed during photo review.");
   const form =
     new FormData();
 
@@ -830,6 +857,9 @@ export async function uploadMediaAsset(
       );
     }
 
+    if (manual && (!isSessionGenerationCurrent(manual.generation) || getAccountId()!==manual.scope.accountId)) {
+      throw new Error("Session changed before finishing the upload.");
+    }
     const uploadedAt =
       new Date()
         .toISOString();
@@ -880,6 +910,7 @@ export async function uploadMediaAsset(
   } catch (
     error: any
   ) {
+    if (manual && (!isSessionGenerationCurrent(manual.generation) || getAccountId()!==manual.scope.accountId)) throw error;
     const message =
       error?.message ||
       String(

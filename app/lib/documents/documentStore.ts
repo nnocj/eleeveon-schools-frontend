@@ -194,10 +194,10 @@ export async function saveLocalDocument(scope:DocumentScope,actorId:string,group
 const locks=new Map<string,Promise<unknown>>();
 function exclusive<T>(scope:DocumentScope,work:()=>Promise<T>):Promise<T>{
  const key=scopeKey(scope), previous=locks.get(key)??Promise.resolve();
- const next=previous.catch(()=>{}).then(()=>{
+ const next=previous.catch(()=>{}).then(async ():Promise<T>=>{
   // Web Locks serialises this membership across tabs when supported.
   const manager=typeof navigator!=="undefined"?navigator.locks:undefined;
-  return manager?manager.request("eleeveon-documents:"+key,{mode:"exclusive"},work):work();
+  return manager?await manager.request("eleeveon-documents:"+key,{mode:"exclusive"},work):await work();
  });
  locks.set(key,next);
  void next.finally(()=>{if(locks.get(key)===next)locks.delete(key);}).catch(()=>{});

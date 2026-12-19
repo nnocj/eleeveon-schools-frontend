@@ -92,6 +92,6 @@ test("new editor follows current scope, uses WAK, and includes backward-compatib
  assert.match(editor,/ExamLayoutEditor/);assert.match(editor,/Questions to answer/);assert.match(editor,/Marking criterion/);assert.match(editor,/<WakDocumentEditor/);
  assert.match(workspace,/examBrandingFromRows/);assert.match(workspace,/exportCurrent\("preview"\)/);
  assert.match(store,/examFormatVerified=capability.examFormatVersion===EXAM_FORMAT_VERSION/);assert.match(service,/examFormatVersion:EXAM_FORMAT_VERSION/);
- const m=JSON.parse(read("manifest-phase8g4.json"));assert.equal(m.examPaths.length,32);assert.equal(m.examBackendPaths.length,5);assert.ok(m.includes.includes("7F"));
- for(const [folder,entries] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of entries)assert.equal(f.targetHash,createHash("sha256").update(read(folder+"/"+f.path).replace(/\r\n?/g,"\n")).digest("hex"),f.path);
+ const m=JSON.parse(read("manifest-phase8k3.json"));assert.equal(m.examPaths.length,252);assert.equal(m.examBackendPaths.length,5);assert.ok(m.includes.includes("7F"));
+ for(const [folder,entries] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of entries)assert.equal(f.targetHash,createHash("sha256").update(f.binary?readFileSync(new URL("../"+folder+"/"+f.path,import.meta.url)):read(folder+"/"+f.path).replace(/\r\n?/g,"\n").replace(/^\uFEFF/,"")).digest("hex"),f.path);
 });

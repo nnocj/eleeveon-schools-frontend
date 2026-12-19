@@ -1,4 +1,5 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
  * Eleeveon Schools — Term Fees & Requirements, V1.
@@ -1143,19 +1144,12 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
         {!openedNoticeClass ? <>
           <div className="ef-class-browser-caption">{currentAcademicContext.structureName} · {currentAcademicContext.periodName}</div>
           <p className="ef-scope-guide">Use <strong>+</strong> to prepare another term.</p>
-          <div className="ef-class-browser" aria-label="Term notice classes">
+          <WorkspacePickerGrid label="Term notice classes">
             {classes.filter(row => !query.trim() || `${row.name} ${row.code || ""}`.toLowerCase().includes(query.toLowerCase())).map(row => {
-              const classNotice = getNoticeForPeriod(row.id, currentAcademicContext.periodId, currentAcademicContext.structureId);
-              return <button key={row.id} type="button" className="ef-class-card" onClick={() => openCurrentClass(row.id)}>
-                <span className="ef-class-card-mark">{row.name.slice(0,1).toUpperCase()}</span>
-                <span className="ef-class-card-main"><strong>{row.name}</strong></span>
-                <span className={`ef-class-card-status ${classNotice?.items?.length ? "configured" : "draft"}`}>
-                  <i />{hasClassNotice(classNotice) ? "Prepared" : classNotice?.items?.length ? "Student notices" : "Not prepared"}
-                </span>
-                <span aria-hidden="true" className="ef-class-card-arrow">›</span>
-              </button>;
+              const classNotice=getNoticeForPeriod(row.id,currentAcademicContext.periodId,currentAcademicContext.structureId);
+              return <WorkspacePickerCard key={row.id} kind="class" title={row.name} detail={`${studentsForClass(row.id).length} student(s)`} note={hasClassNotice(classNotice)?"Prepared":classNotice?.items?.length?"Student notices":"Not prepared"} status={hasClassNotice(classNotice)?"green":"orange"} onOpen={()=>openCurrentClass(row.id)}/>;
             })}
-          </div>
+          </WorkspacePickerGrid>
           {!classes.length && <div className="ef-empty">Create classes in Setup before preparing term notices.</div>}
         </> : <>
         <div className="ef-class-detail-top">
@@ -1177,7 +1171,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       {section === "tracking" && <>
         {!openedTrackingClass ? <>
           <div className="ef-class-browser-caption">{currentAcademicContext.structureName} · {currentAcademicContext.periodName}</div>
-          <div className="ef-class-browser" aria-label="Fee tracking classes">
+          <WorkspacePickerGrid label="Fee tracking classes">
             {classes.filter(row => !query.trim() || `${row.name} ${row.code || ""}`.toLowerCase().includes(query.toLowerCase().trim())).map(row => {
               const classStudents = studentsForClass(row.id);
               const currentInvoices = invoices.filter(inv =>
@@ -1188,18 +1182,9 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
               );
               const issuedStudentIds = new Set(currentInvoices.map(inv => inv.studentId));
               const issuedCount = classStudents.filter(student => issuedStudentIds.has(student.id)).length;
-              return <button key={row.id} type="button" className="ef-class-card" onClick={() => openTrackingClass(row.id)}>
-                <span className="ef-class-card-mark">{row.name.slice(0,1).toUpperCase()}</span>
-                <span className="ef-class-card-main">
-                  <strong>{row.name}</strong>
-                </span>
-                <span className={`ef-class-card-status ${issuedCount ? "configured" : "draft"}`}>
-                  <i />{issuedCount ? `${issuedCount} issued` : "Not issued"}
-                </span>
-                <span aria-hidden="true" className="ef-class-card-arrow">›</span>
-              </button>;
+              return <WorkspacePickerCard key={row.id} kind="class" title={row.name} detail={`${classStudents.length} student(s)`} note={issuedCount?`${issuedCount} issued`:"Not issued"} status={issuedCount?"green":"orange"} onOpen={()=>openTrackingClass(row.id)}/>;
             })}
-          </div>
+          </WorkspacePickerGrid>
           {!classes.length && <div className="ef-empty">Create classes in Setup before tracking fees.</div>}
         </> : <>
           <div className="ef-class-detail-top">
@@ -1682,25 +1667,6 @@ const styles = `
 /* Assessment Entries-style first step: class cards, then the selected term notice. */
 .ef-class-browser-caption{padding:5px 3px 4px;font-size:12px;font-weight:800;
  color:var(--text,#182235);line-height:1.4;overflow-wrap:anywhere;}
-.ef-class-browser{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;}
-.ef-page .ef-class-card{display:flex;align-items:center;gap:10px;min-width:0;min-height:80px;
- border:1px solid color-mix(in srgb,var(--border,#d4dae3) 85%,var(--text,#182235) 15%);
- border-radius:13px;padding:11px;text-align:left;
- background:color-mix(in srgb,var(--card-bg,var(--surface,#fff)) 93%,var(--text,#182235) 7%);
- color:var(--text,#182235);box-shadow:none;}
-.ef-page .ef-class-card:hover,.ef-page .ef-class-card:focus-visible{border-color:var(--ef-primary,#2563eb);
- background:color-mix(in srgb,var(--ef-primary,#2563eb) 7%,var(--card-bg,var(--surface,#fff)));}
-.ef-class-card-mark{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;
- border-radius:10px;background:color-mix(in srgb,var(--ef-primary,#2563eb) 10%,var(--card-bg,var(--surface,#fff)));
- color:var(--ef-primary,#2563eb);font-weight:950;font-size:16px;}
-.ef-class-card-main{min-width:0;flex:1;display:grid;gap:5px;}
-.ef-class-card-main strong{font-size:13px;line-height:1.15;overflow-wrap:anywhere;}
-.ef-class-card-main small{font-size:10px;font-weight:650;color:var(--muted,#64748b);}
-.ef-class-card-status{display:flex;align-items:center;gap:5px;flex:0 0 auto;
- font-size:10px;font-weight:750;color:var(--muted,#64748b);}
-.ef-class-card-status i{width:7px;height:7px;border-radius:50%;background:#94a3b8;}
-.ef-class-card-status.configured i{background:#16a34a;}
-.ef-class-card-arrow{color:var(--muted,#64748b);font-size:19px;}
 .ef-class-detail-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0 8px;}
 .ef-class-open-left{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;}
 .ef-open-class-name{font-size:12px;font-weight:850;color:var(--text,#182235);overflow-wrap:anywhere;}
@@ -1715,12 +1681,9 @@ const styles = `
 .ef-register-preview-dialog .ba-global-report-zoom button,.ef-register-preview-dialog .ba-global-report-zoom select{
  min-height:31px;min-width:31px;font-size:12px;border:1px solid var(--border,#d4dae3);
  background:var(--surface,#fff);color:var(--text,#182235);border-radius:7px;padding:4px;}
-@media(min-width:700px) and (max-width:1150px){.ef-class-browser{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(max-width:699px){
- .ef-class-browser{grid-template-columns:minmax(0,1fr);gap:7px;width:100%;}
- .ef-page .ef-class-card{display:flex;width:100%;min-height:64px;gap:10px;padding:10px 12px;}
- .ef-class-card-status{grid-column:auto;margin-left:auto;}
- .ef-class-card-arrow{grid-column:auto;grid-row:auto;}
- .ef-register-preview-document{padding:5px;}
+     .ef-register-preview-document{padding:5px;}
 }
+
+@media(max-width:759px), (max-width:1100px) and (any-pointer:coarse) and (max-height:600px), (max-width:900px) and (any-pointer:coarse){.ef-page .ef-cards{grid-template-columns:minmax(0,1fr)!important}}
 `;

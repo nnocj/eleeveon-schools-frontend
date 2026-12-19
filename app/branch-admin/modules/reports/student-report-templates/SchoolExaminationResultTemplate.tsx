@@ -67,13 +67,13 @@ function SchoolExaminationResultTemplate(props: StudentReportTemplateBaseProps &
   return <section className="print-page report-page-break student-report-card-page school-examination-result-page" style={{
     ...createReportPageStyle({settings, fontFamily:branding.fontFamily, compact:false, pageBreakAfter}),
     width:"210mm", minHeight:"297mm", padding:"9mm", color:ink, lineHeight:1.4,
-    overflow:"visible", WebkitPrintColorAdjust:"exact", printColorAdjust:"exact",
+    position:"relative", isolation:"isolate", overflow:"visible", WebkitPrintColorAdjust:"exact", printColorAdjust:"exact",
   }}>
-    {branding.reportCardBackgroundImage && <img alt="" src={branding.reportCardBackgroundImage} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", opacity:.025, pointerEvents:"none"}}/>}
-    {showWatermark && settings.showWatermark && watermark && <div style={{position:"absolute", inset:0, display:"flex",alignItems:"center",justifyContent:"center", pointerEvents:"none", opacity:.035}}>
-      <img alt="" src={watermark} style={{width:"55%",maxHeight:"55%",objectFit:"contain"}}/>
+    {branding.reportCardBackgroundImage && <img alt="" src={branding.reportCardBackgroundImage} style={{position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover", opacity:.025, zIndex:0, pointerEvents:"none"}}/>}
+    {showWatermark && settings.showWatermark && watermark && <div style={{position:"absolute", inset:0, display:"flex",alignItems:"center",justifyContent:"center", pointerEvents:"none", zIndex:0, opacity:.065}}>
+      <img alt="" src={watermark} style={{width:"56%",maxHeight:"56%",objectFit:"contain"}}/>
     </div>}
-    <div style={{ position:"relative", border:basic ? `2px solid ${primary}` : undefined, padding:basic ? "15px 18px 22px" : "0 0 18px", minHeight:"265mm", boxSizing:"border-box" }}>
+    <div style={{ position:"relative", zIndex:1, border:basic ? `2px solid ${primary}` : undefined, padding:basic ? "15px 18px 22px" : "0 0 18px", minHeight:"265mm", boxSizing:"border-box" }}>
       <header style={{ padding:basic ? "0 0 14px" : "16px 0 14px", borderBottom:`2px solid ${primary}`, borderTop:basic ? undefined : `9px solid ${primary}`, display:"grid", gridTemplateColumns:basic ? "80px minmax(0,1fr) 80px" : "80px minmax(0,1fr)", gap:12, alignItems:"center", textAlign:basic ? "center" : "left", breakInside:"avoid" }}>
         {branding.logo ? <img src={branding.logo} alt="School logo" style={{width:78,height:78,objectFit:"contain"}}/> : <div aria-hidden="true" />}
         <div style={{ minWidth:0 }}>

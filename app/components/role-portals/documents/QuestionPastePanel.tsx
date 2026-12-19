@@ -1,6 +1,7 @@
 "use client";
 import React,{useMemo,useState} from "react";
 import QuestionFileImportPanel from "./QuestionFileImportPanel";
+import QuestionPdfImportPanel from "./QuestionPdfImportPanel";
 import QuestionImportComparison from "./QuestionImportComparison";
 import {analyseImportReview,bulkEditImport,pendingMatchedRows,restoreImportRow,type BulkImportEdit,type ImportApproval} from "../../../lib/documents/question-import-review";
 import {QUESTION_TYPES,QUESTION_LABELS,MAX_QUESTIONS,optionLabel,type QuestionType,type QuestionSet} from "../../../lib/documents/question-set";
@@ -9,7 +10,7 @@ import {recognizeQuestionPaste,validPasteMark,MAX_PASTE_CHARACTERS,type PasteRes
 type Props={destination:string;existing:QuestionSet;destinationSectionId:string;onClose:()=>void;onApply:(sections:PasteSection[],selected:ReadonlySet<string>,mode:PasteMode,approval:ImportApproval)=>boolean};
 type ReviewFilter="all"|"selected"|"attention"|"matches";
 export default function QuestionPastePanel({destination,existing,destinationSectionId,onClose,onApply}:Props){
- const [sourceKind,setSourceKind]=useState<"paste"|"file">("paste");
+ const [sourceKind,setSourceKind]=useState<"paste"|"file"|"pdf">("paste");
  const [raw,setRaw]=useState(""),[result,setResult]=useState<PasteResult|null>(null),[original,setOriginal]=useState<PasteResult|null>(null),[selection,setSelection]=useState<Set<string>>(new Set()),[active,setActive]=useState(""),[mode,setMode]=useState<PasteMode>("current_section"),[confirmation,setConfirmation]=useState(""),[dirty,setDirty]=useState(false),[sourceOpen,setSourceOpen]=useState(true),[defaultMarks,setDefaultMarks]=useState("1"),[error,setError]=useState("");
  const [approvals,setApprovals]=useState<Map<string,string>>(new Map()),[filter,setFilter]=useState<ReviewFilter>("all"),[search,setSearch]=useState(""),[bulkTopic,setBulkTopic]=useState(""),[bulkType,setBulkType]=useState<QuestionType>("short_answer"),[bulkUndo,setBulkUndo]=useState<PasteResult|null>(null),[bulkMessage,setBulkMessage]=useState("");
  const rows=useMemo(()=>result?.sections.flatMap(s=>s.questions)??[],[result]);
@@ -31,9 +32,9 @@ export default function QuestionPastePanel({destination,existing,destinationSect
   const found=next.sections.flatMap(s=>s.questions);setResult(next);setOriginal(next);setSelection(new Set(found.map(q=>q.id)));setActive(found[0]?.id??"");setMode(next.sections.some(s=>s.title||s.instructions)?"new_sections":"current_section");setDirty(false);setAck(false);setError("");setSourceOpen(!found.length);setApprovals(new Map());setFilter("all");setSearch("");setBulkUndo(null);setBulkMessage("");
  }
  function recognise(){try{acceptReview(recognizeQuestionPaste(raw));}catch(e){setError(e instanceof Error?e.message:"Could not recognise questions.");}}
- function switchSource(next:"paste"|"file"){
+ function switchSource(next:"paste"|"file"|"pdf"){
   if(sourceKind===next)return;
-  if((result||sourceKind==="file"||raw.trim())&&!window.confirm("Switch sources and discard the current unapplied review?"))return;
+  if((result||sourceKind!=="paste"||raw.trim())&&!window.confirm("Switch sources and discard the current unapplied review?"))return;
   setSourceKind(next);setResult(null);setOriginal(null);setSelection(new Set());setActive("");setAck(false);setDirty(false);setError("");setSourceOpen(true);setRaw("");setApprovals(new Map());setBulkUndo(null);setBulkMessage("");setFilter("all");setSearch("");
  }
  function sourceChanged(){setDirty(!!result);setAck(false);setError("");}
@@ -71,17 +72,18 @@ export default function QuestionPastePanel({destination,existing,destinationSect
   setSelection(old=>new Set([...old].filter(id=>!exclude.has(id))));setAck(false);setBulkMessage(exclude.size+" identical matches excluded from the selection. No source rows were deleted.");
  }
  function openOther(id:string){setFilter("all");setSearch("");setActive(id);}
- function close(){if((raw.trim()||result||sourceKind==="file")&&!window.confirm("Discard this unapplied question review? Your existing document stays unchanged."))return;onClose();}
+ function close(){if((raw.trim()||result||sourceKind!=="paste")&&!window.confirm("Discard this unapplied question review? Your existing document stays unchanged."))return;onClose();}
  const canApply=!!result&&!dirty&&ack&&chosen.length>0&&chosen.length<=room&&!invalid&&!pending.size&&!analysis?.aggregateError&&!!analysis?.preview;
  return <section className="paste-panel" aria-label="Import and review questions">
   <style>{css}</style>
   <div className="question-toolbar"><strong>Import questions</strong><button type="button" onClick={close}>Close review</button></div>
   <small className="question-muted">Paste questions or import a file. Nothing is added until you review and insert it.</small>
-  <div className="question-toolbar"><button type="button" className={sourceKind==="paste"?"question-selected":""} aria-pressed={sourceKind==="paste"} onClick={()=>switchSource("paste")}>Paste text</button><button type="button" className={sourceKind==="file"?"question-selected":""} aria-pressed={sourceKind==="file"} onClick={()=>switchSource("file")}>Import file</button></div>
+  <div className="question-toolbar"><button type="button" className={sourceKind==="paste"?"question-selected":""} aria-pressed={sourceKind==="paste"} onClick={()=>switchSource("paste")}>Paste text</button><button type="button" className={sourceKind==="file"?"question-selected":""} aria-pressed={sourceKind==="file"} onClick={()=>switchSource("file")}>Import file</button><button type="button" className={sourceKind==="pdf"?"question-selected":""} aria-pressed={sourceKind==="pdf"} onClick={()=>switchSource("pdf")}>PDF &amp; scans</button></div>
   <div className="question-toolbar"><button type="button" aria-expanded={sourceOpen} onClick={()=>setSourceOpen(v=>!v)}>{sourceOpen?"Hide source":"Show source"}</button>{dirty&&<small role="status">Source changed. Review again before inserting.</small>}</div>
   {sourceKind==="paste"&&sourceOpen&&<label>Original text<textarea rows={7} value={raw} placeholder={"Section A: Multiple choice\n1. Which is a storage device? (2 marks)\nA. Monitor\nB. Flash drive\nAnswer: B"} onChange={e=>{setRaw(e.target.value);setDirty(!!result);setAck(false);setError("");}}/></label>}
   {sourceKind==="paste"&&<div className="question-toolbar"><button type="button" disabled={!raw.trim()||raw.length>MAX_PASTE_CHARACTERS} onClick={recognise}>{result?"Recognise again":"Recognise questions"}</button>{raw.length>MAX_PASTE_CHARACTERS&&<small role="alert">Paste up to 64,000 characters at a time. Split this text into batches; the original has not been truncated.</small>}</div>}
   {sourceKind==="file"&&<div hidden={!sourceOpen} style={!sourceOpen?{display:"none"}:undefined}><QuestionFileImportPanel onChanged={sourceChanged} onReview={acceptReview}/></div>}
+  {sourceKind==="pdf"&&<div hidden={!sourceOpen} style={!sourceOpen?{display:"none"}:undefined}><QuestionPdfImportPanel onChanged={sourceChanged} onReview={acceptReview}/></div>
   {result&&<small className="question-muted">{rows.length} recognised · {chosen.length} selected · {room} places available</small>}
   {error&&<div role="alert" className="question-status">{error}</div>}
   {result&&<>

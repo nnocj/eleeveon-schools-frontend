@@ -1,4 +1,5 @@
 "use client";
+import {RibbonSlot} from "./AuthoringRibbon";
 import React,{useRef,useState} from "react";
 import type {ReuseContext} from "../../../lib/documents/document-reuse";
 import RichDocumentEditor from "./RichDocumentEditor";
@@ -44,12 +45,12 @@ export default function LessonPlanEditor({title,onTitleChange,value,onChange,reu
  const filled=value.sections.filter(lessonSectionHasContent).length;
  return <div className="lesson-editor">
   <style>{css}</style>
-  <div className="lesson-metadata">
+  <RibbonSlot tab="content" label="Lesson schedule"><div className="lesson-metadata">
    <label>Week<input type="number" min={1} max={53} step={1} placeholder="Optional" value={value.week??""} onChange={e=>patch({week:e.target.value===""?null:Number(e.target.value)})}/></label>
    <label>Lesson date<input type="date" value={value.date} onChange={e=>patch({date:e.target.value})}/></label>
    <label>Duration (minutes)<input type="number" min={1} max={1440} step={1} placeholder="Optional" value={value.durationMinutes??""} onChange={e=>patch({durationMinutes:e.target.value===""?null:Number(e.target.value)})}/></label>
   </div>
-  <div className="lesson-summary"><span>{filled} of {value.sections.length} sections filled</span>{scheduled>0&&<span>{scheduled} min planned{value.durationMinutes!==null?" / "+value.durationMinutes+" min lesson":""}</span>}</div>
+  <div className="lesson-summary"><span>{filled} of {value.sections.length} sections filled</span>{scheduled>0&&<span>{scheduled} min planned{value.durationMinutes!==null?" / "+value.durationMinutes+" min lesson":""}</span>}</div></RibbonSlot>
   {value.durationMinutes!==null&&scheduled>value.durationMinutes&&<small className="lesson-muted">Planned section time exceeds the lesson duration. You can adjust the timings or save the plan as it is.</small>}
   {message&&<div className="lesson-message" role="status">{message}</div>}
   <div className="lesson-layout">
@@ -60,15 +61,16 @@ export default function LessonPlanEditor({title,onTitleChange,value,onChange,reu
       <span className={"lesson-dot"+(lessonSectionHasContent(s)?" lesson-filled":"")} aria-hidden="true"/><span><strong>{s.title.trim()||"Lesson section"}</strong>{s.minutes!==null&&<small>{s.minutes} min</small>}</span><span aria-hidden="true">›</span>
     </button>)}
     </div>
-    <div className="lesson-add"><select aria-label="Section to add" value={preset} onChange={e=>setPreset(e.target.value)}>{LESSON_SECTION_PRESETS.map(([name])=><option key={name}>{name}</option>)}<option value="custom">Custom section</option></select><button type="button" disabled={value.sections.length>=MAX_LESSON_SECTIONS} onClick={addSection}>+ Section</button></div>
+    <RibbonSlot tab="content" label="Add section"><div className="lesson-add"><select aria-label="Section to add" value={preset} onChange={e=>setPreset(e.target.value)}>{LESSON_SECTION_PRESETS.map(([name])=><option key={name}>{name}</option>)}<option value="custom">Custom section</option></select><button type="button" disabled={value.sections.length>=MAX_LESSON_SECTIONS} onClick={addSection}>+ Section</button></div></RibbonSlot>
    </aside>
    <section className="lesson-detail">
-    <div className="lesson-section-controls">
+    <strong className="author-field-heading">{section.title.trim()||"Lesson section"}</strong>
+    <RibbonSlot tab="content" label="Selected section"><div className="lesson-section-controls">
      <label>Section title<input value={section.title} maxLength={160} onChange={e=>patchSection(s=>({...s,title:e.target.value}))}/></label>
      <label>Time (minutes)<input type="number" min={0} max={1440} step={1} placeholder="Optional" value={section.minutes??""} onChange={e=>patchSection(s=>({...s,minutes:e.target.value===""?null:Number(e.target.value)}))}/></label>
     </div>
-    <div className="lesson-tools">{defaultHint(section.title)&&<small className="lesson-muted">{defaultHint(section.title)}</small>}<button type="button" aria-label="Move section up" disabled={position===0} onClick={()=>move(-1)}>↑</button><button type="button" aria-label="Move section down" disabled={position===value.sections.length-1} onClick={()=>move(1)}>↓</button><button type="button" disabled={value.sections.length<=1} onClick={removeSection}>Delete section</button></div>
-    <RichDocumentEditor key={section.id} reuseContext={reuseContext} title={title} onTitleChange={onTitleChange} body={richPlainText(section.content)} content={section.content} bodyLabel={section.title.trim()||"Lesson section"} onContentChange={content=>patchSection(s=>({...s,content}))} wakEnabled={wakEnabled} onWakToggle={setWakEnabled}/>
+    <div className="lesson-tools">{defaultHint(section.title)&&<small className="lesson-muted">{defaultHint(section.title)}</small>}<button type="button" aria-label="Move section up" disabled={position===0} onClick={()=>move(-1)}>↑</button><button type="button" aria-label="Move section down" disabled={position===value.sections.length-1} onClick={()=>move(1)}>↓</button><button type="button" disabled={value.sections.length<=1} onClick={removeSection}>Delete section</button></div></RibbonSlot>
+    <RichDocumentEditor fragment key={section.id} reuseContext={reuseContext} title={title} onTitleChange={onTitleChange} body={richPlainText(section.content)} content={section.content} bodyLabel={section.title.trim()||"Lesson section"} onContentChange={content=>patchSection(s=>({...s,content}))} wakEnabled={wakEnabled} onWakToggle={setWakEnabled}/>
    </section>
   </div>
  </div>;

@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const show=read("frontend/app/components/marketing/PremiumSchoolsShowcase.tsx");
 const page=read("frontend/app/page.tsx");
 const css=read("frontend/app/components/marketing/premium-schools.css");
-const m=JSON.parse(read("manifest-phase8g4.json"));
+const m=JSON.parse(read("manifest-phase8k3.json"));
 test("approved philosophy and persuasive questions are preserved exactly",()=>{
  assert.ok(show.includes("Your school is more than its classrooms, buildings and personnel. It is an institution whose knowledge, identity and standards deserve to be preserved and strengthened."));
  assert.match(show,/When a teacher leaves your school, does their knowledge leave with them\?/);
@@ -48,13 +48,13 @@ test("new responsive blocks inherit the public theme and keep mobile layout",()=
 });
 test("website-only application and push are limited to three manifest paths",()=>{
  assert.deepEqual(m.websitePaths,["app/components/marketing/PremiumSchoolsShowcase.tsx","app/components/marketing/premium-schools.css","app/page.tsx"]);
- assert.equal(m.files.length,115);assert.equal(m.backendFiles.length,14);
+ assert.equal(m.files.length,332);assert.equal(m.backendFiles.length,14);
  for(const p of m.websitePaths){
   const f=m.files.find(e=>e.path===p);
   assert.ok(f.previousHashes.length>0);
   assert.equal(f.targetHash,createHash("sha256").update(read("frontend/"+p).replace(/\r\n?/g,"\n")).digest("hex"));
  }
- const apply=read("Apply-Phase8G4.ps1"),push=read("Apply-and-Push-Phase8G4.ps1");
+ const apply=read("Apply-Phase8K3.ps1"),push=read("Apply-and-Push-Phase8K3.ps1");
  assert.match(apply,/if \(\$WebsiteOnly\).*\$manifest.websitePaths/);
  assert.match(apply,/if \(!\$WebsiteOnly -and \$backendEntries.Count -gt 0\) \{\s*\$repos \+=/);
  assert.match(push,/\$frontendPaths = @\(\$manifest.websitePaths\)/);

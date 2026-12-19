@@ -5290,4 +5290,16 @@ body {
     overflow: visible !important;
   }
 }
+
+/* Phone record-card grids: never place two data cards on one row.
+   Leave navigation tiles, compact summary tiles, score inputs and forms alone. */
+@media screen and (max-width:759px), screen and (max-width:1100px) and (any-pointer:coarse) and (max-height:600px), screen and (max-width:900px) and (any-pointer:coarse){
+ .role-shell .app-content .ba-page .ba-list,
+ .role-shell .app-content .branch-settings-page .branch-settings-list,
+ .role-shell .app-content .workspace-picker-grid,
+ .role-shell .app-content .ae-page .ae-list.ae-entry-list,
+ .role-shell .app-content .docs-workspace .docs-grid,
+ .role-shell .app-content .ef-page .ef-cards,
+ .role-shell .app-content .bf-page .finance-grid{grid-template-columns:minmax(0,1fr)!important}
+}
 `;

@@ -1,5 +1,6 @@
 "use client";
 import React,{useRef,useState} from "react";
+import {createPortal} from "react-dom";
 import WakDocumentEditor from "./WakDocumentEditor";
 import {MAX_MATH_MATRIX,MAX_MATH_TEXT,mathAt,mathPartLabel,mathPlainText,mathText,replaceMathAt,resizeMathMatrix,wrapMath,mathIsComplete,type MathNode,type MathStructure,type RichMathBlock} from "../../../lib/documents/rich-document";
 import {mathElement,type MathElement} from "../../../lib/documents/math-render";
@@ -8,14 +9,14 @@ const formats:Record<MathStructure,string>={row:"Expression sequence",fraction:"
 const symbols=["+","−","×","÷","±","=","≠","<",">","≤","≥","≈","π","θ","α","β","γ","Δ","λ","μ","Ω","∞","°","∠","∈","∪","∩","→","⇌","·","%"];
 function render(e:MathElement,key?:number):React.ReactElement{return React.createElement(e.tag,{...e.attrs,key},e.text??e.children?.map((c,i)=>render(c,i)));}
 export function MathPreview({formula}:{formula:MathNode}){return <span className="math-preview" style={{display:"block",overflowX:"auto",padding:"6px 3px",fontSize:"1.1em"}}>{render(mathElement(formula))}</span>;}
-type Props={value:RichMathBlock;title:string;onTitleChange:(s:string)=>void;onChange:(b:RichMathBlock)=>void;wakEnabled?:boolean;onWakToggle?:(v:boolean)=>void;onUndo:()=>void;onRedo:()=>void};
+type Props={value:RichMathBlock;title:string;onTitleChange:(s:string)=>void;onChange:(b:RichMathBlock)=>void;wakEnabled?:boolean;onWakToggle?:(v:boolean)=>void;onUndo:()=>void;onRedo:()=>void;paperTitleHost?:HTMLElement|null};
 type Part={path:number[];label:string;node:MathNode};
 function parts(root:MathNode):Part[]{
  const result:Part[]=[];
  function walk(n:MathNode,path:number[],label:string){result.push({path,label,node:n});if(n.kind!=="text")n.children.forEach((c,i)=>walk(c,[...path,i],mathPartLabel(n,i)));}
  walk(root,[],"Whole equation");return result;
 }
-export default function MathEditor({value,title,onTitleChange,onChange,wakEnabled,onWakToggle,onUndo,onRedo}:Props){
+export default function MathEditor({value,title,onTitleChange,onChange,wakEnabled,onWakToggle,onUndo,onRedo,paperTitleHost}:Props){
  const [path,setPath]=useState<number[]>([]),[format,setFormat]=useState<MathStructure>("fraction"),[error,setError]=useState(""),[insert,setInsert]=useState<{serial:number;text:string}>(),serial=useRef(0);
  const current=mathAt(value.formula,path),activePath=current?path:[],node=current??value.formula,all=parts(value.formula);
  const id=activePath.join(".");
@@ -46,8 +47,8 @@ export default function MathEditor({value,title,onTitleChange,onChange,wakEnable
   </div>}
   {node.kind==="text"?<>
    <div className="math-actions" aria-label="Mathematical and scientific symbols">{symbols.map(s=><button key={s} type="button" onPointerDown={e=>e.preventDefault()} onClick={()=>setInsert({serial:++serial.current,text:s})}>{s}</button>)}</div>
-   <WakDocumentEditor title={title} onTitleChange={onTitleChange} body={node.value} bodyLabel={all.find(p=>p.path.join(".")===id)?.label??"Equation text"} bodyIdentity={value.id+":"+id} bodyRows={3} bodyMaxLength={MAX_MATH_TEXT} onBodyChange={v=>change(mathText(v))} wakEnabled={wakEnabled} onWakToggle={onWakToggle} onBodyUndo={onUndo} onBodyRedo={onRedo} bodyInsert={insert}/>
-  </>:<label>Document title<input className="math-select" value={title} onChange={e=>onTitleChange(e.target.value)}/></label>}
+   <WakDocumentEditor paperTitleHost={paperTitleHost} title={title} onTitleChange={onTitleChange} body={node.value} bodyLabel={all.find(p=>p.path.join(".")===id)?.label??"Equation text"} bodyIdentity={value.id+":"+id} bodyRows={3} bodyMaxLength={MAX_MATH_TEXT} onBodyChange={v=>change(mathText(v))} wakEnabled={wakEnabled} onWakToggle={onWakToggle} onBodyUndo={onUndo} onBodyRedo={onRedo} bodyInsert={insert}/>
+  </>:(paperTitleHost?createPortal(<label className="wak-paper-title-field"><span className="wak-sr-only">Title</span><input aria-label="Document title" required maxLength={160} value={title} onChange={e=>onTitleChange(e.target.value)}/></label>,paperTitleHost):<label>Document title<input className="math-select" value={title} onChange={e=>onTitleChange(e.target.value)}/></label>)}
   {error&&<div role="alert" className="math-error">{error}</div>}
   {!mathIsComplete(value.formula)&&<small>Complete the empty equation parts (□). Root indices and both integral limits may be left blank.</small>}
  </div>;

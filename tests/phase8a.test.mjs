@@ -65,7 +65,7 @@ test("one compact tab row, same dimensions as Reports and immediately scoped dra
  assert.match(w,/aria-pressed=\{kind===k.kind\}/);
  assert.doesNotMatch(w,/docs-test-tabs|Previous class|Previous subject|classIsHistorical|\.historical/);
  assert.match(w,/activeDocumentSelection\(catalogue,selectedClassId,selectedSubjectId\)/);
- assert.match(w,/visibleDrafts=group\?localDrafts.filter\(d=>groupKey\(d.group\)===groupId\)/);
+ assert.match(w,/visibleDrafts=group&&!documentGroupDenied\(scope,group\)\?localDrafts.filter\(d=>groupKey\(d.group\)===groupId\)/);
  const geometry=/min-height:31px;\s*border-radius:7px;\s*padding:4px 9px/;
  assert.match(w,geometry);
  assert.match(read("frontend/app/branch-admin/page.tsx"),geometry);
@@ -77,8 +77,8 @@ test("Phase 7J deployed Web Locks fix remains included, with formatting backend 
  const s=read("frontend/app/lib/documents/documentStore.ts");
  assert.match(s,/then\(async \(\):Promise<T>=>\{/);
  assert.match(s,/return manager\?await manager.request\("eleeveon-documents:"\+key,\{mode:"exclusive"\},work\):await work\(\)/);
- const m=JSON.parse(read("manifest-phase8g4.json"));
- assert.equal(m.phase,"8G.4");assert.ok(m.includes.includes("7J"));
+ const m=JSON.parse(read("manifest-phase8k3.json"));
+ assert.equal(m.phase,"8K.3");assert.ok(m.includes.includes("7J"));
  assert.ok(m.latestPaths.includes("app/components/role-portals/documents/DocumentsWorkspace.tsx"));assert.ok(m.latestPaths.includes("app/lib/documents/documentStore.ts"));assert.deepEqual(m.latestBackendPaths.sort(),["src/sync/documents/document-model.ts","src/sync/documents/lesson-plan.ts","src/sync/documents/page-layout.ts","src/sync/documents/question-set.ts","src/sync/documents/rich-document.ts"]);
  assert.ok(m.latestPaths.includes("app/lib/documents/document-catalog.ts"));
  assert.ok(m.documentsPaths.includes("app/lib/documents/document-catalog.ts"));

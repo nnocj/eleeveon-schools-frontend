@@ -49,12 +49,12 @@ test("normal card default yields original Classic Formal header sizes", () => {
   assert.match(template, /padding: compact \? "8mm" : "9mm"/);
 });
 test("cumulative manifest hashes match the frontend files and preserve report-size correction", () => {
-  const manifest = JSON.parse(read("manifest-phase8g4.json"));
-  assert.deepEqual(manifest.includes, ["6A","6B","6C","6C.1","6D","6E","6F","6G","6G.1","6G.2","6G.3","7A","7B","7C","7D","7E","7F","7G","7H","7H.1","7I","7J","8A","8B","8C","8D","8E","8F","8G","8G.1","8G.2","8G.3","8G.4"]);
+  const manifest = JSON.parse(read("manifest-phase8k3.json"));
+  assert.deepEqual(manifest.includes, ["6A","6B","6C","6C.1","6D","6E","6F","6G","6G.1","6G.2","6G.3","7A","7B","7C","7D","7E","7F","7G","7H","7H.1","7I","7J","8A","8B","8C","8D","8E","8F","8G","8G.1","8G.2","8G.3","8G.4","8G.5","8H","8I","8J","8K.1","8K.2","8K.3"]);
   assert.ok(manifest.files.length>=37);
   for (const entry of manifest.files) {
-    const content = read("frontend/"+entry.path).replaceAll("\r\n","\n").replaceAll("\r","\n");
-    assert.equal(createHash("sha256").update(content).digest("hex"), entry.targetHash);
+    const content = read("frontend/"+entry.path).replaceAll("\r\n","\n").replaceAll("\r","\n").replace(/^\uFEFF/,"");
+    assert.equal(createHash("sha256").update(entry.binary?readFileSync(new URL("../frontend/"+entry.path,import.meta.url)):content).digest("hex"), entry.targetHash);
     if (portals.map(p=>"app/"+p).includes(entry.path)) {
       const old = entry.path.endsWith("ContextReportWorkspace.tsx")
         ? content.replace("compact={false} mobilePreview={false}","compact={batch} mobilePreview={false}")

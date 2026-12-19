@@ -1,7 +1,11 @@
 "use client";
+import {RibbonSlot} from "./AuthoringRibbon";
 import React,{useEffect,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import {ACCENTS,WAK_ROWS,composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,wakLetter,wakPhysicalKey,wakDockGeometry,wakWorkspaceInsets,type WakAccent,type WakEdit,type WakKey} from "../../../lib/documents/wak1";
+import {ACCENTS,composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,wakLetter,wakDockGeometry,wakWorkspaceInsets,type WakAccent,type WakEdit,type WakKey} from "../../../lib/documents/wak1";
+import {WAK_PROFILES,WAK_PROFILE_IDS,isWakProfile,readWakProfile,rememberWakProfile,wakProfileStrip,type WakProfileId,type WakProfileKey} from "../../../lib/documents/wak-profiles";
+import {configuredWakPhysicalKey,defaultWakShortcuts,readWakShortcuts,saveWakShortcuts,wakShortcutEntries,wakShortcutStorage,type WakShortcutSettings} from "../../../lib/documents/wak-shortcuts";
+import WakShortcutSettingsPanel from "./WakShortcutSettingsPanel";
 import {MAX_DOCUMENT_TEXT} from "../../../lib/documents/document-model";
 
 type Field="title"|"body";
@@ -12,16 +16,21 @@ type Props={title:string;body:string;bodyLabel:string;onTitleChange:(value:strin
  onBodySelection?:(selection:{start:number;end:number})=>void;
  onBodyUndo?:()=>void;onBodyRedo?:()=>void;bodyInsert?:{serial:number;text:string};
  bodySelect?:{serial:number;start:number;end:number};
+ paperTitleHost?:HTMLElement|null;paperBody?:boolean;paperBodyStyle?:React.CSSProperties;
  onBodyFormat?:(mark:"bold"|"italic"|"underline",selection:{start:number;end:number})=>void;
 };
 const snapshot=(value:string):WakEdit=>({value,selection:{start:value.length,end:value.length}});
 const MAX_HISTORY=80;
 const symbols=[["1","2","3","4","5","6","7","8","9","0"],["@", "#", "₵", "$", "%", "&", "(", ")", "-", "+"],["!", "?", "'", '"', ",", ".", ":", ";", "/", "="]];
-export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,bodySelect,onBodyFormat,wakEnabled,onWakToggle}:Props){
+export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,bodySelect,onBodyFormat,wakEnabled,onWakToggle,paperTitleHost,paperBody=false,paperBodyStyle}:Props){
  const titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),editorRef=useRef<HTMLDivElement>(null),dockRef=useRef<HTMLDivElement>(null);
  const [mobile,setMobile]=useState(false),[dockOpen,setDockOpen]=useState(false);
  const [dockStyle,setDockStyle]=useState<React.CSSProperties>({});
  const [localEnabled,setLocalEnabled]=useState(false),[symbolsOpen,setSymbols]=useState(false),[shift,setShift]=useState(false),[caps,setCaps]=useState(false),[help,setHelp]=useState(false);
+ const [profileId,setProfileId]=useState<WakProfileId>("wak1"),[alternate,setAlternate]=useState(false);
+ const profile=WAK_PROFILES[profileId];
+ const [shortcutSettings,setShortcutSettings]=useState<WakShortcutSettings>(()=>defaultWakShortcuts("wak1"));
+ const [settingsOpen,setSettingsOpen]=useState(false),[settingsDirty,setSettingsDirty]=useState(false);
  const enabled=wakEnabled??localEnabled;
  const setEnabled=(value:boolean)=>{setLocalEnabled(value);onWakToggle?.(value);};
  const [active,setActive]=useState<Field>("body");
@@ -37,6 +46,12 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   const update=()=>setMobile(mq.matches);update();
   if(mq.addEventListener)mq.addEventListener("change",update);else mq.addListener(update);
   return ()=>{if(mq.removeEventListener)mq.removeEventListener("change",update);else mq.removeListener(update);};
+ },[]);
+ useLayoutEffect(()=>{
+  let storage:Storage|undefined;try{storage=window.localStorage;}catch{/* device preference can be unavailable */}
+  const savedProfile=readWakProfile(storage);setProfileId(savedProfile);setShortcutSettings(readWakShortcuts(savedProfile,storage));
+  // Do not switch a live writing session underneath another tab's cursor.
+  // Read the latest saved choice on a new editor mount instead.
  },[]);
  const docked=enabled&&mobile&&dockOpen;
  function hideNativeKeyboard(){
@@ -59,15 +74,15 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   const priorPadding=pane?.style.getPropertyValue("scroll-padding-bottom")??"";
   const priorPriority=pane?.style.getPropertyPriority("scroll-padding-bottom")??"";
   const vars=["--surface","--surface-2","--text","--muted","--border","--primary-color","--bg"];
-  const computed=getComputedStyle(root);
-  const theme=Object.fromEntries(vars.map(key=>[key,computed.getPropertyValue(key).trim()]).filter(([,value])=>!!value));
   let frame=0,alive=true;
   const position=()=>{
    if(!alive)return;
    const vv=window.visualViewport;
    const geometry=wakDockGeometry(vv?{width:vv.width,height:vv.height,offsetLeft:vv.offsetLeft,offsetTop:vv.offsetTop}:{width:window.innerWidth,height:window.innerHeight});
    const {left,top,width,height,availableHeight,viewportTop}=geometry;
-   setDockStyle({...theme,left,top,width,height} as React.CSSProperties);
+   const computed=getComputedStyle(root);
+   const theme=Object.fromEntries(vars.map(key=>[key,computed.getPropertyValue(key).trim()]).filter(([,value])=>!!value));
+   setDockStyle({...theme,colorScheme:computed.colorScheme,left,top,width,height} as React.CSSProperties);
    // Dedicated pages remain inside the role shell. Add room at the bottom
    // of the actual scroll surface rather than resizing or moving the page.
    if(page&&pane){
@@ -82,9 +97,19 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
    if(backdrop){backdrop.dataset.wakDocked="true";backdrop.style.setProperty("--wak-visible-top",viewportTop+"px");backdrop.style.setProperty("--wak-visible-height",availableHeight+"px");}
    cancelAnimationFrame(frame);frame=requestAnimationFrame(revealActive);
   };
+  // The portal is outside the school shell: copy the current theme again
+  // when an ancestor changes appearance or school accent colour.
+  const observer=typeof MutationObserver!=="undefined"?new MutationObserver(position):null;
+  for(let ancestor:HTMLElement|null=root;ancestor;ancestor=ancestor.parentElement){
+   // Avoid observing the style attributes this effect itself writes.
+   if(ancestor===page||ancestor===pane||ancestor===modal||ancestor===backdrop)observer?.observe(ancestor,{attributes:true,attributeFilter:["class","data-theme"]});
+   else observer?.observe(ancestor,{attributes:true,attributeFilter:["class","style","data-theme","data-appearance"]});
+  }
+  const appearance=window.matchMedia("(prefers-color-scheme: dark)");
+  appearance.addEventListener?.("change",position);
   position();window.addEventListener("resize",position);window.visualViewport?.addEventListener("resize",position);window.visualViewport?.addEventListener("scroll",position);
   return ()=>{
-   alive=false;cancelAnimationFrame(frame);window.removeEventListener("resize",position);window.visualViewport?.removeEventListener("resize",position);window.visualViewport?.removeEventListener("scroll",position);
+   alive=false;observer?.disconnect();appearance.removeEventListener?.("change",position);cancelAnimationFrame(frame);window.removeEventListener("resize",position);window.visualViewport?.removeEventListener("resize",position);window.visualViewport?.removeEventListener("scroll",position);
    if(page){delete page.dataset.wakDocked;page.style.removeProperty("--wak-dock-inset");page.style.removeProperty("--wak-page-available");}
    if(pane){if(priorPadding)pane.style.setProperty("scroll-padding-bottom",priorPadding,priorPriority);else pane.style.removeProperty("scroll-padding-bottom");}
    if(modal){delete modal.dataset.wakDocked;modal.style.removeProperty("--wak-modal-max");}
@@ -202,17 +227,17 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   else if(key.type==="left"||key.type==="right")commit(field,moveWakCaret(current.value,current.selection,key.type),false);
  }
  function physical(e:React.KeyboardEvent<TextElement>,field:Field){
-  if(field==="body"&&!e.nativeEvent.isComposing&&(e.ctrlKey||e.metaKey)&&!e.altKey&&["z","y"].includes(e.key.toLowerCase())&&(onBodyUndo||onBodyRedo)){
+  if(field==="body"&&!e.nativeEvent.isComposing&&!e.getModifierState("AltGraph")&&(e.ctrlKey||e.metaKey)&&!e.altKey&&["z","y"].includes(e.key.toLowerCase())&&(onBodyUndo||onBodyRedo)){
    e.preventDefault();e.stopPropagation();(e.key.toLowerCase()==="y"||e.shiftKey?onBodyRedo:onBodyUndo)?.();return;
   }
-  if(field==="body"&&onBodyFormat&&!e.nativeEvent.isComposing&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){
+  if(field==="body"&&onBodyFormat&&!e.nativeEvent.isComposing&&!e.getModifierState("AltGraph")&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){
    const key=e.key.toLowerCase(),mark=key==="b"?"bold":key==="i"?"italic":key==="u"?"underline":undefined;
    if(mark){e.preventDefault();e.stopPropagation();const start=e.currentTarget.selectionStart??0,end=e.currentTarget.selectionEnd??start;readSelection("body",e.currentTarget);onBodyFormat(mark,{start,end});return;}
   }
   if(!enabled)return;
   selectField(field,e.currentTarget);
-  if(e.nativeEvent.isComposing){setPending([]);return;}
-  const key=wakPhysicalKey({key:e.key,code:e.code,shiftKey:e.shiftKey,altKey:e.altKey,ctrlKey:e.ctrlKey,metaKey:e.metaKey,isComposing:e.nativeEvent.isComposing,altGraph:e.getModifierState("AltGraph"),capsLock:e.getModifierState("CapsLock")},pending.current);
+  if(e.nativeEvent.isComposing||e.getModifierState("AltGraph")||e.key==="Dead"||e.key==="Process"){setPending([]);return;}
+  const key=configuredWakPhysicalKey(profileId,{key:e.key,code:e.code,shiftKey:e.shiftKey,altKey:e.altKey,ctrlKey:e.ctrlKey,metaKey:e.metaKey,isComposing:e.nativeEvent.isComposing,altGraph:e.getModifierState("AltGraph"),capsLock:e.getModifierState("CapsLock")},pending.current,shortcutSettings);
   if(key){e.preventDefault();e.stopPropagation();apply(key,field);return;}
   if(["Tab","Enter","Delete","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)||e.ctrlKey||e.metaKey)setPending([]);
  }
@@ -230,75 +255,106 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   if(enabled&&mobile){setDockOpen(true);hideNativeKeyboard();requestAnimationFrame(revealActive);}
  },[bodySelect?.serial,bodyIdentity]);
  function toggle(){
-  setPending([]);setShift(false);setCaps(false);setSymbols(false);
-  if(enabled){restore.current=null;setDockOpen(false);editor(activeRef.current)?.blur();setEnabled(false);return;}
+  if(enabled&&settingsOpen&&settingsDirty&&!window.confirm("Discard unsaved keyboard shortcut changes?"))return;
+  setPending([]);setShift(false);setCaps(false);setSymbols(false);setAlternate(false);
+  if(enabled){setSettingsOpen(false);setSettingsDirty(false);restore.current=null;setDockOpen(false);editor(activeRef.current)?.blur();setEnabled(false);return;}
   history.current={title:{undo:[],redo:[]},body:{undo:[],redo:[]}};
   // Remove the native keyboard first; focus again after inputMode is committed.
   const field=activeRef.current,el=editor(field);
   if(el){readSelection(field,el);el.blur();restore.current={field,edit:values.current[field]};}
   if(mobile){setDockOpen(true);hideNativeKeyboard();}
+  if(!mobile)setHelp(true);
   setEnabled(true);
  }
+ function chooseProfile(id:WakProfileId){
+  if(id===profileId)return;
+  if(settingsOpen&&settingsDirty&&!window.confirm("Discard unsaved keyboard shortcut changes and switch layout?"))return;
+  let storage:Storage|undefined;try{storage=window.localStorage;}catch{/* preference can still be kept in memory */}
+  setProfileId(rememberWakProfile(id,storage));setPending([]);setSymbols(false);setAlternate(false);setShift(false);setCaps(false);
+  setShortcutSettings(readWakShortcuts(id,storage));setSettingsOpen(false);setSettingsDirty(false);
+ }
+ function applyShortcutSettings(draft:WakShortcutSettings){
+  const result=saveWakShortcuts(profileId,draft,wakShortcutStorage());if(!result)return false;
+  setShortcutSettings(result.settings);setPending([]);setSettingsDirty(false);return result.persisted;
+ }
+ function closeShortcutSettings(){setSettingsOpen(false);setSettingsDirty(false);setPending([]);}
+ function showShortcutSettings(){setPending([]);if(docked)dismissDock();setSettingsOpen(true);}
  const keyButton=(label:string,onClick:()=>void,ariaLabel=label,className="",pressed?:boolean,disabled=false)=>
   <button key={ariaLabel} type="button" className={className} aria-label={ariaLabel} aria-pressed={pressed} disabled={disabled} onPointerDown={e=>e.preventDefault()} onClick={onClick}>{label}</button>;
  const upper=caps!==shift;
  const insertLetter=(letter:string)=>{apply({type:"text",text:wakLetter(letter,upper)});if(shift)setShift(false);};
- return <div className="wak-editor" ref={editorRef}>
+ function stripKey(key:WakProfileKey){
+  if(key.kind==="letter")return keyButton(wakLetter(key.letter,upper),()=>insertLetter(key.letter));
+  const a=key.accent;return keyButton(ACCENTS[a].spacing,()=>{apply({type:"accent",accent:a});if(mobile&&profileId==="wak2"&&alternate)setAlternate(false);},ACCENTS[a].label+" accent",accentDisplay.includes(a)?"wak-selected":"",accentDisplay.includes(a));
+ }
+ useLayoutEffect(()=>{
+  if(!paperBody||!bodyRef.current)return;
+  const el=bodyRef.current;
+  const fit=()=>{el.style.height="auto";el.style.height=Math.max(36,el.scrollHeight+2)+"px";};
+  fit();
+  let width=el.clientWidth;
+  const observer=typeof ResizeObserver==="undefined"?undefined:new ResizeObserver(()=>{
+   if(el.clientWidth!==width){width=el.clientWidth;fit();}
+  });
+  observer?.observe(el);
+  window.addEventListener("resize",fit);
+  return()=>{observer?.disconnect();window.removeEventListener("resize",fit);el.style.removeProperty("height");};
+ },[paperBody,body,bodyIdentity,paperBodyStyle?.fontSize,paperBodyStyle?.fontFamily,paperBodyStyle?.lineHeight,paperBodyStyle?.paddingLeft,paperBodyStyle?.textIndent]);
+ const shortcutEntries=wakShortcutEntries(profileId,shortcutSettings);
+ const shortcutPairs=shortcutEntries.filter(entry=>entry.field.startsWith("letter:"));
+ const accentShortcuts=shortcutEntries.filter(entry=>entry.field.startsWith("accent:"));
+ const directLetters=Array.from(new Set([...profile.rows.flat().filter(char=>!/^[a-z]$/.test(char)),...profile.primary.flatMap(key=>key.kind==="letter"?[key.letter]:[]),...profile.alternate.flatMap(key=>key.kind==="letter"?[key.letter]:[])]));
+ const compositionGuide=<><p>Accent first: <kbd>`</kbd> then u → ù, <kbd>´</kbd> then e → é, <kbd>^</kbd> then e → ê, <kbd>~</kbd> then n → ñ. Space or a repeated accent types the literal mark. Direct native spacing accents keep working in WAK mode.</p><div className="wak-shortcut-list">{accentShortcuts.map(entry=><div key={entry.field}><span>{ACCENTS[entry.output as WakAccent].label}</span><kbd>{entry.label}</kbd></div>)}</div><p>Add Shift for capitals. {shortcutSettings.modifier==="alt"?"Alt (or Ctrl + Alt where supported).":"Ctrl + Alt only."} Native AltGr stays available. Some browser or operating-system shortcuts cannot be intercepted; use Configure shortcuts or the character buttons when needed.</p></>;
+ const titleField=<label className={paperTitleHost?"wak-paper-title-field":undefined}><span className={paperTitleHost?"wak-sr-only":undefined}>Title</span><input aria-label="Document title" ref={titleRef} type="text" required maxLength={160} value={title} inputMode={enabled?"none":undefined} onFocus={e=>activateOnMobile("title",e.currentTarget)} onClick={e=>activateOnMobile("title",e.currentTarget)} onBlur={fieldBlur} onSelect={e=>selectField("title",e.currentTarget)} onChange={e=>nativeChange("title",e.currentTarget)} onKeyDown={e=>physical(e,"title")} onCompositionStart={()=>setPending([])} onPaste={()=>setPending([])}/></label>;
+ return <div className={"wak-editor"+(paperBody?" wak-paper-input":"")} ref={editorRef}>
   <style>{css}</style>
-  <div className="wak-editor-bar">
-   <button className={enabled?"wak-toggle wak-selected":"wak-toggle"} type="button" aria-pressed={enabled} onClick={toggle}>⌨ Daregine WAK-1 {enabled?"· On":""}</button>
+  <RibbonSlot tab="home" label="Language typing"><div className="wak-editor-bar">
+   <button className={enabled?"wak-toggle wak-selected":"wak-toggle"} type="button" aria-pressed={enabled} onClick={toggle}>⌨ Daregine {profile.name} {enabled?"· On":""}</button>
+   <select className="wak-profile-select" aria-label="Daregine WAK layout" value={profileId} onChange={e=>{if(isWakProfile(e.target.value))chooseProfile(e.target.value);}}>
+    {WAK_PROFILE_IDS.map(id=><option key={id} value={id}>{WAK_PROFILES[id].name} · {WAK_PROFILES[id].description}</option>)}
+   </select>
    {enabled&&<button type="button" className="wak-shortcuts" onClick={()=>setHelp(v=>!v)} aria-expanded={help}>Shortcuts</button>}
-  </div>
-  <label>Title<input ref={titleRef} type="text" required maxLength={160} value={title} inputMode={enabled?"none":undefined} onFocus={e=>activateOnMobile("title",e.currentTarget)} onClick={e=>activateOnMobile("title",e.currentTarget)} onBlur={fieldBlur} onSelect={e=>selectField("title",e.currentTarget)} onChange={e=>nativeChange("title",e.currentTarget)} onKeyDown={e=>physical(e,"title")} onCompositionStart={()=>setPending([])} onPaste={()=>setPending([])}/></label>
-  <label>{bodyLabel}<textarea ref={bodyRef} rows={bodyRows} maxLength={bodyMaxLength} value={body} inputMode={enabled?"none":undefined} onFocus={e=>activateOnMobile("body",e.currentTarget)} onClick={e=>activateOnMobile("body",e.currentTarget)} onBlur={fieldBlur} onSelect={e=>selectField("body",e.currentTarget)} onChange={e=>nativeChange("body",e.currentTarget)} onKeyDown={e=>physical(e,"body")} onCompositionStart={()=>setPending([])} onPaste={()=>setPending([])}/></label>
-  {enabled&&mobile&&help&&<div className="wak-guide"><p>Use the accent strip before typing a letter, or use the physical keyboard shortcuts. Tap ⌄ to hide WAK without disabling it; tap a text field to reopen it.</p><p>Alt + E = ɛ, Alt + O = ɔ, Alt + N = ŋ. Shift makes capital letters.</p></div>}
-  {enabled&&!mobile&&<div className="wak-panel" role="group" aria-label="Daregine WAK-1 keyboard">
-   <div className="wak-status"><span>Daregine WAK-1</span><span aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":active==="title"?"Title":bodyLabel}</span></div>
+   {enabled&&!settingsOpen&&<button type="button" className="wak-shortcuts" onClick={showShortcutSettings}>Configure shortcuts</button>}
+  </div></RibbonSlot>
+  {enabled&&settingsOpen&&<WakShortcutSettingsPanel key={profileId} profileId={profileId} applied={shortcutSettings} onSave={applyShortcutSettings} onDirty={setSettingsDirty} onClose={closeShortcutSettings}/>}
+  {paperTitleHost?createPortal(titleField,paperTitleHost):titleField}
+  <label className={paperBody?"wak-paper-body-field":undefined}><span className={paperBody?"wak-sr-only":undefined}>{bodyLabel}</span><textarea aria-label={bodyLabel} style={paperBody?paperBodyStyle:undefined} ref={bodyRef} rows={paperBody?1:bodyRows} maxLength={bodyMaxLength} value={body} inputMode={enabled?"none":undefined} onFocus={e=>activateOnMobile("body",e.currentTarget)} onClick={e=>activateOnMobile("body",e.currentTarget)} onBlur={fieldBlur} onSelect={e=>selectField("body",e.currentTarget)} onChange={e=>nativeChange("body",e.currentTarget)} onKeyDown={e=>physical(e,"body")} onCompositionStart={()=>setPending([])} onPaste={()=>setPending([])}/></label>
+  {enabled&&mobile&&help&&<div className="wak-guide"><p>{profile.name} · {profile.description}. Choose W1, W2 or W3 at the top of the dock. {profile.alternateLabel?<>Tap {profile.alternateLabel} for {profileId==="wak2"?"tone and accent marks":"additional French letters"}.</>:<>Use the accent row before typing a letter.</>} Tap ⌄ to hide the keyboard without disabling it; tap a text field to reopen it.</p>{compositionGuide}</div>}
+  {enabled&&!mobile&&(!paperBody||help)&&<section className="wak-desktop" aria-label={profile.name+" physical keyboard"}>
+   <div className="wak-desktop-summary"><strong>{profile.name} · {profile.description}</strong><span>Physical keyboard active</span>{accentDisplay.length>0&&<small aria-live="polite">{literalAccents(accentDisplay)} + letter</small>}</div>
+   <div className="wak-guide">{shortcutPairs.filter(entry=>entry.chord).slice(0,3).map(entry=><span key={entry.field} className="wak-inline-shortcut">{entry.label} → {entry.output}</span>)}<span className="wak-inline-shortcut">Shift for capitals</span></div>
    {help&&<div className="wak-guide">
-    <p>Alt + E = ɛ · Alt + O = ɔ · Alt + I = ɩ · Alt + D = ɖ · Alt + F = ƒ · Alt + G = ɣ · Alt + N = ŋ · Alt + Z = ʒ · Alt + V = ʋ. Add Shift for capitals. Ctrl + Alt also works where supported.</p>
-    <p>Accent first: <kbd>`</kbd> then u → ù, <kbd>Alt + '</kbd> then e → é, ^ then e → ê, ~ then n → ñ. Alt + Shift + apostrophe = diaeresis; Alt + comma = cedilla; Alt + minus = macron; Alt + period = dot below. Press Space or repeat an accent to type the literal mark.</p>
-    <p>Use the accent buttons if your device reserves a shortcut. Turn WAK off to return to your native keyboard.</p>
-   </div>}
-   <div className="wak-accents">{(Object.keys(ACCENTS) as WakAccent[]).map(a=>keyButton(ACCENTS[a].spacing,()=>apply({type:"accent",accent:a}),ACCENTS[a].label+" accent",accentDisplay.includes(a)?"wak-selected":"",accentDisplay.includes(a)))}</div>
-   {!symbolsOpen&&<div className="wak-row wak-number">{Array.from("1234567890").map(n=>keyButton(n,()=>apply({type:"text",text:n})))}</div>}
-   {(symbolsOpen?symbols:WAK_ROWS).map((row,i)=><div key={i} className={"wak-row wak-row-"+i}>{row.map(letter=>symbolsOpen?keyButton(letter,()=>apply({type:"text",text:letter})):keyButton(wakLetter(letter,upper),()=>insertLetter(letter),wakLetter(letter,upper)))}</div>)}
-   <div className="wak-actions">
-    {keyButton("⇧",()=>setShift(v=>!v),"Shift",shift?"wak-selected":"",shift)}
-    {keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}
-    {keyButton(symbolsOpen?"ABC":"123",()=>setSymbols(v=>!v),"Numbers and symbols","",symbolsOpen)}
-    {keyButton("←",()=>apply({type:"left"}),"Move caret left")}
-    {keyButton("→",()=>apply({type:"right"}),"Move caret right")}
-    {keyButton("⌫",()=>apply({type:"backspace"}),"Backspace","wak-backspace")}
-   </div>
-   <div className="wak-actions wak-last-row">
-    {keyButton("↶",()=>apply({type:"undo"}),"Undo")}
-    {keyButton("↷",()=>apply({type:"redo"}),"Redo")}
-    {keyButton(",",()=>apply({type:"text",text:","}),"Comma")}
-    {keyButton("Space",()=>apply({type:"text",text:" "}),"Space","wak-space")}
-    {keyButton(".",()=>apply({type:"text",text:"."}),"Period")}
-    {keyButton("↵",()=>apply({type:"text",text:"\n"}),"New line","",undefined,active==="title")}
-   </div>
-  </div>}
-  {docked&&typeof document!=="undefined"&&createPortal(
-   <div ref={dockRef} className="wak-dock" style={dockStyle} role="group" aria-label="Daregine WAK-1 keyboard" onPointerDown={e=>{if(e.target===e.currentTarget)e.preventDefault();}}>
-    <div className="wak-dock-toolbar">
-     <span className="wak-dock-brand">WAK-1</span>
-     <span className="wak-dock-target" aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":active==="title"?"Title":bodyLabel}</span>
-     {keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}
-     {keyButton("←",()=>apply({type:"left"}),"Move caret left")}
-     {keyButton("→",()=>apply({type:"right"}),"Move caret right")}
-     {keyButton("↶",()=>apply({type:"undo"}),"Undo")}
-     {keyButton("↷",()=>apply({type:"redo"}),"Redo")}
-     {keyButton("⌄",dismissDock,"Hide keyboard","wak-dock-hide")}
+    <div className="wak-shortcut-list">{shortcutPairs.map(entry=><div key={entry.field}><kbd>{entry.label}</kbd><strong>{entry.output} / {wakLetter(entry.output,true)}</strong></div>)}</div>
+    {compositionGuide}
+    <div className="wak-character-tools"><strong>Insert character</strong><div className="wak-character-row">{directLetters.map(letter=>keyButton(wakLetter(letter,upper),()=>insertLetter(letter)))}{keyButton("⇧",()=>setShift(v=>!v),"Shift",shift?"wak-selected":"",shift)}{keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}</div>
+     <div className="wak-character-row">{(Object.keys(ACCENTS) as WakAccent[]).map(a=>stripKey({kind:"accent",accent:a}))}</div>
+     <small aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":""}</small>
     </div>
-    <div className="wak-dock-row wak-dock-accents">{(Object.keys(ACCENTS) as WakAccent[]).map(a=>keyButton(ACCENTS[a].spacing,()=>apply({type:"accent",accent:a}),ACCENTS[a].label+" accent",accentDisplay.includes(a)?"wak-selected":"",accentDisplay.includes(a)))}</div>
-    {(symbolsOpen?symbols:WAK_ROWS).map((row,i)=><div key={i} className={"wak-dock-row wak-dock-letters wak-dock-letters-"+i}>
-     {i===2&&keyButton("⇧",()=>setShift(v=>!v),"Shift","wak-dock-modifier"+(shift?" wak-selected":""),shift)}
-     {row.map(letter=>symbolsOpen?keyButton(letter,()=>apply({type:"text",text:letter})):keyButton(wakLetter(letter,upper),()=>insertLetter(letter),wakLetter(letter,upper)))}
+   </div>}
+  </section>}
+  {docked&&typeof document!=="undefined"&&createPortal(
+   <div ref={dockRef} className="wak-dock" data-profile={profileId} data-short={Number(dockStyle.height)<190?"true":undefined} style={dockStyle} role="group" aria-label={"Daregine "+profile.name+" keyboard"} onPointerDown={e=>{if(e.target===e.currentTarget)e.preventDefault();}}>
+    <div className="wak-dock-toolbar">
+     <div className="wak-dock-profiles" role="group" aria-label="Keyboard layout">{WAK_PROFILE_IDS.map(id=>keyButton(WAK_PROFILES[id].shortName,()=>chooseProfile(id),WAK_PROFILES[id].name+" · "+WAK_PROFILES[id].description,id===profileId?"wak-selected":"",id===profileId))}</div>
+     <div className="wak-dock-utilities">
+      {keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}
+      {keyButton("←",()=>apply({type:"left"}),"Move caret left")}
+      {keyButton("→",()=>apply({type:"right"}),"Move caret right")}
+      {keyButton("↶",()=>apply({type:"undo"}),"Undo")}
+      {keyButton("↷",()=>apply({type:"redo"}),"Redo")}
+      {keyButton("⌄",dismissDock,"Hide keyboard","wak-dock-hide")}
+     </div>
+     <span className="wak-sr-only" aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":""}</span>
+    </div>
+    <div className="wak-dock-row wak-dock-special">{symbolsOpen?Array.from("1234567890").map(n=>keyButton(n,()=>apply({type:"text",text:n}))):wakProfileStrip(profileId,alternate).map(stripKey)}</div>
+    {(symbolsOpen?symbols.slice(1).concat([["[","]","{","}","_","*","/"]]):profile.rows).map((row,i)=><div key={i} className={"wak-dock-row wak-dock-letters wak-dock-letters-"+i}>
+     {i===2&&keyButton("⇧",()=>setShift(v=>!v),"Shift","wak-dock-modifier"+(shift?" wak-selected":""),shift,symbolsOpen)}
+     {row.map(letter=>symbolsOpen?keyButton(letter,()=>apply({type:"text",text:letter})):keyButton(wakLetter(letter,upper),()=>insertLetter(letter)))}
      {i===2&&keyButton("⌫",()=>apply({type:"backspace"}),"Backspace","wak-dock-modifier")}
     </div>)}
     <div className="wak-dock-row wak-dock-bottom">
      {keyButton(symbolsOpen?"ABC":"123",()=>setSymbols(v=>!v),"Numbers and symbols","wak-dock-modifier",symbolsOpen)}
+     {!symbolsOpen&&profile.alternate.length>0&&keyButton(alternate?"ABC":profileId==="wak2"&&accentDisplay.length?literalAccents(accentDisplay):profile.alternateLabel,()=>setAlternate(v=>!v),alternate?"Return to main language letters":profile.alternateLabel+" characters","wak-dock-modifier wak-layer",alternate)}
      {keyButton(",",()=>apply({type:"text",text:","}),"Comma")}
      {keyButton("Space",()=>apply({type:"text",text:" "}),"Space","wak-dock-space")}
      {keyButton(".",()=>apply({type:"text",text:"."}),"Period")}
@@ -312,29 +368,36 @@ const css=`
 .wak-editor-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;flex-wrap:wrap}
 .wak-editor .wak-toggle{min-height:35px;text-align:left}
 .wak-editor .wak-selected{border-color:var(--primary-color,#8a38cb)!important;background:color-mix(in srgb,var(--primary-color,#8a38cb) 17%,var(--surface,#fff))!important}
-.wak-panel{border:1px solid var(--border,#d4dae3);border-radius:12px;background:var(--surface-2,var(--surface,#f2f4f7));padding:7px;display:flex;flex-direction:column;gap:5px;min-width:0;user-select:none;-webkit-user-select:none;margin:0 0 13px;position:sticky;bottom:0;z-index:3}
-.wak-status{display:flex;justify-content:space-between;gap:6px;font-size:12px;font-weight:700;padding:3px 2px;color:var(--text,#172033)}
-.wak-status span:last-child{color:var(--muted,#64748b);text-align:right}
-.wak-guide{font-size:12px;line-height:1.4;color:var(--text,#172033);user-select:text;-webkit-user-select:text;padding:3px 6px}
-.wak-guide p{margin:4px 0}
-.wak-row,.wak-accents,.wak-actions{display:flex;align-items:stretch;justify-content:center;gap:4px;width:100%;min-width:0}
-.wak-row-2{width:78%;align-self:center}
-.wak-panel button{flex:1 1 0;min-width:0;min-height:38px;padding:3px 0!important;font-size:15px!important;line-height:1.1;touch-action:manipulation;text-align:center;border-radius:7px}
-.wak-accents button{font-size:17px!important;min-height:32px}
-.wak-number button{min-height:28px;font-size:12px!important}
-.wak-actions button{font-size:12px!important}
-.wak-last-row .wak-space{flex:3 1 0}
+.wak-profile-select{min-width:0;max-width:100%;min-height:35px;font:inherit;color:var(--text,#172033);background:var(--surface,#fff);border:1px solid var(--border,#d4dae3);border-radius:7px;padding:4px 7px}
+.wak-desktop{border:1px solid var(--border,#d4dae3);border-radius:9px;padding:8px 10px;margin-bottom:10px;background:var(--surface-2,var(--surface,#f2f4f7))}
+.wak-desktop-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:12px}.wak-desktop-summary span{color:var(--muted,#64748b)}
+.wak-guide{font-size:12px;line-height:1.5;color:var(--text,#172033);user-select:text;-webkit-user-select:text;padding:3px 0}
+.wak-guide p{margin:5px 0}.wak-inline-shortcut{display:inline-block;margin:2px 12px 2px 0}
+.wak-shortcut-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:4px 12px;margin:5px 0}
+.wak-shortcut-list>div{display:flex;justify-content:space-between;gap:6px;padding:3px 0;border-bottom:1px solid var(--border,#d4dae3)}
+.wak-character-tools{margin-top:8px}.wak-character-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.wak-character-row button{min-width:32px;min-height:30px;padding:3px 8px;font-size:16px;border-radius:5px}
 /* Full-width mobile IME-style dock; never participates in document flow. */
-.wak-dock{position:fixed;z-index:2147483000;box-sizing:border-box;display:grid;grid-template-rows:minmax(20px,.62fr) minmax(24px,.75fr) repeat(4,minmax(0,1fr));gap:4px;padding:4px 3px max(4px,env(safe-area-inset-bottom,0px));background:var(--surface,#e5e7eb);color:var(--text,#172033);border-top:1px solid var(--border,#cbd5e1);box-shadow:0 -4px 16px #0001;user-select:none;-webkit-user-select:none;touch-action:manipulation;font:inherit;overflow:hidden}
+.wak-dock{position:fixed;z-index:2147483000;box-sizing:border-box;display:grid;grid-template-rows:minmax(20px,.58fr) repeat(5,minmax(0,1fr));gap:4px;padding:4px 3px max(4px,env(safe-area-inset-bottom,0px));background:var(--surface-2,var(--surface,#e5e7eb));color:var(--text,#172033);border-top:1px solid var(--border,#cbd5e1);box-shadow:0 -4px 16px #0001;user-select:none;-webkit-user-select:none;touch-action:manipulation;font:inherit;overflow:hidden}
 .wak-dock-toolbar,.wak-dock-row{display:flex;align-items:stretch;gap:3px;width:100%;min-width:0;min-height:0}
-.wak-dock-toolbar{align-items:center;gap:2px}
-.wak-dock-brand{flex:none;font-size:11px;font-weight:800;white-space:nowrap;padding:0 2px}.wak-dock-target{font-size:10px;color:var(--muted,#64748b);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wak-dock-toolbar{align-items:stretch;justify-content:space-between;gap:4px}
+.wak-dock-profiles,.wak-dock-utilities{display:flex;min-width:0;gap:2px;align-items:stretch}.wak-dock-profiles{flex:3 1 0}.wak-dock-utilities{flex:6 1 0;justify-content:flex-end}
+.wak-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .wak-dock button{appearance:none;-webkit-appearance:none;flex:1 1 0;min-width:0;min-height:0;height:100%;padding:0!important;border:1px solid var(--border,#d4d7dd);border-radius:5px;background:var(--surface,#fff);color:var(--text,#172033);font:600 18px/1 system-ui,Arial,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 1px #0001;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.wak-dock button:focus-visible{outline:2px solid var(--primary-color,#8a38cb);outline-offset:-2px}
 .wak-dock button:active{background:color-mix(in srgb,var(--primary-color,#8a38cb) 18%,var(--surface,#fff))}
 .wak-dock .wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff));border-color:var(--primary-color,#8a38cb)}
-.wak-dock-toolbar button{flex:0 0 auto;min-width:25px;padding:0 4px!important;font-size:13px;box-shadow:none;background:transparent;border-color:transparent}
-.wak-dock-toolbar .wak-dock-hide{font-size:22px;min-width:31px;color:var(--text,#172033)}
-.wak-dock-accents button{font-size:16px;font-weight:500}
+.wak-dock-toolbar button{flex:1 1 0;min-width:0;padding:0 2px!important;font-size:13px;box-shadow:none;background:transparent;border-color:transparent}
+.wak-dock-profiles button{border-color:var(--border,#d4d7dd);font-size:12px;font-weight:750}
+.wak-dock-toolbar .wak-dock-hide{font-size:20px;min-width:23px;color:var(--text,#172033)}
+.wak-dock-special button{font-size:19px;font-weight:600}
+.wak-dock[data-profile="wak1"] .wak-dock-special button{font-size:17px;font-weight:500}
+.wak-dock:not([data-profile="wak1"]) .wak-dock-letters button{font-size:clamp(16px,5.7vw,24px)}
+.wak-dock:not([data-profile="wak1"]) .wak-dock-letters-1{width:92%;justify-self:center}
+.wak-dock:not([data-profile="wak1"]) .wak-dock-letters-2{width:100%}
+.wak-dock[data-short="true"] .wak-dock-toolbar button{font-size:10px}
+.wak-dock[data-short="true"] .wak-dock-row button{font-size:13px}
+.wak-dock button:disabled{opacity:.45}.wak-dock .wak-layer{flex:1.5 1 0;font-size:12px}
 .wak-dock-letters-2 .wak-dock-modifier{flex:1.25 1 0}
 .wak-dock .wak-dock-modifier{background:color-mix(in srgb,var(--surface,#fff) 65%,var(--border,#bfc5ce));font-size:16px}
 .wak-dock .wak-dock-modifier.wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff))}
@@ -345,6 +408,6 @@ const css=`
 .docs-editor-page[data-wak-docked="true"] .wak-editor :is(input,textarea):focus{scroll-margin-block-start:54px}
 @media(max-width:640px){.docs-editor-page[data-wak-docked="true"] .docs-editor-tools{width:auto;order:0}.docs-editor-page[data-wak-docked="true"] .docs-editor-tools button:not([type="submit"]){display:none}.docs-editor-page[data-wak-docked="true"] .docs-editor-status{display:none}}
 .docs-modal[data-wak-docked="true"] .wak-editor textarea:focus{max-height:max(92px,calc(var(--wak-modal-max) - 100px))}
-@media(max-width:340px){.wak-dock{gap:3px;padding-inline:2px}.wak-dock-row{gap:2px}.wak-dock-letters button{font-size:16px}.wak-dock-toolbar button{min-width:21px;padding:0 2px!important}.wak-dock-brand{font-size:10px}}
-@media(max-width:480px){.wak-row,.wak-accents,.wak-actions{gap:2px}.wak-panel{padding:4px}.wak-panel button{min-height:37px;font-size:14px!important;border-radius:5px}.wak-accents button{min-height:32px}.wak-number button{min-height:26px}}
+@media(max-width:340px){.wak-dock{gap:3px;padding-inline:2px}.wak-dock-row{gap:2px}.wak-dock-letters button{font-size:16px}.wak-dock-toolbar button{padding:0 1px!important;font-size:11px}.wak-dock .wak-layer{font-size:11px}.wak-dock .wak-dock-modifier{font-size:13px}}
+@media(max-width:480px){.wak-editor-bar{justify-content:flex-start}.wak-profile-select{flex:1 1 130px}.wak-editor .wak-toggle{flex:0 1 auto}}
 `;

@@ -1,5 +1,6 @@
 "use client";
 import React,{useRef,useState} from "react";
+import {RibbonSlot,useAuthoringRibbon} from "./AuthoringRibbon";
 import QuestionBankPanel from "./QuestionBankPanel";
 import QuestionOrganizer from "./QuestionOrganizer";
 import {appendReviewedBankQuestions,type BankQuestion} from "../../../lib/documents/question-bank-tools";
@@ -22,6 +23,8 @@ const summary=(q:Question)=>richPlainText(q.prompt).trim().replace(/\s+/g," ")||
 const errorText=(error:unknown)=>error instanceof Error?error.message:"Unable to update questions.";
 
 export default function QuestionPaperEditor({school,branch,branding,scope,group,relations,currentDocumentId,pageLayoutOverride,title,value,onTitleChange,onChange,onPasteReviewChange}:Props){
+ const ribbon=useAuthoringRibbon();
+ const [fieldTitleHost,setFieldTitleHost]=useState<HTMLDivElement|null>(null);
  const [pasteOpen,setPasteOpen]=useState(false);
  const [layoutOpen,setLayoutOpen]=useState(false),[criterionIndex,setCriterionIndex]=useState(0);
  const bank=group.kind==="question_bank";
@@ -114,18 +117,18 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
   <style>{css}</style>
   {pasteOpen&&<><QuestionPastePanel destination={section.title||"Current section"} existing={value} destinationSectionId={section.id} onClose={closePaste} onApply={applyPaste}/>{message&&<div className="question-status" role="alert">{message}</div>}</>}
   {reuseOpen&&<><QuestionBankPanel scope={scope} group={group} relations={relations} currentDocumentId={currentDocumentId} value={value} sectionId={section.id} onClose={()=>{setReuseOpen(false);onPasteReviewChange?.(false);}} onApply={applyBank}/>{message&&<div className="question-status" role="alert">{message}</div>}</>}
-  {organizeOpen&&<QuestionOrganizer value={value} onChange={next=>{if(!commit(next))return false;const moved=next.sections.find(s=>s.questions.some(q=>q.id===questionId));if(moved)setSectionId(moved.id);return true;}} onClose={()=>setOrganizeOpen(false)}/>}
+  {organizeOpen&&<QuestionOrganizer value={value} onChange={next=>{if(!commit(next))return false;const moved=next.sections.find(s=>s.questions.some(q=>q.id===questionId));if(moved)setSectionId(moved.id);return true;}} onClose={()=>{setOrganizeOpen(false);onPasteReviewChange?.(false);}}/>}
   <div hidden={pasteOpen||reuseOpen||organizeOpen} style={pasteOpen||reuseOpen||organizeOpen?{display:"none"}:undefined}>
-  <div className="question-toolbar">
+  <RibbonSlot tab="content" label="Question paper" visible={!pasteOpen&&!reuseOpen&&!organizeOpen}>  <div className="question-toolbar">
    <strong>{count} {count===1?"question":"questions"} · {questionSetMarks(value)} marks</strong>
    {!bank&&<label className="question-duration">Minutes<input type="number" min="1" max="1440" step="1" value={value.durationMinutes??""} placeholder="Optional" onChange={e=>{const v=e.target.value;commit({...setRef.current,durationMinutes:v===""?null:Number(v)});}}/></label>}
    <button type="button" className={activeField==="instructions"?"question-selected":""} onClick={()=>selectSection(section.id,"instructions")}>Instructions</button>
    <button type="button" onClick={addSection} disabled={value.sections.length>=MAX_SECTIONS}>+ Section</button>
-   {!bank&&<button type="button" className={layoutOpen?"question-selected":""} aria-expanded={layoutOpen} onClick={()=>{if(!layoutOpen&&!setRef.current.layout)commit({...setRef.current,layout:{...DEFAULT_EXAM_LAYOUT}});setLayoutOpen(v=>!v);}}>Paper template</button>}
    <button type="button" className={reuseOpen?"question-selected":""} aria-expanded={reuseOpen} onClick={()=>{setWakEnabled(false);setMessage("");setReuseOpen(true);onPasteReviewChange?.(true);}}>Copy questions</button>
-   <button type="button" disabled={!access||!count} onClick={()=>{setWakEnabled(false);setOrganizeOpen(true);}}>Organize</button>
+   <button type="button" disabled={!access||!count} onClick={()=>{setWakEnabled(false);setOrganizeOpen(true);onPasteReviewChange?.(true);}}>Organize</button>
    <button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>{setWakEnabled(false);setReuseOpen(false);setMessage("");setPasteOpen(true);onPasteReviewChange?.(true);}}>Import / paste questions</button>
-  </div>
+  </div></RibbonSlot>
+  <RibbonSlot tab="layout" label="Examination template" visible={!bank&&!pasteOpen&&!reuseOpen&&!organizeOpen}>{!bank&&<button type="button" className={layoutOpen?"question-selected":""} aria-expanded={layoutOpen} onClick={()=>{if(!layoutOpen&&!setRef.current.layout)commit({...setRef.current,layout:{...DEFAULT_EXAM_LAYOUT}});setLayoutOpen(v=>!v);}}>Paper template</button>}</RibbonSlot>
   {layoutOpen&&!bank&&<ExamLayoutEditor pageLayoutOverride={pageLayoutOverride} value={value.layout??DEFAULT_EXAM_LAYOUT} onChange={layout=>commit({...setRef.current,layout})} school={school} branch={branch} branding={branding} title={title}/>}
   {message&&<div className="question-status" role="status">{message}</div>}
   {!bank&&readiness&&count>0&&<small className="question-muted">{readiness} You can still save your work.</small>}
@@ -138,19 +141,20 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
      {s.questions.map(q=><button type="button" className={"question-row"+(question?.id===q.id?" question-selected":"")} key={q.id} onClick={()=>{selectQuestion(s.id,q.id);setOutlineOpen(false);}}><span className="question-number">{++number}.</span><span><strong>{summary(q)}</strong><small>{QUESTION_LABELS[q.type]} · {q.marks}{questionReadiness(q)?" · Draft":""}</small></span></button>)}
     </section>)}
     </div>
-    <div className="question-add"><select aria-label="New question type" value={newType} onChange={e=>setNewType(e.target.value as QuestionType)}>{QUESTION_TYPES.map(t=><option key={t} value={t}>{QUESTION_LABELS[t]}</option>)}</select><button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>addQuestion()}>+ Question</button></div>
+    <RibbonSlot tab="content" label="Add question" visible={!pasteOpen&&!reuseOpen&&!organizeOpen}><div className="question-add"><select aria-label="New question type" value={newType} onChange={e=>setNewType(e.target.value as QuestionType)}>{QUESTION_TYPES.map(t=><option key={t} value={t}>{QUESTION_LABELS[t]}</option>)}</select><button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>addQuestion()}>+ Question</button></div></RibbonSlot>
    </aside>
    <section className="question-detail">
-    <div className="question-toolbar">
+    <strong className="author-field-heading">{question?QUESTION_LABELS[question.type]+" · "+question.marks+" marks":activeField==="instructions"?"Paper instructions":section.title||"Section details"}</strong>
+    <RibbonSlot tab="content" label="Selected item" visible={!pasteOpen&&!reuseOpen&&!organizeOpen}><div className="question-toolbar">
      <strong>{question?QUESTION_LABELS[question.type]:activeField==="instructions"?"Paper instructions":section.title||"Section details"}</strong>
      {question?<><button type="button" aria-label="Move question up" disabled={section.questions[0]?.id===question.id} onClick={()=>updateSection(section.id,s=>({...s,questions:moveInList(s.questions,s.questions.findIndex(q=>q.id===question.id),-1)}))}>↑</button><button type="button" aria-label="Move question down" disabled={section.questions[section.questions.length-1]?.id===question.id} onClick={()=>updateSection(section.id,s=>({...s,questions:moveInList(s.questions,s.questions.findIndex(q=>q.id===question.id),1)}))}>↓</button><button type="button" disabled={count>=MAX_QUESTIONS} onClick={duplicateQuestion}>Duplicate</button><button type="button" onClick={removeQuestion}>Delete</button></>:activeField!=="instructions"&&<><button type="button" aria-label="Move section up" disabled={value.sections[0].id===section.id} onClick={()=>commit({...setRef.current,sections:moveInList(setRef.current.sections,setRef.current.sections.findIndex(s=>s.id===section.id),-1)})}>↑</button><button type="button" aria-label="Move section down" disabled={value.sections[value.sections.length-1].id===section.id} onClick={()=>commit({...setRef.current,sections:moveInList(setRef.current.sections,setRef.current.sections.findIndex(s=>s.id===section.id),1)})}>↓</button><button type="button" disabled={value.sections.length===1} onClick={removeSection}>Delete section</button></>}
-    </div>
-    {question?<><div className="question-meta">
+    </div></RibbonSlot>
+    {question?<><RibbonSlot tab="content" label="Question properties" visible={!pasteOpen&&!reuseOpen&&!organizeOpen}><div className="question-meta">
      <label>Question type<select value={question.type} onChange={e=>{const next=e.target.value as QuestionType;if(question.type==="multiple_choice"&&question.options.some(v=>v.trim())&&!window.confirm("Changing the type will remove the existing choices. Continue?"))return;if(updateQuestion(q=>changeQuestionType(q,next))){setField("prompt");setOption(0);}}}>{QUESTION_TYPES.map(t=><option key={t} value={t}>{QUESTION_LABELS[t]}</option>)}</select></label>
      <label>Marks<input type="number" min={0} max={1000} step=".25" value={question.marks} onChange={e=>updateQuestion(q=>({...q,marks:Number(e.target.value)}))}/></label>
      {value.sections.length>1&&<label>Section<select value={section.id} onChange={e=>moveQuestionTo(e.target.value)}>{value.sections.map((s,i)=><option value={s.id} key={s.id}>{s.title||"Section "+(i+1)}</option>)}</select></label>}
-    </div>
-    <div className="question-toolbar question-fields"><button type="button" className={activeField==="prompt"?"question-selected":""} onClick={()=>setField("prompt")}>Question</button><button type="button" className={activeField==="topic"?"question-selected":""} onClick={()=>setField("topic")}>Topic</button><button type="button" className={activeField==="answer"||activeField==="criterion"?"question-selected":""} onClick={()=>setField("answer")}>Marking scheme</button></div>
+    </div></RibbonSlot>
+    <RibbonSlot tab="content" label="Edit selected question" visible={!pasteOpen&&!reuseOpen&&!organizeOpen}><div className="question-toolbar question-fields"><button type="button" className={activeField==="prompt"?"question-selected":""} onClick={()=>setField("prompt")}>Question</button><button type="button" className={activeField==="topic"?"question-selected":""} onClick={()=>setField("topic")}>Topic</button><button type="button" className={activeField==="answer"||activeField==="criterion"?"question-selected":""} onClick={()=>setField("answer")}>Marking scheme</button></div></RibbonSlot>
     {choicesFor(question).length>0&&<div className="question-options" aria-label="Answer options and correct answer">
      <div className="question-toolbar"><strong>Choices</strong>{question.type==="multiple_choice"&&<><button type="button" disabled={question.options.length>=6} onClick={()=>{if(updateQuestion(q=>({...q,options:[...q.options,""]})))selectOption(question.options.length);}}>+ Option</button><button type="button" disabled={question.options.length<=2} onClick={removeOption}>− Selected option</button></>}</div>
      {choicesFor(question).map((v,i)=><div className="question-option" key={i}>{question.type==="multiple_choice"?<button type="button" className={activeField==="option"&&selectedOption===i?"question-selected":""} onClick={()=>selectOption(i)}>{optionLabel(i)}. {v||"Edit option"}</button>:<span>{optionLabel(i)}. {v}</span>}<button type="button" aria-pressed={question.correctIndex===i} className={question.correctIndex===i?"question-selected":""} onClick={()=>updateQuestion(q=>({...q,correctIndex:q.correctIndex===i?null:i}))}>{question.correctIndex===i?"✓ Correct":"Set correct"}</button></div>)}
@@ -163,7 +167,7 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
     {question.type==="matching"&&activeField==="prompt"&&<small className="question-muted">Use a table for the two columns. Put the correct pairs in Answer notes.</small>}
     </>:activeField!=="instructions"&&<div className="question-toolbar question-fields"><button type="button" className={activeField==="sectionTitle"?"question-selected":""} onClick={()=>setField("sectionTitle")}>Section title</button><button type="button" className={activeField==="sectionInstructions"?"question-selected":""} onClick={()=>setField("sectionInstructions")}>Section instructions</button></div>}
     {!bank&&!question&&activeField!=="instructions"&&<div className="question-meta"><label>Questions to answer<input type="number" min={1} max={100} step={1} placeholder="All questions" value={section.answerCount??""} onChange={e=>{const v=e.target.value;updateSection(section.id,s=>({...s,answerCount:v===""?null:Number(v)}));}}/></label><small className="question-muted">{optionalSectionIssue(section)||"Leave blank to require every question. Alternatives must carry equal marks."}</small></div>}
-    {question&&activeField==="prompt"?<RichDocumentEditor key={question.id} reuseContext={{scope,group,relations,currentDocumentId}} {...sharedWak} body={richPlainText(question.prompt)} content={question.prompt} bodyLabel="Question" onContentChange={prompt=>updateQuestion(q=>({...q,prompt}))}/>:<WakDocumentEditor {...sharedWak} body={text} bodyLabel={label} bodyIdentity={[section.id,question?.id??"",activeField,selectedOption,selectedCriterion].join(":")} bodyMaxLength={max} bodyRows={activeField==="answer"||activeField==="instructions"||activeField==="sectionInstructions"?6:3} onBodyChange={updateText}/>}
+    {question&&activeField==="prompt"?<RichDocumentEditor fragment key={question.id} reuseContext={{scope,group,relations,currentDocumentId}} {...sharedWak} body={richPlainText(question.prompt)} content={question.prompt} bodyLabel="Question" onContentChange={prompt=>updateQuestion(q=>({...q,prompt}))}/>:<div className={ribbon?"rich-layout rich-paper-surface rich-paper-fragment question-paper-field":undefined}>{ribbon&&<><div className="rich-paper-title" ref={setFieldTitleHost}/>{ribbon.paperWatermark&&<img className="rich-paper-watermark" aria-hidden="true" alt="" src={ribbon.paperWatermark}/>}<strong className="question-paper-field-label">{label}</strong></>}<WakDocumentEditor paperBody={!!ribbon} paperTitleHost={ribbon?fieldTitleHost:undefined} {...sharedWak} body={text} bodyLabel={label} bodyIdentity={[section.id,question?.id??"",activeField,selectedOption,selectedCriterion].join(":")} bodyMaxLength={max} bodyRows={activeField==="answer"||activeField==="instructions"||activeField==="sectionInstructions"?6:3} onBodyChange={updateText}/></div>}
    </section>
   </div>
   </div>
@@ -186,4 +190,14 @@ const css=`
 .question-reuse{padding:9px;border:1px solid var(--border,#d4dae3);border-radius:9px;margin:8px 0}.question-sources{max-height:230px;overflow:auto;display:grid;gap:5px}.question-source{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border,#d4dae3);padding:5px 0}
 @media(max-width:1120px){.question-detail .rich-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:820px){.question-layout{grid-template-columns:1fr}.question-list{min-width:0}.question-editor .question-outline-toggle{display:block;width:100%;text-align:left;margin-bottom:5px}.question-outline-items:not(.is-open){display:none}.question-outline-items.is-open{max-height:240px;overflow:auto}.question-add{grid-template-columns:minmax(0,1fr) auto;position:static;background:var(--surface,#fff);padding:3px}.question-meta{grid-template-columns:minmax(0,1fr) minmax(80px,.5fr)}}
+
+.question-paper-field{position:relative;isolation:isolate;display:flex;flex-direction:column;box-sizing:border-box;gap:10px;background:white;color:#18212d;border:1px solid #cdd2db;border-radius:2px;padding:24px;max-width:210mm;margin:0 auto;min-height:300px;width:100%}
+.question-paper-field>.rich-paper-title,.question-paper-field-label,.question-paper-field>.wak-editor{position:relative;z-index:1}
+.question-paper-field .rich-paper-watermark{position:absolute;width:56%;max-height:56%;object-fit:contain;top:50%;left:50%;transform:translate(-50%,-50%);opacity:.065;pointer-events:none;z-index:0}
+.question-paper-field-label{font-size:12px;margin:0;color:#475569}
+.question-paper-field .wak-paper-title-field{margin:0!important;display:block}
+.question-paper-field .wak-paper-title-field input{width:100%;font-size:20px!important;font-weight:700;color:#18212d!important;background:transparent!important;text-align:center;border:0!important;border-bottom:1px solid #d4d9df!important;border-radius:0!important;padding:4px 2px 9px!important}
+.question-paper-field .wak-paper-body-field textarea{display:block;width:100%;box-sizing:border-box;color:#18212d!important;background:transparent!important;resize:none;overflow:hidden;border:1px solid transparent!important;min-height:36px;font:14px/1.5 Arial,"Noto Sans",sans-serif}
+.question-paper-field .wak-paper-body-field textarea:focus{border-color:var(--primary-color,#8a38cb)!important}
+@media(max-width:759px){.question-paper-field{padding:12px 8px;min-height:250px}.question-paper-field .wak-paper-body-field textarea{font-size:16px!important}}
 `;

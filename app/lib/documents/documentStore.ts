@@ -3,7 +3,7 @@ import {resolveBankSelection,type BankQuestion} from "./question-bank-tools";
 import {canReuseFrom,reusableParts,sameReusablePart,type ReusablePart} from "./document-reuse";
 import {validatePageLayout} from "./page-layout";
 import Dexie, { type Table } from "dexie";
-import {acknowledgeDocument,draftWriteDecision,isDocumentQueueHead,issueForCurrentHead,matchesDocumentAcknowledgement,shouldRefreshDocumentVisit} from "./document-integration";
+import {acknowledgeDocument,draftWriteDecision,isDocumentQueueHead,issueForCurrentHead,matchesDocumentAcknowledgement,sameDocumentRevision,shouldRefreshDocumentVisit} from "./document-integration";
 import { MATERIAL_FORMAT_VERSION, MATERIAL_MAX_BYTES, materialMime, safeMaterialName, sameMaterialFile, validateMaterialAttachment, validateMaterialInfo, validMaterialHeader, type MaterialAttachment } from "./material-model";
 import { db } from "../db/db";
 import { LESSON_FORMAT_VERSION, validateLessonPlan } from "./lesson-plan";
@@ -23,7 +23,7 @@ export type DocumentEntry = {
  /** Mutation IDs whose new original file must reach storage before acknowledgement. */
  fileUploads?:string[];
 };
-export type LocalDocumentDraft={key:string;scope:string;group:DocumentGroup;fields:DocumentFields;sourceVersion:number;updatedAt:number};
+export type LocalDocumentDraft={key:string;scope:string;group:DocumentGroup;fields:DocumentFields;sourceVersion:number;sourceUpdatedAt?:number;updatedAt:number};
 type MaterialFileCache={key:string;scope:string;attachment:MaterialAttachment;blob:Blob;updatedAt:number};
 class DocumentsDb extends Dexie {
  entries!:Table<DocumentEntry,string>;
@@ -33,6 +33,22 @@ class DocumentsDb extends Dexie {
 }
 export const documentsDb=new DocumentsDb();
 const entryKey=(scope:DocumentScope,id:string)=>JSON.stringify([scopeKey(scope),id]);
+// A confirmed server denial supersedes the device's possibly stale assignment
+// list for the rest of this app session. A successful authorised read clears it.
+const deniedGroups=new Set<string>(),accessListeners=new Set<()=>void>();
+let accessRevision=0;
+const accessKey=(scope:DocumentScope,group:DocumentGroup)=>JSON.stringify([scopeKey(scope),groupKey(group)]);
+export function documentGroupDenied(scope:DocumentScope,group:DocumentGroup){return deniedGroups.has(accessKey(scope,group));}
+export function documentAccessRevision(){return accessRevision;}
+export function subscribeDocumentAccessChanges(listener:()=>void){accessListeners.add(listener);return ()=>{accessListeners.delete(listener);};}
+function setDocumentGroupDenied(scope:DocumentScope,group:DocumentGroup,denied:boolean){
+ const key=accessKey(scope,group);if(deniedGroups.has(key)===denied)return;
+ if(denied)deniedGroups.add(key);else deniedGroups.delete(key);
+ accessRevision++;for(const listener of accessListeners)listener();
+}
+function assertDocumentGroupAllowed(scope:DocumentScope,group:DocumentGroup){
+ if(documentGroupDenied(scope,group))throw Error("Access to this subject changed. Refresh after access is restored.");
+}
 export async function readRelations(scope:DocumentScope):Promise<Relations>{
  const read=async(name:string)=> (await db.table(name).where("accountId").equals(scope.accountId).toArray() as Relation[]).filter(r=>sameTenant(r,scope));
  const [classes,subjects,classSubjects,academicPeriods,schoolBranchSettings,academicStructures]=await Promise.all(["classes","subjects","classSubjects","academicPeriods","schoolBranchSettings","academicStructures"].map(read));
@@ -53,6 +69,7 @@ async function cachedFile(scope:DocumentScope,a:MaterialAttachment){
 }
 export async function stageMaterialFile(scope:DocumentScope,group:DocumentGroup,file:File):Promise<MaterialAttachment>{
  const guard=guardFor(scope);guard();
+ assertDocumentGroupAllowed(scope,group);
  if(group.kind!=="material"||!canAccessGroup(scope,group,await readRelations(scope)))throw Error("Choose an assigned class subject.");
  guard();
  if(file.size<1||file.size>MATERIAL_MAX_BYTES)throw Error("Choose a non-empty file up to 8 MB, or use a link for a larger resource.");
@@ -68,6 +85,7 @@ function verifiedFileResponse(scope:DocumentScope,id:string,a:MaterialAttachment
 }
 async function ensureMaterialFile(scope:DocumentScope,record:SchoolDocument):Promise<Blob>{
  const guard=guardFor(scope);guard();
+ assertDocumentGroupAllowed(scope,record);
  if(record.kind!=="material"||record.isDeleted||!sameTenant(record,scope)||!canAccessGroup(scope,record,await readRelations(scope)))throw Error("This resource is no longer available.");
  guard();
  const a=validateMaterialAttachment(record.materialInfo?.attachment);
@@ -117,7 +135,7 @@ export async function readDocumentDraft(scope:DocumentScope,key:string){
  const guard=guardFor(scope);guard();const draft=await documentsDb.drafts.get(draftStorageKey(scope,key));guard();
  if(!draft)return undefined;
  const relations=await readRelations(scope);guard();
- return canAccessGroup(scope,draft.group,relations)?draft:undefined;
+ return !documentGroupDenied(scope,draft.group)&&canAccessGroup(scope,draft.group,relations)?draft:undefined;
 }
 export function documentDraftLogicalKey(draft:LocalDocumentDraft):string{
  const decoded=JSON.parse(draft.key) as unknown;
@@ -127,13 +145,13 @@ export function documentDraftLogicalKey(draft:LocalDocumentDraft):string{
 export async function listDocumentDrafts(scope:DocumentScope,group:DocumentGroup){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();
- if(!canAccessGroup(scope,group,relations))return [];
+ if(documentGroupDenied(scope,group)||!canAccessGroup(scope,group,relations))return [];
  const rows=await documentsDb.drafts.where("scope").equals(scopeKey(scope)).toArray();guard();
  return rows.filter(r=>sameGroup(group,r.group)).sort((a,b)=>b.updatedAt-a.updatedAt);
 }
-export async function saveDocumentDraft(scope:DocumentScope,key:string,group:DocumentGroup,fields:DocumentFields,sourceVersion:number,expectedUpdatedAt?:number){
+export async function saveDocumentDraft(scope:DocumentScope,key:string,group:DocumentGroup,fields:DocumentFields,sourceVersion:number,expectedUpdatedAt?:number,sourceUpdatedAt?:number){
  const guard=guardFor(scope);guard();
- const relations=await readRelations(scope);guard();if(!canAccessGroup(scope,group,relations))throw Error("This class subject is no longer available.");
+ const relations=await readRelations(scope);guard();assertDocumentGroupAllowed(scope,group);if(!canAccessGroup(scope,group,relations))throw Error("This class subject is no longer available.");
  if(fields.pageLayout)validatePageLayout(fields.pageLayout);
  if(fields.richContent)validateRichDocument(fields.richContent);
  if(fields.questionSet)validateQuestionSet(fields.questionSet);
@@ -141,7 +159,7 @@ export async function saveDocumentDraft(scope:DocumentScope,key:string,group:Doc
  if(fields.materialInfo)validateMaterialInfo(fields.materialInfo);
  return documentsDb.transaction("rw",documentsDb.drafts,async()=>{
   guard();
-  const next={group,fields,sourceVersion};
+  const next={group,fields,sourceVersion,sourceUpdatedAt};
   const existing=await documentsDb.drafts.get(draftStorageKey(scope,key));guard();
   const decision=draftWriteDecision(existing,next,expectedUpdatedAt);
   if(decision==="same"&&existing)return {key,updatedAt:existing.updatedAt};
@@ -166,6 +184,7 @@ export async function listDocuments(scope:DocumentScope,group:DocumentGroup){
 export async function listReusableDocumentParts(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,currentDocumentId?:string,includeArchived=false){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();
+ assertDocumentGroupAllowed(scope,destination);assertDocumentGroupAllowed(scope,source);
  const ctx={scope,group:destination,relations,currentDocumentId};
  if(!canReuseFrom(ctx,source))return [];
  const entries=await listDocuments(scope,source);guard();
@@ -175,6 +194,7 @@ export async function listReusableDocumentParts(scope:DocumentScope,destination:
 export async function resolveReusableDocumentPart(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,selected:ReusablePart,currentDocumentId?:string,includeArchived=false){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();
+ assertDocumentGroupAllowed(scope,destination);assertDocumentGroupAllowed(scope,source);
  const ctx={scope,group:destination,relations,currentDocumentId};
  if(!canReuseFrom(ctx,source))throw Error("This class subject is no longer available.");
  const entry=await documentsDb.entries.get(entryKey(scope,selected.recordId));guard();
@@ -195,6 +215,7 @@ export async function refreshReusableDocumentParts(scope:DocumentScope,destinati
 export async function listQuestionCopySources(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,currentDocumentId?:string){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();
+ assertDocumentGroupAllowed(scope,destination);assertDocumentGroupAllowed(scope,source);
  if(!["test","question_bank"].includes(destination.kind)||!["test","question_bank"].includes(source.kind)||!canReuseFrom({scope,group:destination,relations},source))return [];
  const entries=await listDocuments(scope,source);guard();
  return entries.filter(e=>e.scope===scopeKey(scope)&&e.group===groupKey(source)&&sameTenant(e.record,scope)&&sameGroup(e.record,source)&&e.record.id!==currentDocumentId&&!e.record.isDeleted&&!e.record.archived&&!e.issue&&!!e.record.questionSet);
@@ -204,6 +225,7 @@ export async function listQuestionCopySources(scope:DocumentScope,destination:Do
 export async function resolveQuestionCopyBatch(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,selection:readonly BankQuestion[],currentDocumentId?:string){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();
+ assertDocumentGroupAllowed(scope,destination);assertDocumentGroupAllowed(scope,source);
  if(!["test","question_bank"].includes(destination.kind)||!["test","question_bank"].includes(source.kind)||!canReuseFrom({scope,group:destination,relations},source))throw Error("This question source is unavailable.");
  if(!selection.length||selection.length>100)throw Error("Choose up to 100 source questions.");
  const keys=[...new Set(selection.map(q=>q.recordId))].map(id=>entryKey(scope,id));
@@ -214,6 +236,7 @@ export async function resolveQuestionCopyBatch(scope:DocumentScope,destination:D
 export async function resolveQuestionCopySource(scope:DocumentScope,destination:DocumentGroup,source:DocumentGroup,selected:SchoolDocument,question:Question,currentDocumentId?:string){
  const guard=guardFor(scope);guard();
  const relations=await readRelations(scope);guard();
+ assertDocumentGroupAllowed(scope,destination);assertDocumentGroupAllowed(scope,source);
  if(!["test","question_bank"].includes(destination.kind)||!["test","question_bank"].includes(source.kind)||!canReuseFrom({scope,group:destination,relations},source)||selected.id===currentDocumentId)throw Error("This question source is unavailable.");
  const entry=await documentsDb.entries.get(entryKey(scope,selected.id));guard();
  const r=entry?.record;
@@ -222,27 +245,32 @@ export async function resolveQuestionCopySource(scope:DocumentScope,destination:
  if(!q||JSON.stringify(q)!==JSON.stringify(question))throw Error("The source question changed. Choose it again.");
  return q;
 }
-export async function saveLocalDocument(scope:DocumentScope,actorId:string,group:DocumentGroup,fields:DocumentFields,existing?:SchoolDocument,operation:"save"|"delete"="save",actorName=""){
+export async function saveLocalDocumentRecord(scope:DocumentScope,actorId:string,group:DocumentGroup,fields:DocumentFields,existing?:SchoolDocument,operation:"save"|"delete"="save",actorName=""){
  const guard=guardFor(scope);guard();
- const relations=await readRelations(scope);guard();
+ const relations=await readRelations(scope);guard();assertDocumentGroupAllowed(scope,group);
  if(!canAccessGroup(scope,group,relations))throw Error("Choose an assigned class subject.");
  if(!existing&&operation==="save"&&!canCreateDocument(scope,group,relations))throw Error("Choose an available class subject for a new document.");
  if(operation==="save"&&(!existing||existing.academicPeriodId!==fields.academicPeriodId)&&!validPeriod(scope,fields.academicPeriodId,relations))throw Error("Choose a valid academic period.");
  const id=existing?.id??crypto.randomUUID(), key=entryKey(scope,id);
- await documentsDb.transaction("rw",[documentsDb.entries,documentsDb.files],async()=>{
+ const committed=await documentsDb.transaction("rw",[documentsDb.entries,documentsDb.files],async()=>{
   guard();
   const old=await documentsDb.entries.get(key);
-  if(existing&&(!old||old.record.version!==existing.version||old.record.isDeleted))throw Error("This document has changed.");
+  if(existing&&(!old||!sameDocumentRevision(old.record,existing)||old.record.isDeleted))throw Error("This document has changed.");
   if(old?.issue)throw Error("Keep a copy or resolve the unsent change first.");
   const command=parseCommand({id,mutationId:crypto.randomUUID(),expectedVersion:old?.record.version??0,group,operation,richFormatVersion:RICH_FORMAT_VERSION,fields:fieldsFor(group.kind,fields)});
   const record=prepareDocument(scope,actorId,command,old?.record,Date.now(),actorName);
   const a=record.materialInfo?.attachment;
   const upload=operation==="save"&&!!a&&!sameMaterialFile(a,old?.record.materialInfo?.attachment);
   if(upload&&!await cachedFile(scope,a!))throw Error("Select or download the original file before saving the copy.");
-  await documentsDb.entries.put({key,scope:scopeKey(scope),group:groupKey(group),confirmed:old?.confirmed,record,pending:[...(old?.pending??[]),command],fileUploads:[...(old?.fileUploads??[]),...(upload?[command.mutationId]:[])]});
+  guard();await documentsDb.entries.put({key,scope:scopeKey(scope),group:groupKey(group),confirmed:old?.confirmed,record,pending:[...(old?.pending??[]),command],fileUploads:[...(old?.fileUploads??[]),...(upload?[command.mutationId]:[])]});
+  return record;
  });
  guard();
- return id;
+ return committed;
+}
+/** Keep the established id-only entry point for callers that do not edit in place. */
+export async function saveLocalDocument(scope:DocumentScope,actorId:string,group:DocumentGroup,fields:DocumentFields,existing?:SchoolDocument,operation:"save"|"delete"="save",actorName=""){
+ return (await saveLocalDocumentRecord(scope,actorId,group,fields,existing,operation,actorName)).id;
 }
 const locks=new Map<string,Promise<unknown>>();
 function exclusive<T>(scope:DocumentScope,work:()=>Promise<T>):Promise<T>{
@@ -302,6 +330,7 @@ export async function refreshDocuments(scope:DocumentScope,group:DocumentGroup):
    catch(error){
     guard();
     if(statusOf(error)===403){
+     setDocumentGroupDenied(scope,group,true);
      // Retain unsent work, but do not display stale server records after a denial.
      await documentsDb.transaction("rw",documentsDb.entries,async()=>{
       for(const e of await listDocuments(scope,group))if(e.pending.length)await documentsDb.entries.put({...e,confirmed:undefined,issue:"Access to this subject changed."});else await documentsDb.entries.delete(e.key);
@@ -339,6 +368,7 @@ export async function refreshDocuments(scope:DocumentScope,group:DocumentGroup):
    }
    for(const record of incoming.values())await documentsDb.entries.put({key:entryKey(scope,record.id),scope:scopeKey(scope),group:groupKey(group),record,confirmed:record,pending:[]});
   });
+  guard();setDocumentGroupDenied(scope,group,false);
   return true;
  });
 }
@@ -429,7 +459,7 @@ export async function useSchoolVersion(scope:DocumentScope,entry:DocumentEntry){
  if(!refreshed)throw Error("The school copy is not available right now. Your local work is preserved.");
  await documentsDb.transaction("rw",documentsDb.entries,async()=>{
   guard();const e=await documentsDb.entries.get(entry.key);
-  if(!e||e.record.version!==entry.record.version||e.pending.map(c=>c.mutationId).join(",")!==entry.pending.map(c=>c.mutationId).join(","))throw Error("Document changed.");
+  if(!e||!sameDocumentRevision(e.record,entry.record)||e.pending.map(c=>c.mutationId).join(",")!==entry.pending.map(c=>c.mutationId).join(","))throw Error("Document changed.");
   if(e.confirmed)await documentsDb.entries.put({...e,record:e.confirmed,pending:[],fileUploads:[],issue:undefined});
   else await documentsDb.entries.delete(e.key);
  });

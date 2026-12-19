@@ -4,7 +4,7 @@ import WakDocumentEditor from "./WakDocumentEditor";
 import {MAX_DRAWING_OBJECTS,MAX_RICH_IMAGES,alignDrawingObjects,drawingBounds,drawingSelection,fitDrawingObject,groupDrawingObjects,layerDrawingObjects,makeDrawingObject,moveDrawingObjects,penDrawingObject,resizeDrawingObjects,rotateDrawingObjects,type DrawingKind,type DrawingObject,type DrawingPoint,type RichDrawingBlock} from "../../../lib/documents/rich-document";
 import {drawingPathData,drawingTransform} from "../../../lib/documents/drawing-render";
 import {importRichIllustration} from "../../../lib/documents/rich-image";
-type Props={value:RichDrawingBlock;imageCount:number;title:string;onTitleChange:(v:string)=>void;onChange:(v:RichDrawingBlock)=>void;wakEnabled?:boolean;onWakToggle?:(v:boolean)=>void;onUndo:()=>void;onRedo:()=>void};
+type Props={value:RichDrawingBlock;imageCount:number;title:string;onTitleChange:(v:string)=>void;onChange:(v:RichDrawingBlock)=>void;wakEnabled?:boolean;onWakToggle?:(v:boolean)=>void;onUndo:()=>void;onRedo:()=>void;paperTitleHost?:HTMLElement|null};
 type Gesture={mode:"move"|"resize"|"pen";pointer:number;start:DrawingPoint;scene:RichDrawingBlock;ids:string[];points:DrawingPoint[];id:string};
 const shapes:{kind:Exclude<DrawingKind,"pen"|"image">;label:string}[]=[{kind:"rect",label:"Rectangle"},{kind:"ellipse",label:"Oval"},{kind:"triangle",label:"Triangle"},{kind:"line",label:"Line"},{kind:"arrow",label:"Arrow"},{kind:"text",label:"Text box"}];
 function Visual({o}:{o:DrawingObject}){
@@ -16,7 +16,7 @@ function Visual({o}:{o:DrawingObject}){
  if(o.kind==="text")return <svg width={w} height={h} overflow="hidden"><rect width={w} height={h} fill={o.fill}/><text fill={o.stroke} fontFamily="Arial, Noto Sans, sans-serif" fontSize={o.fontSize} fontWeight={o.bold?700:400} xmlSpace="preserve">{o.text.split(/\r?\n/).map((line,i)=><tspan key={i} x={3} y={o.fontSize+3+i*o.fontSize*1.2}>{line}</tspan>)}</text></svg>;
  return <path d={drawingPathData(o)} {...paint} fill="none"/>;
 }
-export default function DrawingEditor({value,imageCount,title,onTitleChange,onChange,wakEnabled,onWakToggle,onUndo,onRedo}:Props){
+export default function DrawingEditor({value,imageCount,title,onTitleChange,onChange,wakEnabled,onWakToggle,onUndo,onRedo,paperTitleHost}:Props){
  const [selected,setSelected]=useState<string[]>([]),[multi,setMulti]=useState(false),[pen,setPen]=useState(false),[color,setColor]=useState("#283548"),[weight,setWeight]=useState(3),[draft,setDraft]=useState<RichDrawingBlock>(),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const svg=useRef<SVGSVGElement>(null),file=useRef<HTMLInputElement>(null),gesture=useRef<Gesture|undefined>(undefined),current=useRef(value),active=useRef(true),draftRef=useRef<RichDrawingBlock|undefined>(undefined);
  current.current=value;useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
@@ -84,6 +84,6 @@ export default function DrawingEditor({value,imageCount,title,onTitleChange,onCh
  <button type="button" onClick={()=>{commit({...value,objects:value.objects.filter(o=>!ids.includes(o.id))});setSelected([]);}}>Delete selection</button>
  </div><div className="drawing-bar"><label>Fill <input type="color" value={one?.fill&&one.fill!=="none"?one.fill:"#E9E0F7"} onChange={e=>patch({fill:e.target.value})}/></label><button type="button" onClick={()=>patch({fill:"none"})}>No fill</button><label>{one?.kind==="text"?"Text":"Stroke"} <input type="color" value={one?.stroke&&one.stroke!=="none"?one.stroke:"#283548"} onChange={e=>patch({stroke:e.target.value})}/></label><label>Stroke width <select value={one?.strokeWidth??2} onChange={e=>patch({strokeWidth:Number(e.target.value)})}>{[0,1,2,3,4,5,8,12,16].map(n=><option key={n}>{n}</option>)}</select></label>{one?.kind==="text"&&<><label>Text size <select value={one.fontSize} onChange={e=>patch({fontSize:Number(e.target.value)})}>{Array.from(new Set([8,12,16,20,24,32,40,48,64,72,one.fontSize])).sort((a,b)=>a-b).map(n=><option key={n}>{n}</option>)}</select></label><button type="button" aria-pressed={one.bold} onClick={()=>patch({bold:!one.bold})}>Bold</button></>}</div></>}
  {message&&<p role="status">{message}</p>}
- <WakDocumentEditor title={title} onTitleChange={onTitleChange} body={one?.kind==="text"&&!pen?one.text:value.caption} bodyLabel={one?.kind==="text"&&!pen?"Text box":"Drawing caption"} bodyIdentity={value.id+":"+(one?.kind==="text"&&!pen?one.id:"caption")} bodyRows={3} bodyMaxLength={500} wakEnabled={wakEnabled} onWakToggle={onWakToggle} onBodyChange={v=>one?.kind==="text"&&!pen?patch({text:v}):commit({...value,caption:v})} onBodyUndo={onUndo} onBodyRedo={onRedo}/>
+ <WakDocumentEditor paperTitleHost={paperTitleHost} title={title} onTitleChange={onTitleChange} body={one?.kind==="text"&&!pen?one.text:value.caption} bodyLabel={one?.kind==="text"&&!pen?"Text box":"Drawing caption"} bodyIdentity={value.id+":"+(one?.kind==="text"&&!pen?one.id:"caption")} bodyRows={3} bodyMaxLength={500} wakEnabled={wakEnabled} onWakToggle={onWakToggle} onBodyChange={v=>one?.kind==="text"&&!pen?patch({text:v}):commit({...value,caption:v})} onBodyUndo={onUndo} onBodyRedo={onRedo}/>
  </section>;
 }

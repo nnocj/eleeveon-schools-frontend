@@ -74,5 +74,5 @@ test("review is explicit, local and uses existing validated commit before save",
  const panel=read("frontend/app/components/role-portals/documents/QuestionPastePanel.tsx"),editor=read("frontend/app/components/role-portals/documents/QuestionPaperEditor.tsx"),workspace=read("frontend/app/components/role-portals/documents/DocumentsWorkspace.tsx");
  assert.match(panel,/!dirty&&ack&&chosen.length>0/);assert.match(panel,/onApply\(result.sections,selection,mode,\{matches:approvals,confirmation\}\)/);assert.doesNotMatch(panel,/fetch\(|localStorage|indexedDB/);
  assert.match(editor,/appendApprovedImport\(setRef.current/);assert.match(editor,/if\(!commit\(added.set\)\)return false/);assert.match(workspace,/if\(pasteReviewOpen\)\{setMessage/);
- assert.match(read("Apply-Phase8G4.ps1"),/System.Text.UTF8Encoding/);
+ assert.match(read("Apply-Phase8K3.ps1"),/System.Text.UTF8Encoding/);
 });

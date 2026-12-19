@@ -1,8 +1,11 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard} from "../assessments/WorkspacePickerCards";
 import PageLayoutEditor from "./PageLayoutEditor";
+import {AuthoringRibbonProvider,AuthoringRibbon,RibbonSlot} from "./AuthoringRibbon";
 import {legacyPageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
-import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {liveQuery} from "dexie";
+import {draftMatchesSource,draftNeedsWrite,documentEditSignature,rebaseSavedDocument} from "../../../lib/documents/document-integration";
 import RichDocumentEditor from "./RichDocumentEditor";
 import {DEFAULT_EXAM_LAYOUT} from "../../../lib/documents/exam-layout";
 import {examBrandingFromRows,type ExamLogo} from "../../../lib/documents/exam-branding";
@@ -23,7 +26,7 @@ import {useRegisterBranchWorkspaceToolbar} from "../shell/BranchWorkspaceToolbar
 import {useDocumentScope} from "../../../lib/documents/useDocumentScope";
 import {activeDocumentCatalogue,activeDocumentSelection} from "../../../lib/documents/document-catalog";
 import {canAccessGroup,canCreateDocument,documentAuthorLabel,matchesHandoverFilter,handoverRegisterText,documentFields,emptyFields,groupKey,live,scopeKey,TEST_TYPES,type DocumentAuthorFilter,type DocumentStatusFilter,type DocumentFields,type DocumentGroup,type DocumentKind,type DocumentScope,type Relation,type Relations,type SchoolDocument} from "../../../lib/documents/document-model";
-import {drainDocuments,keepDocumentCopy,listDocuments,readRelations,refreshDocuments,refreshDocumentsOnVisit,saveLocalDocument,useSchoolVersion,readDocumentDraft,saveDocumentDraft,deleteDocumentDraft,listDocumentDrafts,documentDraftLogicalKey,stageMaterialFile,downloadMaterialFile,previewMaterialMedia,prepareMaterialCopy,type LocalDocumentDraft,type DocumentEntry} from "../../../lib/documents/documentStore";
+import {documentGroupDenied,documentAccessRevision,subscribeDocumentAccessChanges,drainDocuments,keepDocumentCopy,listDocuments,readRelations,refreshDocuments,refreshDocumentsOnVisit,saveLocalDocument,saveLocalDocumentRecord,useSchoolVersion,readDocumentDraft,saveDocumentDraft,deleteDocumentDraft,listDocumentDrafts,documentDraftLogicalKey,stageMaterialFile,downloadMaterialFile,previewMaterialMedia,prepareMaterialCopy,type LocalDocumentDraft,type DocumentEntry} from "../../../lib/documents/documentStore";
 
 const kinds:{kind:DocumentKind;label:string;singular:string;icon:string}[]=[
  {kind:"test",label:"Test Papers",singular:"test paper",icon:"📝"},
@@ -31,9 +34,9 @@ const kinds:{kind:DocumentKind;label:string;singular:string;icon:string}[]=[
  {kind:"lesson_note",label:"Lesson Notes",singular:"lesson note",icon:"📓"},
  {kind:"material",label:"Materials",singular:"material",icon:"📁"},
 ];
-type DraftSession={key:string;expectedUpdatedAt?:number;base:string;wrote:boolean};
+type DraftSession={key:string;expectedUpdatedAt?:number;base:string;wrote:boolean;lastSaved?:string;forceWrite?:boolean};
 type Edit={group:DocumentGroup;fields:DocumentFields;existing?:SchoolDocument;draftKey?:string;draftSession?:DraftSession};
-const editFingerprint=(e:Edit)=>JSON.stringify([e.group,e.fields]);
+const editFingerprint=(e:Edit)=>documentEditSignature(e);
 // Edit and export are in-flow pages; only utility views use a dialog.
 type Modal="edit"|"filter"|"more"|"export"|"print"|"drafts"|null;
 function safeResourceUrl(value:string){try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)&&!u.username&&!u.password?u.href:"";}catch{return "";}}
@@ -46,6 +49,7 @@ export default function DocumentsWorkspace(){
 }
 function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string;actorName:string}){
  const {activeSchool,activeBranch}=useActiveBranch();
+ useSyncExternalStore(subscribeDocumentAccessChanges,documentAccessRevision,()=>0);
  const [kind,setKind]=useState<DocumentKind>("test"),[selectedClassId,setClass]=useState(""),[selectedSubjectId,setSubject]=useState("");
  const [relations,setRelations]=useState<Relations>(emptyRelations),[entries,setEntries]=useState<DocumentEntry[]>([]);
  const [modal,setModal]=useState<Modal>(null),[edit,setEdit]=useState<Edit|null>(null),[localDrafts,setLocalDrafts]=useState<LocalDocumentDraft[]>([]);
@@ -66,14 +70,15 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  const canPreviewMedia=(r:SchoolDocument)=>/^(image|video|audio)\//.test(r.materialInfo?.attachment?.mimeType??"");
  const [pasteReviewOpen,setPasteReviewOpen]=useState(false);
  const [message,setMessage]=useState(""),[saving,setSaving]=useState(false),[refreshing,setRefreshing]=useState(false);
- const savingRef=useRef(false);
+ const savingRef=useRef(false),closingRef=useRef(false);
+ const [closing,setClosing]=useState(false),[draftCloseFailed,setDraftCloseFailed]=useState(false);
  const type=kinds.find(k=>k.kind===kind)!;
  const isQuestionDocument=kind==="test"||kind==="question_bank";
  const brandInfo=useMemo(()=>examBrandingFromRows(scope,activeSchool as unknown as Relation|undefined,activeBranch as unknown as Relation|undefined,relations.schoolBranchSettings??[]),[scope,activeSchool,activeBranch,relations.schoolBranchSettings]);
- const brandRevision=JSON.stringify(brandInfo.owners.map(o=>[o.table,o.id,o.mediaId,o.revision,o.legacy.startsWith("data:")?[o.legacy.length,o.legacy.slice(-32)]:o.legacy]));
- const [logoState,setLogoState]=useState<{key:string;logo?:ExamLogo}>({key:""});
- const branding={...brandInfo.branding,logo:logoState.key===brandRevision?logoState.logo:undefined};
- useEffect(()=>{if(!isQuestionDocument&&kind!=="lesson_note"&&kind!=="material"&&!edit?.fields.questionSet&&edit?.group.kind!=="lesson_note"&&edit?.group.kind!=="material")return;let alive=true;void readExamLogo(scope,brandInfo.owners,brandRevision,true).then(logo=>{if(alive)setLogoState({key:brandRevision,logo});});return()=>{alive=false;};},[scope,brandRevision,isQuestionDocument,kind,!!edit?.fields.questionSet,edit?.group.kind]);
+ const brandRevision=JSON.stringify([scopeKey(scope),...([...brandInfo.owners,...brandInfo.watermarkOwners].map(o=>[o.fieldKey??"logo",o.table,o.id,o.mediaId,o.revision,o.legacy.startsWith("data:")?[o.legacy.length,o.legacy.slice(-32)]:o.legacy]))]);
+ const [logoState,setLogoState]=useState<{key:string;logo?:ExamLogo;watermark?:ExamLogo}>({key:""});
+ const branding={...brandInfo.branding,logo:logoState.key===brandRevision?logoState.logo:undefined,watermark:logoState.key===brandRevision?logoState.watermark:undefined};
+ useEffect(()=>{if(!isQuestionDocument&&kind!=="lesson_note"&&kind!=="material"&&!edit?.fields.questionSet&&edit?.group.kind!=="lesson_note"&&edit?.group.kind!=="material")return;let alive=true;void Promise.all([readExamLogo(scope,brandInfo.owners,brandRevision+":logo",true),brandInfo.watermarkOwners.length?readExamLogo(scope,brandInfo.watermarkOwners,brandRevision+":watermark",true):Promise.resolve(undefined)]).then(([logo,watermark])=>{if(alive)setLogoState({key:brandRevision,logo,watermark});});return()=>{alive=false;};},[scope,brandRevision,isQuestionDocument,kind,!!edit?.fields.questionSet,edit?.group.kind]);
  const selectKind=(next:DocumentKind)=>{setKind(next);setSearch("");setDocumentStatus("active");setAuthorFilter("all");setPeriod("");setWeek("");setMaterialType("");setMessage("");const pane=document.querySelector<HTMLElement>(".role-shell.workspace-locked-scroll .app-content");if(pane)pane.scrollTop=0;};
  const catalogue=useMemo(()=>activeDocumentCatalogue(scope,relations),[scope,relations]);
  const {classes,pairs}=catalogue;
@@ -110,7 +115,16 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   const previous=returnScroll.current;if(!previous)return;
   returnScroll.current=null;pane.scrollTop=previous.group===groupId?previous.top:0;
  },[pageOpen,groupId]);
- const visibleDrafts=group?localDrafts.filter(d=>groupKey(d.group)===groupId):[];
+ // Authoring takes the entire application content window, without detaching
+ // from the active branch/session or remounting the school shell.
+ useLayoutEffect(()=>{
+  if(!pageOpen)return;
+  const shell=workspaceRef.current?.closest<HTMLElement>(".role-shell");
+  if(!shell)return;
+  shell.dataset.documentAuthoring="true";
+  return()=>{delete shell.dataset.documentAuthoring;};
+ },[pageOpen]);
+ const visibleDrafts=group&&!documentGroupDenied(scope,group)?localDrafts.filter(d=>groupKey(d.group)===groupId):[];
  const periods=relations.academicPeriods.filter(p=>p.isDeleted!==true);
  const currentPeriod=String((relations.schoolBranchSettings??[]).filter(live).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0))[0]?.currentAcademicPeriodId??"");
  const defaultPeriod=periods.some(p=>p.id===currentPeriod)?currentPeriod:"";
@@ -131,14 +145,16 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   return ()=>{alive=false;sub.unsubscribe();drafts.unsubscribe();window.removeEventListener("online",reconnect);window.removeEventListener("focus",visit);document.removeEventListener("visibilitychange",visit);};
  },[scope,groupId]);
  function beginEdit(next:Edit,key:string,expectedUpdatedAt?:number){
-  const base=editFingerprint(next),session:DraftSession={key,base,wrote:false,expectedUpdatedAt};
+  const base=editFingerprint(next),session:DraftSession={key,base,wrote:expectedUpdatedAt!==undefined,expectedUpdatedAt,lastSaved:expectedUpdatedAt!==undefined?base:undefined,forceWrite:expectedUpdatedAt===undefined&&(key.startsWith("copy:")||key.startsWith("recovered:"))};
   const first={...next,draftKey:key,draftSession:session};
   rememberCatalogue();setPropertiesOpen(key.startsWith("copy:")||key.startsWith("recovered:")||!group);setExportsOpen(false);setLayoutOpen(false);editRef.current=first;
-  setPasteReviewOpen(false);setDraftNotice("");setDraftReady("");setRecovery(undefined);setEdit(first);setModal("edit");setMessage("");
+  setPasteReviewOpen(false);setDraftCloseFailed(false);setDraftNotice("");setDraftReady("");setRecovery(undefined);setEdit(first);setModal("edit");setMessage("");
  }
  useEffect(()=>{
   if(modal!=="edit"||!edit?.draftKey)return;
   const initial=edit,key=edit.draftKey;let active=true;
+  // Explicit Resume already chose its source snapshot; CAS protects it without a second automatic restore.
+  if(initial.draftSession?.expectedUpdatedAt!==undefined){setDraftReady(key);return;}
   draftWrites.current.catch(()=>{}).then(()=>readDocumentDraft(scope,key)).then(draft=>{
    if(!active)return;
    if(draft){
@@ -146,8 +162,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
     if(!session||current?.draftSession!==session)return;
     if(session.key!==key){setRecovery(draft);setDraftReady(key);return;}
     const matchesBase=editFingerprint({group:draft.group,fields:draft.fields})===session.base;
-    if(draft.sourceVersion===(initial.existing?.version??0)&&(matchesBase||editFingerprint(current)===session.base)){
-     session.expectedUpdatedAt=draft.updatedAt;session.wrote=true;
+    if(!savingRef.current&&!closingRef.current&&draftMatchesSource(draft,initial.existing)&&(matchesBase||editFingerprint(current)===session.base)){
+     session.expectedUpdatedAt=draft.updatedAt;session.wrote=true;session.lastSaved=editFingerprint({group:draft.group,fields:draft.fields});session.forceWrite=false;
      if(!matchesBase){setEdit(e=>e?.draftSession===session?{...e,group:draft.group,fields:draft.fields}:e);setDraftNotice("Draft recovered on this device.");}
     }else setRecovery(draft);
    }
@@ -155,52 +171,78 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   }).catch(()=>{if(active){setDraftNotice("Local draft recovery unavailable.");setDraftReady(key);}});
   return ()=>{active=false;};
  },[scope,modal,edit?.draftKey]);
- function queueDraft(value:Edit){
-  const session=value.draftSession;if(!session||(!session.wrote&&editFingerprint(value)===session.base))return;
-  draftWrites.current=draftWrites.current.catch(()=>{}).then(async()=>{
-   const saved=await saveDocumentDraft(scope,session.key,value.group,value.fields,value.existing?.version??0,session.expectedUpdatedAt);
-   session.key=saved.key;session.expectedUpdatedAt=saved.updatedAt;session.wrote=true;
-   if(mounted.current&&editRef.current?.draftSession===session)setDraftNotice("Draft saved on this device.");
-  }).catch(()=>{if(mounted.current&&editRef.current?.draftSession===session)setDraftNotice("Could not save the local draft. Use Save or Download.");});
+ function queueDraft(value:Edit,verify=false):Promise<boolean>{
+  const session=value.draftSession;if(!session)return Promise.resolve(true);
+  const fingerprint=editFingerprint(value);
+  // Decide inside the serialized queue: an earlier write may still be in flight.
+  const result=draftWrites.current.catch(()=>{}).then(async()=>{
+   if(!draftNeedsWrite(fingerprint,session.base,session.lastSaved,session.forceWrite||(verify&&session.lastSaved!==undefined)))return true;
+   const saved=await saveDocumentDraft(scope,session.key,value.group,value.fields,value.existing?.version??0,session.expectedUpdatedAt,value.existing?.updatedAt);
+   const forked=saved.key!==session.key;
+   session.key=saved.key;session.expectedUpdatedAt=saved.updatedAt;session.wrote=true;session.lastSaved=fingerprint;session.forceWrite=false;
+   const activeEdit=editRef.current;
+   if(mounted.current&&activeEdit?.draftSession===session)setDraftNotice(forked?"A separate local draft was saved. The other draft is preserved.":editFingerprint(activeEdit)===fingerprint?"Draft saved on this device.":"Draft has newer changes.");
+   return true;
+  }).catch(()=>{if(mounted.current&&editRef.current?.draftSession===session)setDraftNotice("Could not save the local draft. Use Save or Download.");return false;});
+  draftWrites.current=result.then(()=>{});
+  return result;
  }
  function clearDraftTimer(){if(draftTimer.current!==null){clearTimeout(draftTimer.current);draftTimer.current=null;}}
  useEffect(()=>{
-  if(modal!=="edit"||!edit?.draftKey)return;
+  if(modal!=="edit"||!edit?.draftKey||savingRef.current||closingRef.current)return;
   draftTimer.current=setTimeout(()=>{draftTimer.current=null;queueDraft(edit);},650);
   return clearDraftTimer;
- },[edit,modal,draftReady,recovery]);
- useEffect(()=>{const flush=()=>{if(document.visibilityState==="hidden"&&editRef.current?.draftSession&&!savingRef.current){clearDraftTimer();queueDraft(editRef.current);}};document.addEventListener("visibilitychange",flush);return()=>document.removeEventListener("visibilitychange",flush);},[scope]);
+ },[edit,modal,draftReady,recovery,saving,closing]);
+ useEffect(()=>{
+  if(modal!=="edit")return;
+  const flush=()=>{const current=editRef.current;if(current?.draftSession&&!savingRef.current&&!closingRef.current){clearDraftTimer();void queueDraft(current);}};
+  const visibility=()=>{if(document.visibilityState==="hidden")flush();};
+  const warn=(event:BeforeUnloadEvent)=>{const current=editRef.current,session=current?.draftSession;if(current&&session&&draftNeedsWrite(editFingerprint(current),session.base,session.lastSaved,session.forceWrite)){event.preventDefault();event.returnValue="";}};
+  document.addEventListener("visibilitychange",visibility);window.addEventListener("pagehide",flush);window.addEventListener("beforeunload",warn);
+  return()=>{document.removeEventListener("visibilitychange",visibility);window.removeEventListener("pagehide",flush);window.removeEventListener("beforeunload",warn);};
+ },[scope,modal]);
  // Also preserve the draft when a user switches portal workspaces without
  // using the document Back button. Writes are scoped to the captured membership.
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;clearDraftTimer();const current=editRef.current;if(current?.draftSession&&!savingRef.current&&!skipDraft.current)queueDraft(current);};},[scope]);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;clearDraftTimer();const current=editRef.current;if(current?.draftSession&&!savingRef.current&&!skipDraft.current)queueDraft(current,true);};},[scope]);
  function resumeDraft(draft:LocalDocumentDraft,forceCopy=false){
-  if(!canCreateDocument(scope,draft.group,relations)){setMessage("This class subject is no longer available.");return;}
+  if(documentGroupDenied(scope,draft.group)||!canCreateDocument(scope,draft.group,relations)){setMessage("This class subject is no longer available.");return;}
   const key=documentDraftLogicalKey(draft),id=key.startsWith("edit:")?key.slice(5):"";
-  const existing=!forceCopy?entries.find(e=>e.record.id===id&&e.record.version===draft.sourceVersion&&!e.record.isDeleted&&!e.issue)?.record:undefined;
-  const target=existing?draft.group:canCreateDocument(scope,draft.group,relations)?draft.group:(activePairs[0]?{classId:activePairs[0].classId,subjectId:activePairs[0].subjectId,kind:draft.group.kind}:null);
-  if(!target){setMessage("Choose an available class subject for a draft copy.");return;}
+  const existing=!forceCopy?entries.find(e=>e.record.id===id&&draftMatchesSource(draft,e.record)&&!e.issue)?.record:undefined;
+  const target=draft.group;
   const fields={...draft.fields,...(!existing&&draft.sourceVersion>0?{title:(draft.fields.title+" (draft copy)").slice(0,160),archived:false}:{})};
   if(!existing&&fields.academicPeriodId&&!periods.some(p=>p.id===fields.academicPeriodId))fields.academicPeriodId=defaultPeriod;
   const sameSlot=!forceCopy&&(!draft.sourceVersion||!!existing);
   beginEdit({group:target,fields,existing},sameSlot?key:"recovered:"+crypto.randomUUID(),sameSlot?draft.updatedAt:undefined);
+  const current=editRef.current;
+  if(current?.draftSession){
+   if(sameSlot)current.draftSession.lastSaved=editFingerprint({group:draft.group,fields:draft.fields});
+   else current.draftSession.forceWrite=true;
+   void queueDraft(current);
+  }
   setDraftNotice(existing?"Draft recovered on this device.":"Local draft opened as a new document.");
  }
- function restoreDraftCopy(){
-  if(recovery){clearDraftTimer();if(editRef.current)queueDraft(editRef.current);resumeDraft(recovery,true);}
+ async function restoreDraftCopy(){
+  if(!recovery||closingRef.current||savingRef.current)return;
+  const current=editRef.current;clearDraftTimer();
+  // Never switch away from newer editing work if that work could not be saved.
+  if(current&&!await queueDraft(current,true)){setMessage("Could not preserve your current draft. Save or download it first.");return;}
+  if(editRef.current!==current)return;
+  resumeDraft(recovery,true);
  }
  async function discardRecovery(){
   if(!recovery)return;
-  try{await deleteDocumentDraft(scope,documentDraftLogicalKey(recovery),recovery.updatedAt);setRecovery(undefined);setDraftNotice("");}catch{setDraftNotice("Could not remove the local draft.");}
+  try{if(!await deleteDocumentDraft(scope,documentDraftLogicalKey(recovery),recovery.updatedAt)){setDraftNotice("This draft changed. Its latest copy is preserved in Drafts.");return;}setRecovery(undefined);setDraftNotice("");}catch{setDraftNotice("Could not remove the local draft.");}
  }
  async function discardDraft(draft:LocalDocumentDraft){
   if(!window.confirm("Discard this local unsaved draft?"))return;
   try{if(!await deleteDocumentDraft(scope,documentDraftLogicalKey(draft),draft.updatedAt))setMessage("This draft changed. Its latest copy is preserved.");}catch(error){setMessage(msg(error));}
  }
  // Local group check also protects against assignment changes and transient state.
- const visible=group?entries.filter(e=>e.group===groupId&&(!e.record.isDeleted||!!e.issue)&&e.issue!=="Access to this subject changed."&&matchesHandoverFilter(e.record,actorId,authorFilter,documentStatus)&&(!period||e.record.academicPeriodId===period)&&(kind!=="lesson_note"||!week||String(e.record.lessonPlan?.week??"")===week)&&(kind!=="material"||!materialType||(e.record.materialInfo?.type??"Other")===materialType)&&[e.record.title,e.record.category,e.record.body,e.record.createdByName??"",e.record.updatedByName??"",...(e.record.kind==="material"?[materialSearchText(e.record.materialInfo,e.record.url)]:[])].join(" ").toLowerCase().includes(search.toLowerCase())).sort((a,b)=>b.record.updatedAt-a.record.updatedAt):[];
+ const visible=group&&!documentGroupDenied(scope,group)?entries.filter(e=>e.group===groupId&&(!e.record.isDeleted||!!e.issue)&&e.issue!=="Access to this subject changed."&&matchesHandoverFilter(e.record,actorId,authorFilter,documentStatus)&&(!period||e.record.academicPeriodId===period)&&(kind!=="lesson_note"||!week||String(e.record.lessonPlan?.week??"")===week)&&(kind!=="material"||!materialType||(e.record.materialInfo?.type??"Other")===materialType)&&[e.record.title,e.record.category,e.record.body,e.record.createdByName??"",e.record.updatedByName??"",...(e.record.kind==="material"?[materialSearchText(e.record.materialInfo,e.record.url)]:[])].join(" ").toLowerCase().includes(search.toLowerCase())).sort((a,b)=>b.record.updatedAt-a.record.updatedAt):[];
  function newDocument(){
   const pair=activePairs.find(p=>p.classId===classId&&p.subjectId===subjectId)??(!subjectId?activePairs.find(p=>p.classId===classId):undefined)??(!classId?activePairs[0]:undefined);
   if(!pair){setMessage("Assign a class subject in Setup first.");return;}
+  if(group&&documentGroupDenied(scope,group)){setMessage("Access to this subject changed. Refresh after access is restored.");return;}
   const g={classId:pair.classId,subjectId:pair.subjectId,kind};
   const fields=emptyFields(kind,kind==="question_bank"?"":defaultPeriod);
   if(isQuestionDocument){fields.questionSet={...emptyQuestionSet(crypto.randomUUID()),...(kind==="test"?{layout:{...DEFAULT_EXAM_LAYOUT}}:{})};fields.body=questionSetPlainText(fields.questionSet);}
@@ -279,7 +321,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   if(!target)return;
   setMessage("");
   try{
-   if(!canAccessGroup(scope,target.group,relations))throw Error("This class subject is no longer available.");
+   if(documentGroupDenied(scope,target.group)||!canAccessGroup(scope,target.group,relations)||entries.some(e=>e.record.id===target.existing?.id&&e.issue==="Access to this subject changed."))throw Error("This class subject is no longer available.");
    const pair=pairs.find(p=>p.classId===target.group.classId&&p.subjectId===target.group.subjectId);
    if(!pair)throw Error("Choose a class subject.");
    const title=target.fields.title.trim();if(!title)throw Error("Enter a title first.");
@@ -293,20 +335,21 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  }
  function versionEdit(version:PaperVersion,title:string,revision:string):Edit{
   const current=editRef.current;
-  if(!current||current.group.kind!=="test"||!current.fields.questionSet||editFingerprint(current)!==revision||pasteReviewOpen||savingRef.current||!canCreateDocument(scope,current.group,relations))throw Error("The original paper or workspace changed. Generate versions again.");
+  if(!current||current.group.kind!=="test"||!current.fields.questionSet||editFingerprint(current)!==revision||pasteReviewOpen||savingRef.current||closingRef.current||!canCreateDocument(scope,current.group,relations))throw Error("The original paper or workspace changed. Generate versions again.");
   const questionSet=validateQuestionSet(version.set);
   return {...current,fields:{...current.fields,title,questionSet,body:questionSetPlainText(questionSet),archived:false}};
  }
  function exportVersion(format:"word"|"pdf"|"text"|"preview",version:PaperVersion,title:string,revision:string,audience:QuestionAudience){
   try{exportCurrent(format,versionEdit(version,title,revision),audience);}catch(error){setMessage(msg(error));}
  }
- function editVersionCopy(version:PaperVersion,title:string,revision:string){
+ async function editVersionCopy(version:PaperVersion,title:string,revision:string){
   try{
-   const next=versionEdit(version,title,revision),original=editRef.current;
-   clearDraftTimer();if(modal==="edit"&&original)queueDraft(original);
+   versionEdit(version,title,revision);const original=editRef.current;
+   clearDraftTimer();if(modal==="edit"&&original&&!await queueDraft(original,true))throw Error("Could not preserve the original draft. Save or download it first.");
+   const next=versionEdit(version,title,revision);
    beginEdit({group:next.group,fields:next.fields},"copy:version:"+crypto.randomUUID());
    const draft=editRef.current;
-   if(draft?.draftSession){draft.draftSession.wrote=true;queueDraft(draft);}
+   if(draft?.draftSession){draft.draftSession.forceWrite=true;void queueDraft(draft);}
    setDraftNotice("Separate version copy. Save to retain it as a school paper.");
   }catch(error){setMessage(msg(error));}
  }
@@ -320,8 +363,20 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   {edit?.fields.questionSet&&<div className="docs-answer-exports"><strong>Teacher copy · Confidential</strong><button type="button" onClick={()=>exportCurrent("preview",edit,"key")}>Preview marking scheme</button><button type="button" onClick={()=>exportCurrent("text",edit,"key")}>Marking scheme (.txt)</button><button type="button" onClick={()=>exportCurrent("word",edit,"key")}>Marking scheme (.docx)</button><button type="button" onClick={()=>exportCurrent("pdf",edit,"key")}>Print marking scheme</button></div>}
   {edit?.group.kind==="test"&&edit.fields.questionSet&&<PaperVersionsPanel key={edit.draftKey??edit.existing?.id} title={edit.fields.title} value={edit.fields.questionSet} sourceRevision={editFingerprint(edit)} disabled={pasteReviewOpen||saving||fileBusy} onExport={exportVersion} onEditableCopy={editVersionCopy}/>}
  </div>;
- function close(){if(pasteReviewOpen&&!window.confirm("Discard the unapplied question selection?"))return;setPasteReviewOpen(false);previewGeneration.current++;setMediaPreview(null);clearDraftTimer();if(modal==="edit"&&edit&&!skipDraft.current&&!savingRef.current)queueDraft(edit);skipDraft.current=false;editRef.current=null;setModal(null);setEdit(null);setMessage("");setRecovery(undefined);}
- const refresh=async()=>{if(!group||refreshing)return;setRefreshing(true);setMessage("");try{await drainDocuments(scope);await refreshDocuments(scope,group);}catch{setMessage("Could not connect. Your local documents remain available.");}finally{setRefreshing(false);}};
+ function finishClose(){setDraftCloseFailed(false);setPasteReviewOpen(false);previewGeneration.current++;setMediaPreview(null);clearDraftTimer();skipDraft.current=false;editRef.current=null;setModal(null);setEdit(null);setMessage("");setRecovery(undefined);}
+ async function close(){
+  if(savingRef.current||closingRef.current||fileBusy)return;
+  if(pasteReviewOpen&&!window.confirm("Discard the unapplied question selection?"))return;
+  const current=editRef.current;
+  if(modal!=="edit"||!current){finishClose();return;}
+  closingRef.current=true;setClosing(true);clearDraftTimer();
+  try{
+   if(!await queueDraft(current,true)){setDraftCloseFailed(true);setMessage("Your draft could not be saved on this device. Save or download your work before leaving.");return;}
+   if(editRef.current!==current){setMessage("The document has newer changes. Back again to preserve them.");return;}
+   finishClose();
+  }finally{closingRef.current=false;setClosing(false);}
+ }
+ const refresh=async()=>{if(!group||refreshing)return;setRefreshing(true);setMessage("");try{await drainDocuments(scope);if(!await refreshDocuments(scope,group))setMessage("You are offline. Local documents remain available.");else setMessage("School documents refreshed.");}catch{setMessage("Could not connect. Your local documents remain available.");}finally{setRefreshing(false);}};
  const printRecord=(record:SchoolDocument)=>exportCurrent("pdf",{group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:documentFields(record),existing:record});
  function exportHandoverRegister(){
   if(!group||!canAccessGroup(scope,group,relations)){setMessage("Choose a class subject.");return;}
@@ -347,18 +402,34 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   more:()=>{if(modal==="edit")toggleEditorPanel("downloads");else if(!pageOpen)setModal("more");},
   print:()=>{if(pageOpen)exportCurrent("pdf");else sharedPrint();}
  });
- async function save(asCopy=false){if(pasteReviewOpen){setMessage("Insert or close the question selection before saving.");return;}if(!edit||savingRef.current||fileBusy)return;savingRef.current=true;setSaving(true);setMessage("");try{
-  clearDraftTimer();queueDraft(edit);
-  if(!canCreateDocument(scope,edit.group,relations))throw Error("This class subject is no longer available. Your local work is preserved.");
+ async function save(asCopy=false){if(pasteReviewOpen){setMessage("Insert or close the question selection before saving.");return;}if(!edit||savingRef.current||closingRef.current||fileBusy)return;savingRef.current=true;setSaving(true);setMessage("");try{
+  clearDraftTimer();await queueDraft(edit);
+  if(documentGroupDenied(scope,edit.group)||!canCreateDocument(scope,edit.group,relations)||entries.some(e=>e.record.id===edit.existing?.id&&e.issue==="Access to this subject changed."))throw Error("This class subject is no longer available. Your local work is preserved.");
   if(asCopy&&edit.existing?.materialInfo?.attachment&&sameMaterialFile(edit.fields.materialInfo?.attachment,edit.existing.materialInfo.attachment))await prepareMaterialCopy(scope,edit.existing);
   const fields=asCopy?{...edit.fields,title:(edit.fields.title+" (copy)").slice(0,160),archived:false}:edit.fields;
-  await saveLocalDocument(scope,actorId,edit.group,fields,asCopy?undefined:edit.existing,"save",actorName);
+  const committed=await saveLocalDocumentRecord(scope,actorId,edit.group,fields,asCopy?undefined:edit.existing,"save",actorName);
   await draftWrites.current.catch(()=>{});
-  const session=edit.draftSession;
-  if(session?.expectedUpdatedAt!==undefined)await deleteDocumentDraft(scope,session.key,session.expectedUpdatedAt).catch(()=>{});
-  if(editRef.current?.draftSession!==session){void drainDocuments(scope).catch(()=>{});return;}
-  skipDraft.current=true;
-  setClass(edit.group.classId);setSubject(edit.group.subjectId);setKind(edit.group.kind);setDocumentStatus(fields.archived?"archived":"active");setAuthorFilter("all");setPeriod("");setWeek("");setMaterialType("");setSearch("");close();
+  const session=edit.draftSession,current=editRef.current;
+  if(!mounted.current||!current||current.draftSession!==session){void drainDocuments(scope).catch(()=>{});return;}
+  const rebased=rebaseSavedDocument(edit,current,committed);
+  if(!rebased){setMessage("Saved to school documents. Your newer draft has a different destination and remains open.");void drainDocuments(scope).catch(()=>{});return;}
+  const newSlot="edit:"+committed.id;
+  const nextSession:DraftSession={key:newSlot,base:rebased.base,wrote:false,forceWrite:rebased.dirty,...(rebased.dirty&&session?.key===newSlot?{expectedUpdatedAt:session.expectedUpdatedAt}:{})};
+  // Keep the React editor key and ribbon state stable, but change the durable
+  // draft slot to the committed document's identity.
+  const next:Edit={...current,group:rebased.group,fields:rebased.fields,existing:committed,draftSession:nextSession};
+  editRef.current=next;setEdit(next);setRecovery(undefined);setDraftCloseFailed(false);
+  // If an async field edit arrived while saving, preserve it on the new base
+  // before consuming the old draft. CAS never removes another tab's work.
+  const preserved=!rebased.dirty||await queueDraft(next,true);
+  if(preserved&&session?.expectedUpdatedAt!==undefined)await deleteDocumentDraft(scope,session.key,session.expectedUpdatedAt).catch(()=>{});
+  if(mounted.current&&editRef.current?.draftSession===nextSession){
+   setDraftNotice(preserved?(rebased.dirty?"Saved locally · newer changes kept as a draft":"Saved on this device · sync in background"):"Saved on this device · newer draft needs attention");
+  }
+  setClass(committed.classId);setSubject(committed.subjectId);setKind(committed.kind);
+  // A different destination needs a matching catalogue on Back; retain filters
+  // and scroll when returning to the original class subject.
+  if(groupId!==groupKey(committed)){setDocumentStatus(committed.archived?"archived":"active");setAuthorFilter("all");setPeriod("");setWeek("");setMaterialType("");setSearch("");}
   void drainDocuments(scope).catch(()=>{});
  }catch(error){setMessage(msg(error));}finally{savingRef.current=false;setSaving(false);}}
  async function change(record:SchoolDocument,operation:"save"|"delete",fields=documentFields(record)){
@@ -373,41 +444,53 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   else{if(!navigator.onLine){setMessage("Connect to use the school version.");return;}if(!window.confirm("Replace your unsent changes with the school's version?"))return;await useSchoolVersion(scope,entry);}}
   catch(error){setMessage(msg(error));}finally{setWorking("");}
  }
+ const editAllowed=!edit||!documentGroupDenied(scope,edit.group)&&canAccessGroup(scope,edit.group,relations)&&!entries.some(e=>e.record.id===edit.existing?.id&&e.issue==="Access to this subject changed.");
  return <div ref={workspaceRef} className={"docs-workspace ba-page"+(pageOpen?" docs-page-open":"")}>
   <style>{css}</style>
   {!pageOpen&&<>
   <nav className="docs-tabs report-no-print" aria-label="Document views"><div className="docs-subtab-list" role="group" aria-label="Select document view">{kinds.map(k=><button type="button" key={k.kind} aria-pressed={kind===k.kind} className={kind===k.kind?"is-active":""} onClick={()=>selectKind(k.kind)}>{k.label}</button>)}</div></nav>
   <div className="docs-browser">
-  <div className="docs-trail">{classId&&<button type="button" onClick={()=>{setClass("");setSubject("");}}>← Classes</button>}{classId&&<strong>{classes.find(c=>c[0]===classId)?.[1]}</strong>}{subjectId&&<><button type="button" onClick={()=>setSubject("")}>← Subjects</button><strong>{subjects.find(s=>s.subjectId===subjectId)?.subjectName}</strong></>}{!classId&&<strong>Classes</strong>}{group&&canCreateDocument(scope,group,relations)&&<button type="button" className="docs-new" onClick={newDocument}>+ New {type.singular}</button>}</div>
+  <div className="docs-trail">{classId&&<button type="button" onClick={()=>{setClass("");setSubject("");}}>← Classes</button>}{classId&&<strong>{classes.find(c=>c[0]===classId)?.[1]}</strong>}{subjectId&&<><button type="button" onClick={()=>setSubject("")}>← Subjects</button><strong>{subjects.find(s=>s.subjectId===subjectId)?.subjectName}</strong></>}{!classId&&<strong>Classes</strong>}{group&&!documentGroupDenied(scope,group)&&canCreateDocument(scope,group,relations)&&<button type="button" className="docs-new" onClick={newDocument}>+ New {type.singular}</button>}</div>
   {!modal&&message&&<div className="docs-message" role="status">{message}<button type="button" onClick={()=>setMessage("")} aria-label="Dismiss message">×</button></div>}
-  {!classId?<div className="docs-grid">{classes.map(([id,name])=><button type="button" key={id} className="docs-card" onClick={()=>{setClass(id);setSubject("");}}><span className="docs-icon">🏫</span><span><strong>{name}</strong><small>{pairs.filter(p=>p.classId===id).length} subjects</small></span><span className="docs-arrow">›</span></button>)}{!classes.length&&<p className="docs-muted">No active classes available.</p>}</div>
-   :!subjectId?<div className="docs-grid">{subjects.map(s=><button type="button" key={s.subjectId} className="docs-card" onClick={()=>setSubject(s.subjectId)}><span className="docs-icon">{type.icon}</span><span><strong>{s.subjectName}</strong></span><span className="docs-arrow">›</span></button>)}{!subjects.length&&<p className="docs-muted">No subjects available.</p>}</div>
+  {!classId?<WorkspacePickerGrid label="Classes">{classes.map(([id,name])=><WorkspacePickerCard key={id} kind="class" title={name} detail={`${pairs.filter(p=>p.classId===id).length} class subject(s)`} onOpen={()=>{setClass(id);setSubject("");}}/>)}{!classes.length&&<p className="docs-muted">No active classes available.</p>}</WorkspacePickerGrid>
+   :!subjectId?<WorkspacePickerGrid label="Class subjects">{subjects.map(s=><WorkspacePickerCard key={s.subjectId} kind="subject" title={s.subjectName} onOpen={()=>setSubject(s.subjectId)}/>)}{!subjects.length&&<p className="docs-muted">No subjects available.</p>}</WorkspacePickerGrid>
    :group?<><div className="docs-trail docs-filters"><span>{documentStatus==="archived"?"Archived":documentStatus==="all"?"All "+type.label.toLowerCase():type.label}{authorFilter==="mine"?" · My documents":authorFilter==="others"?" · Other staff":""}{period?" · "+periodName(period):""}{kind==="lesson_note"&&week?" · Week "+week:""}{kind==="material"&&materialType?" · "+materialType:""}{search?" · "+search:""}</span><div className="docs-actions">{visibleDrafts.length>0&&<button type="button" onClick={()=>setModal("drafts")}>Drafts ({visibleDrafts.length})</button>}<button type="button" className={handover?"docs-active":""} aria-pressed={handover} onClick={toggleHandover}>Handover</button><button type="button" onClick={()=>setModal("filter")}>Filter</button></div></div>
    <div className="docs-grid">{visible.map(e=><article className="docs-card docs-record" key={e.key}>
      <button type="button" className="docs-record-open" onClick={()=>{if(!e.record.isDeleted)open(e.record);}}><span className="docs-icon">{kind==="material"?(e.record.materialInfo?.type==="Video"?"🎬":e.record.materialInfo?.type==="Audio"?"🎧":e.record.materialInfo?.type==="Image"?"🖼️":"📄"):type.icon}</span><span><strong>{e.record.title}</strong><small>{[e.record.category,periodName(e.record.academicPeriodId),e.record.questionSet?questionCount(e.record.questionSet)+" questions · "+questionSetMarks(e.record.questionSet)+" marks":"",...(e.record.lessonPlan?lessonMetadata(e.record.lessonPlan):[]),...(kind==="material"?[e.record.materialInfo?.type??"Other",e.record.materialInfo?.topic??"",...(e.record.materialInfo?.tags??[])]:[])].filter(Boolean).join(" · ")}</small></span><span className="docs-arrow">›</span></button>
      <small className="docs-author">Created by {authorName(e.record)} · {dateLabel(e.record.createdAt)}{e.record.archived?" · Archived":""}</small>
      {e.record.materialInfo?.attachment&&<small className="docs-material-caption">📎 {e.record.materialInfo.attachment.name} · {materialFileSize(e.record.materialInfo.attachment.sizeBytes)}</small>}
-     {e.pending.length>0&&<small className="docs-muted">{e.issue??"Saved on this device"}</small>}
+     <small className="docs-muted">{e.issue??(e.pending.length?"Saved on this device · waiting for school sync":"Saved to school")}</small>
      {e.issue?<div className="docs-actions"><button type="button" disabled={!!working} onClick={()=>void resolve(e,true)}>Keep a copy</button><button type="button" disabled={!!working} onClick={()=>void resolve(e,false)}>Use school version</button>{!e.record.isDeleted&&<button type="button" onClick={()=>openExport(e.record)}>Download local copy</button>}</div>:<div className="docs-actions"><button type="button" onClick={()=>open(e.record)}>Edit</button><button type="button" disabled={fileBusy} onClick={()=>void duplicate(e.record)}>{e.record.kind==="lesson_note"||e.record.kind==="material"?"Reuse":"Duplicate"}</button>{e.record.materialInfo?.attachment&&<button type="button" disabled={fileBusy} onClick={()=>void downloadOriginal(e.record)}>Download original</button>}{canPreviewMedia(e.record)&&<button type="button" disabled={fileBusy} onClick={()=>void viewMedia(e.record)}>Preview media</button>}{e.record.kind==="material"&&safeResourceUrl(e.record.url)&&<a className="docs-link-button" href={safeResourceUrl(e.record.url)} target="_blank" rel="noopener noreferrer">Open link ↗</a>}<button type="button" onClick={()=>openExport(e.record)}>{e.record.kind==="material"?"Export notes":"Download"}</button><button type="button" onClick={()=>void change(e.record,"save",{...documentFields(e.record),archived:!e.record.archived})}>{e.record.archived?"Restore":"Archive"}</button><button type="button" className="docs-danger" onClick={()=>void change(e.record,"delete")}>Delete</button></div>}
-   </article>)}{!visible.length&&<p className="docs-muted">{handover?"No documents from other staff in this class subject.":documentStatus==="archived"?"No archived documents.":`No ${type.label.toLowerCase()} match this view.`}</p>}</div></>:<p className="docs-muted">Choose a class subject.</p>}
+   </article>)}{!visible.length&&<p className="docs-muted">{documentGroupDenied(scope,group)?"Access to this subject changed. Refresh after access is restored.":handover?"No documents from other staff in this class subject.":documentStatus==="archived"?"No archived documents.":`No ${type.label.toLowerCase()} match this view.`}</p>}</div></>:<p className="docs-muted">Choose a class subject.</p>}
   </div>
   </>}
-  {modal==="edit"&&edit&&<section className="docs-editor-page" aria-label="Document editor">
+  {pageOpen&&edit&&!editAllowed&&<section className="docs-editor-page"><p className="docs-message" role="status">This class subject is no longer available. Local drafts are retained, but access is required to open them.</p><button type="button" onClick={finishClose}>← Documents</button></section>}
+  {modal==="edit"&&edit&&editAllowed&&<section className="docs-editor-page" aria-label="Document editor">
+   <AuthoringRibbonProvider key={edit.draftKey} initial={edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material"?"content":"home"} suspended={pasteReviewOpen} paperLayout={edit.fields.pageLayout??legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:"modern_clean",pageNumbers:true})} paperWatermark={edit.fields.pageLayout?.showWatermark===false?undefined:(branding.watermark??branding.logo)?.data}>
    <form className="docs-editor-form" onSubmit={e=>{e.preventDefault();void save();}} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!saving&&!fileBusy)void save();}}}>
     <header className="docs-editor-bar">
-     <button type="button" className="docs-back" onClick={close} aria-label="Back to documents">← Documents</button>
-     <div className="docs-editor-heading"><strong>{edit.fields.title.trim()||"Untitled "+kinds.find(k=>k.kind===edit.group.kind)!.singular}</strong><small>{[classes.find(c=>c[0]===edit.group.classId)?.[1],pairs.find(p=>p.classId===edit.group.classId&&p.subjectId===edit.group.subjectId)?.subjectName,periodName(edit.fields.academicPeriodId)].filter(Boolean).join(" · ")}</small></div>
-     <small className="docs-editor-status" role="status">{saving?"Saving…":draftNotice}</small>
-     <div className="docs-editor-tools">
-      <button type="button" aria-expanded={propertiesOpen} aria-controls="docs-editor-properties" disabled={pasteReviewOpen} onClick={()=>toggleEditorPanel("details")}>Details</button>
-      <button type="button" aria-expanded={layoutOpen} onClick={()=>toggleEditorPanel("layout")}>Page layout</button>
-      <button type="button" onClick={()=>exportCurrent("preview")}>Preview</button>
-      <button type="button" aria-expanded={exportsOpen} aria-controls="docs-editor-downloads" onClick={()=>toggleEditorPanel("downloads")}>Download</button>
-      <button type="submit" className="docs-primary" disabled={saving||fileBusy||pasteReviewOpen}>{saving?"Saving…":"Save"}</button>
+     <div className="author-titlebar">
+      <button type="button" className="docs-back" disabled={saving||closing||fileBusy} onClick={close} aria-label="Back to documents">← Documents</button>
+      <div className="docs-editor-heading"><strong>{edit.fields.title.trim()||"Untitled "+kinds.find(k=>k.kind===edit.group.kind)!.singular}</strong><small>{[classes.find(c=>c[0]===edit.group.classId)?.[1],pairs.find(p=>p.classId===edit.group.classId&&p.subjectId===edit.group.subjectId)?.subjectName,periodName(edit.fields.academicPeriodId)].filter(Boolean).join(" · ")}</small></div>
+      <small className="docs-editor-status" role="status">{saving?"Saving…":closing?"Preserving draft…":draftNotice||"Local authoring"}</small>
+      <button type="submit" className="docs-primary" disabled={saving||closing||fileBusy||pasteReviewOpen}>{saving?"Saving…":"Save"}</button>
      </div>
-     {message&&<div className="docs-message docs-editor-feedback" role="status">{message}{edit.existing&&canCreateDocument(scope,edit.group,relations)&&/changed|elsewhere|copy|resolve/i.test(message)&&<button type="button" disabled={saving||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}<button type="button" aria-label="Dismiss message" onClick={()=>setMessage("")}>×</button></div>}
+     <AuthoringRibbon kind={edit.group.kind} disabled={saving||closing||fileBusy} reviewing={pasteReviewOpen}/>
+     <RibbonSlot tab="file" label="Document">
+      <button type="button" aria-expanded={propertiesOpen} aria-controls="docs-editor-properties" disabled={pasteReviewOpen} onClick={()=>toggleEditorPanel("details")}>Details</button>
+      {edit.existing&&<button type="button" disabled={pasteReviewOpen||saving||closing||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}
+     </RibbonSlot>
+     <RibbonSlot tab="file" label="Export">
+      <button type="button" onClick={()=>exportCurrent("word")}>Word (.docx)</button><button type="button" onClick={()=>exportCurrent("pdf")}>Print / PDF</button><button type="button" onClick={()=>exportCurrent("text")}>Text (.txt)</button>
+      <button type="button" aria-expanded={exportsOpen} aria-controls="docs-editor-downloads" onClick={()=>toggleEditorPanel("downloads")}>More downloads</button>
+     </RibbonSlot>
+     <RibbonSlot tab="home" label="Document"><button type="button" aria-expanded={propertiesOpen} aria-controls="docs-editor-properties" disabled={pasteReviewOpen} onClick={()=>toggleEditorPanel("details")}>Details</button></RibbonSlot>
+     <RibbonSlot tab="layout" label="Page setup"><button type="button" aria-expanded={layoutOpen} onClick={()=>toggleEditorPanel("layout")}>Page layout</button></RibbonSlot>
+     <RibbonSlot tab="view" label="Preview"><button type="button" onClick={()=>exportCurrent("preview")}>Preview document</button><button type="button" onClick={()=>exportCurrent("pdf")}>Print / PDF</button></RibbonSlot>
+     {edit.fields.questionSet&&<RibbonSlot tab="review" label="Teacher copy"><button type="button" onClick={()=>exportCurrent("preview",edit,"key")}>Preview marking scheme</button><button type="button" onClick={()=>exportCurrent("word",edit,"key")}>Marking scheme (.docx)</button><button type="button" aria-expanded={exportsOpen} onClick={()=>toggleEditorPanel("downloads")}>Versions &amp; downloads</button></RibbonSlot>}
+     {message&&<div className="docs-message docs-editor-feedback" role="status">{message}{edit.existing&&canCreateDocument(scope,edit.group,relations)&&/changed|elsewhere|copy|resolve/i.test(message)&&<button type="button" disabled={saving||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}{draftCloseFailed&&<button type="button" disabled={saving||closing} onClick={()=>{if(window.confirm("Leave without saving the latest changes? Previously saved drafts and school records will be retained."))finishClose();}}>Leave without saving</button>}<button type="button" aria-label="Dismiss message" onClick={()=>setMessage("")}>×</button></div>}
     </header>
-    <fieldset className="docs-edit-fields" disabled={saving}>
+    <fieldset className="docs-edit-fields" disabled={saving||closing}>
      {propertiesOpen&&!pasteReviewOpen&&<section id="docs-editor-properties" className="docs-editor-properties" aria-label="Document details">
     <div className="docs-form-grid"><label>Class<select value={edit.group.classId} disabled={!!edit.existing} onChange={e=>{const id=e.target.value;setEdit({...edit,group:{...edit.group,classId:id,subjectId:activePairs.find(p=>p.classId===id)?.subjectId??""}});}}>{classes.filter(([id])=>edit.existing?id===edit.group.classId:activePairs.some(p=>p.classId===id)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label>Subject<select value={edit.group.subjectId} disabled={!!edit.existing} onChange={e=>setEdit({...edit,group:{...edit.group,subjectId:e.target.value}})}>{pairs.filter(p=>p.classId===edit.group.classId&&(!edit.existing||p.subjectId===edit.group.subjectId)).map(p=><option key={p.subjectId} value={p.subjectId}>{p.subjectName}</option>)}</select></label>
@@ -440,11 +523,11 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
     {edit.group.kind==="material"&&safeResourceUrl(edit.fields.url)&&<a href={safeResourceUrl(edit.fields.url)} target="_blank" rel="noopener noreferrer">Open resource</a>}
      </div>
     </fieldset>
-    <footer className="docs-actions docs-save-footer"><button type="button" onClick={close}>Back to documents</button><button type="submit" className="docs-primary" disabled={saving||fileBusy||pasteReviewOpen}>{saving?"Saving…":"Save"}</button></footer>
    </form>
+   </AuthoringRibbonProvider>
   </section>}
-  {modal==="export"&&edit&&<section className="docs-editor-page docs-reader-page" aria-label="Document downloads">
-   <header className="docs-editor-bar"><button type="button" className="docs-back" onClick={close}>← Documents</button><div className="docs-editor-heading"><strong>{edit.fields.title}</strong><small>{kinds.find(k=>k.kind===edit.group.kind)!.label}</small></div><button type="button" onClick={()=>exportCurrent("preview")}>Preview</button></header>
+  {modal==="export"&&edit&&editAllowed&&<section className="docs-editor-page docs-reader-page" aria-label="Document downloads">
+   <header className="docs-reader-bar"><button type="button" className="docs-back" onClick={close}>← Documents</button><div className="docs-editor-heading"><strong>{edit.fields.title}</strong><small>{kinds.find(k=>k.kind===edit.group.kind)!.label}</small></div><button type="button" onClick={()=>exportCurrent("preview")}>Preview</button></header>
    {message&&<p className="docs-message" role="status">{message}</p>}
    <div className="docs-editor-canvas">{mediaPreview&&mediaPreview.documentId===edit.existing?.id&&<div className="docs-media-preview">{mediaPreview.mimeType.startsWith("image/")?<img src={mediaPreview.url} alt={edit.fields.title}/>:mediaPreview.mimeType.startsWith("video/")?<video src={mediaPreview.url} controls playsInline preload="metadata"/>:<audio src={mediaPreview.url} controls preload="metadata"/>}</div>}{edit.existing&&canPreviewMedia(edit.existing)&&!mediaPreview&&<button type="button" disabled={fileBusy} onClick={()=>void viewMedia(edit.existing!)}>{fileBusy?"Preparing media…":"Preview media"}</button>}{edit.existing?.materialInfo?.attachment&&<button type="button" disabled={fileBusy} onClick={()=>void downloadOriginal(edit.existing!)}>Download original file</button>}{exportActions()}</div>
   </section>}
@@ -486,7 +569,7 @@ const css=`
  .docs-editor-bar{padding:5px 3px;margin-bottom:5px;gap:4px}
  .docs-editor-bar .docs-back{padding-inline:6px;max-width:114px}
  .docs-editor-heading{flex:1 1 0}.docs-editor-heading strong{font-size:12px}.docs-editor-heading small{font-size:10px}
- .docs-editor-tools{width:100%;justify-content:flex-end;order:2}.docs-editor-tools button{flex:1 1 auto;min-width:0;padding:6px 4px;min-height:37px}
+ .docs-editor-tools{width:100%;justify-content:flex-end;order:2;flex-wrap:wrap}.docs-editor-tools button{flex:1 1 auto;min-width:0;padding:6px 4px;min-height:37px}
  .docs-editor-status:empty{display:none}.docs-editor-status{font-size:10px}
  .docs-editor-canvas{padding:8px 5px;border-radius:5px}.docs-editor-properties,.docs-editor-downloads{padding:7px}
  .docs-editor-properties .docs-form-grid{grid-template-columns:1fr 1fr;gap:5px}
@@ -544,4 +627,65 @@ const css=`
 .docs-print-list{display:grid;gap:7px}.docs-print-list button{text-align:left;overflow-wrap:anywhere}
 .docs-export-title{font-size:14px;margin:0 0 10px;overflow-wrap:anywhere}
 @media(max-width:640px){.docs-grid{grid-template-columns:1fr}.docs-form-grid{grid-template-columns:1fr}.docs-workspace .docs-card{min-height:100px}.docs-modal{padding:12px}}
+
+/* Dedicated app window: existing role shell is retained for session, theme,
+   access and WAK viewport integration, not displayed as school navigation. */
+.role-shell[data-document-authoring="true"] .app-main > :not(.app-content){display:none!important}
+.role-shell[data-document-authoring="true"] > .app-sidebar{display:none!important}
+.role-shell[data-document-authoring="true"] .app-main{width:100%!important;margin:0!important}
+.role-shell[data-document-authoring="true"] .app-content,
+.role-shell[data-document-authoring="true"] .shell-content-background,
+.role-shell[data-document-authoring="true"] .app-content-inner{padding:0!important;max-width:none!important}
+.role-shell[data-document-authoring="true"] .shell-content-background{min-height:100%!important}
+.docs-workspace.docs-page-open{min-height:100%;background:var(--bg,#edf0f5)}
+.docs-page-open .docs-editor-page{min-height:100%;padding-bottom:calc(12px + var(--wak-dock-inset,0px))}
+.docs-editor-bar{display:block!important;position:sticky;top:0;z-index:40;padding:0!important;margin:0!important;background:var(--surface,#fff);border-bottom:1px solid var(--border,#d4dae3)}
+.author-titlebar,.docs-reader-bar{display:flex;align-items:center;gap:8px;padding:7px 10px;min-width:0;background:var(--surface,#fff)}
+.author-titlebar>.docs-primary{flex:none;min-width:64px}
+.author-titlebar .docs-editor-heading{flex:1 1 auto;min-width:0}
+.author-titlebar .docs-editor-status{flex:0 1 220px}
+.docs-reader-bar{position:sticky;top:0;z-index:40;border-bottom:1px solid var(--border,#d4dae3)}
+.author-ribbon{min-width:0;border-top:1px solid var(--border,#d4dae3)}
+.author-ribbon-nav{display:flex;align-items:center;gap:5px;min-width:0;padding:0 7px;background:var(--surface,#fff);border-bottom:1px solid var(--border,#d4dae3)}
+.author-ribbon-tabs{display:flex;align-items:center;gap:2px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:thin}
+.docs-workspace .author-ribbon-tabs button{flex:none;padding:7px 15px 6px;min-height:33px;font-size:12px;border:0;border-radius:0;background:transparent;border-bottom:2px solid transparent}
+.docs-workspace .author-ribbon-tabs button.is-active{border-bottom-color:var(--primary-color,#8428b5);color:var(--primary-color,#8428b5);background:color-mix(in srgb,var(--primary-color,#8428b5) 7%,var(--surface,#fff))}
+.docs-workspace .author-ribbon-collapse{flex:none;padding:4px 10px;border:0;background:transparent}
+.author-ribbon-fieldset{border:0;padding:0;margin:0;min-width:0}
+.author-ribbon-panel{padding:4px 7px;min-width:0;background:var(--surface,#fff)}
+.author-ribbon-groups{display:flex;align-items:stretch;gap:5px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;min-width:0}
+.author-ribbon-group{display:flex;flex-direction:column;justify-content:space-between;gap:3px;flex:0 0 auto;max-width:100%;min-width:0;border-right:1px solid var(--border,#d4dae3);padding:3px 9px 2px 3px}
+.author-ribbon-group:last-child{border-right:0}
+.author-ribbon-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}
+.author-ribbon-label{display:block;text-align:center;font-size:10px;color:var(--muted,#64748b);padding:2px;white-space:nowrap}
+.author-review-status{display:block;padding:5px 10px;color:var(--muted,#64748b)}
+.docs-workspace .author-ribbon-controls button,.docs-workspace .author-ribbon-controls select{font-size:12px;min-height:30px;padding:5px 8px;border-radius:5px;white-space:nowrap}
+.docs-workspace .author-ribbon-controls label{display:flex;align-items:center;flex-direction:row;gap:5px;margin:0;font-size:11px;white-space:nowrap}
+.docs-workspace .author-ribbon-controls input,.docs-workspace .author-ribbon-controls select{width:auto;max-width:220px;font-size:12px;padding:5px 7px;min-height:30px}
+.docs-workspace .author-ribbon-controls input[type="number"]{max-width:76px}
+.docs-workspace .author-ribbon-controls .rich-toolbar,.docs-workspace .author-ribbon-controls .rich-format,.docs-workspace .author-ribbon-controls .question-toolbar,.docs-workspace .author-ribbon-controls .lesson-tools,.docs-workspace .author-ribbon-controls .lesson-summary{position:static;margin:0;padding:0;border:0}
+.docs-workspace .author-ribbon-controls .rich-active,.docs-workspace .author-ribbon-controls .question-selected,.docs-workspace .author-ribbon-controls .lesson-active,.docs-workspace .author-ribbon-controls .wak-selected{border-color:var(--primary-color,#8428b5)!important;background:color-mix(in srgb,var(--primary-color,#8428b5) 12%,var(--surface,#fff))!important}
+.docs-page-open .docs-edit-fields{min-width:0;padding:12px 16px 0}
+.docs-page-open .docs-editor-canvas{background:transparent;border:0;padding:0;min-height:calc(100dvh - 180px)}
+.docs-page-open .question-detail,.docs-page-open .lesson-detail{padding:16px;background:var(--surface,#fff);border:1px solid var(--border,#d4dae3);border-radius:8px}
+.docs-page-open .question-list,.docs-page-open .lesson-sections{background:var(--surface,#fff);padding:7px;border:1px solid var(--border,#d4dae3);border-radius:8px}
+.docs-page-open .docs-editor-canvas>.rich-editor{max-width:1100px;margin:auto;padding:20px;background:var(--surface,#fff);border:1px solid var(--border,#d4dae3);border-radius:8px}
+.docs-page-open .docs-editor-feedback{padding:7px 10px;margin:0;border-radius:0}
+@media(max-width:640px){
+ .author-titlebar{padding:5px 7px;gap:5px;flex-wrap:wrap}
+ .author-titlebar .docs-editor-status{flex:1 0 100%;order:4;max-width:none}
+ .author-titlebar .docs-editor-heading{flex:1 1 0}
+ .author-titlebar>.docs-primary{min-width:52px}
+ .docs-workspace .author-ribbon-tabs button{padding:6px 10px;min-height:35px}
+ .author-ribbon-controls{flex-wrap:nowrap}
+ .author-ribbon-group{max-width:none;flex:none}
+ .author-ribbon-panel{padding:3px 5px}
+ .docs-page-open .docs-edit-fields{padding:7px 5px 0}
+ .docs-page-open .question-detail,.docs-page-open .lesson-detail,.docs-page-open .docs-editor-canvas>.rich-editor{padding:9px 6px}
+ .docs-editor-page[data-wak-docked="true"] .author-ribbon-fieldset{display:none}
+ .docs-editor-page[data-wak-docked="true"] .author-titlebar .docs-editor-status{display:none}
+}
+@media print{.author-ribbon,.docs-reader-bar{display:none!important}}
+
+@media(max-width:759px), (max-width:1100px) and (any-pointer:coarse) and (max-height:600px), (max-width:900px) and (any-pointer:coarse){.docs-workspace .docs-grid{grid-template-columns:minmax(0,1fr)!important}}
 `;

@@ -66,42 +66,22 @@ function SampleNotice(){
  </div>;
 }
 
-function growthScenario(additionalStudents:string,termFee:string){
- const students=Number(additionalStudents),fee=Number(termFee);
- const valid=additionalStudents.trim()!==""&&termFee.trim()!==""&&Number.isSafeInteger(students)&&students>=0&&students<=100000&&Number.isFinite(fee)&&fee>=0&&fee<=1000000&&Math.abs(fee*100-Math.round(fee*100))<0.000001;
- const gross=valid?students*Math.round(fee*100)/100:0;
- return {students,fee,valid,gross};
-}
 function GrowthStory(){
- const [additionalStudents,setAdditionalStudents]=useState("5");
- const [termFee,setTermFee]=useState("500");
- const {students,fee,valid,gross}=growthScenario(additionalStudents,termFee);
- const currency=(amount:number)=>"GH₵ "+new Intl.NumberFormat("en-GH",{maximumFractionDigits:2,minimumFractionDigits:0}).format(amount);
  return <section className="ps-section ps-growth" id="growth" aria-labelledby="public-growth-title">
   <div className="ps-wrap">
    <div className="ps-growth-intro">
-    <h2 id="public-growth-title">Give families a reason to choose your school.<br/><span>And stay.</span></h2>
-    <p>Great education is your mission. A strong, sustainable institution makes it possible. Eleeveon Schools helps you present your school professionally, strengthen the experience of families and manage the everyday work that supports sustainable growth.</p>
+    <h2 id="public-growth-title">Build an institution families can trust.<br/><span>And staff can confidently serve.</span></h2>
+    <p>Great education is your mission. A strong, sustainable institution makes it possible. Eleeveon Schools gives staff the tools to present your school professionally, communicate with families and manage the daily work that supports a strong institution.</p>
    </div>
    <div className="ps-growth-layout">
     <div className="ps-growth-benefits">
-     <article><h3>Attract more families.</h3><p>Make a confident first impression. Show prospective families what a well-organised school looks like through premium, school-branded sample reports, identity cards and term notices.</p><a href="#capabilities">See the document experience <span aria-hidden="true">→</span></a></article>
-     <article><h3>Give parents confidence.</h3><p>Help families understand their children’s progress with clear academic records, attendance and remarks. A consistent, professional experience can encourage retention and parent recommendations.</p><a href="#institution">Explore the school identity <span aria-hidden="true">→</span></a></article>
-     <article><h3>Protect the income you earn.</h3><p>Make fees clear, record payments and review outstanding balances. Give administrators the records they need to follow up on unpaid fees and resolve questions with families.</p><a href="#essentials">Explore finance and notices <span aria-hidden="true">→</span></a></article>
-     <article><h3>Grow without more complexity.</h3><p>Standardise score entry, reporting and everyday administration. Build repeatable processes as classes and branches grow, so your staff can spend more time supporting students.</p><a href="#workspaces">See how staff work <span aria-hidden="true">→</span></a></article>
+     <article><h3>Make a strong first impression.</h3><p>Show prospective families what a well-organised school looks like through premium, school-branded sample reports, identity cards and term notices.</p><a href="#capabilities">See the document experience <span aria-hidden="true">→</span></a></article>
+     <article><h3>Give parents confidence.</h3><p>Help families understand their children’s progress with clear academic records, attendance and remarks. A consistent, professional experience gives parents a clearer understanding of the school’s work.</p><a href="#institution">Explore the school identity <span aria-hidden="true">→</span></a></article>
+     <article><h3>Keep fee records clear.</h3><p>Make fees clear, record payments and review outstanding balances. Give administrators the records they need to follow up on unpaid fees and resolve questions with families.</p><a href="#essentials">Explore finance and notices <span aria-hidden="true">→</span></a></article>
+     <article><h3>Build consistent ways of working.</h3><p>Standardise score entry, reporting and everyday administration. Build repeatable processes as classes and branches grow, so your staff can spend more time supporting students.</p><a href="#workspaces">See how staff work <span aria-hidden="true">→</span></a></article>
     </div>
-    <aside className="ps-growth-calculator" aria-labelledby="public-scenario-title">
-     <h3 id="public-scenario-title">What could a few more enrolments mean?</h3>
-     <p>Use your school’s own figures to explore the value of additional enrolments over one term.</p>
-     <div className="ps-growth-inputs">
-      <label htmlFor="ps-extra-students">Additional students<input id="ps-extra-students" type="number" inputMode="numeric" min={0} max={100000} step={1} value={additionalStudents} onChange={e=>setAdditionalStudents(e.target.value)} aria-describedby="ps-growth-assumptions"/></label>
-      <label htmlFor="ps-average-fee">Average term fee per student (GH₵)<input id="ps-average-fee" type="number" inputMode="decimal" min={0} max={1000000} step={0.01} value={termFee} onChange={e=>setTermFee(e.target.value)} aria-describedby="ps-growth-assumptions"/></label>
-     </div>
-     <div className="ps-growth-result" aria-live="polite" aria-atomic="true"><span>Potential extra gross term fees</span><output htmlFor="ps-extra-students ps-average-fee">{valid?currency(gross):"—"}</output>{valid?<small>{students.toLocaleString("en-GH")} students × {currency(fee)} per term</small>:<small>Enter a whole student count and a valid fee (up to two decimal places).</small>}</div>
-     <p id="ps-growth-assumptions" className="ps-growth-disclaimer">Illustrative calculation only. Assumes all additional students pay the full fee; excludes costs, discounts and unpaid balances. It does not predict enrolment or revenue growth from Eleeveon.</p>
-     <a className="ps-primary ps-light-action" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a>
-    </aside>
    </div>
+   <div className="ps-growth-action"><a className="ps-primary" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a></div>
   </div>
  </section>;
 }

@@ -104,10 +104,10 @@ test("existing authentication guards local drafts, cached metadata and verified 
  assert.match(ui,/deleteDocumentDraft\(scope,session.key,session.expectedUpdatedAt\)/);assert.match(store,/draftWriteDecision\(existing,next,expectedUpdatedAt\)/);
 });
 test("phase 7D full package carries previous overlays; editor-only still updates both repositories",()=>{
- const m=JSON.parse(read("manifest-phase8g4.json"));
- assert.ok(m.includes.includes("7C"));assert.equal(m.editorPaths.length,30);assert.equal(m.editorBackendPaths.length,6);
- for(const [folder,all] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of all)assert.equal(f.targetHash,createHash("sha256").update(read(folder+"/"+f.path)).digest("hex"),f.path);
- const push=read("Apply-and-Push-Phase8G4.ps1"),apply=read("Apply-Phase8G4.ps1");
+ const m=JSON.parse(read("manifest-phase8k3.json"));
+ assert.ok(m.includes.includes("7C"));assert.equal(m.editorPaths.length,249);assert.equal(m.editorBackendPaths.length,6);
+ for(const [folder,all] of [["frontend",m.files],["backend",m.backendFiles]])for(const f of all)assert.equal(f.targetHash,createHash("sha256").update(f.binary?readFileSync(new URL("../"+folder+"/"+f.path,import.meta.url)):read(folder+"/"+f.path).replace(/\r\n?/g,"\n").replace(/^\uFEFF/,"")).digest("hex"),f.path);
+ const push=read("Apply-and-Push-Phase8K3.ps1"),apply=read("Apply-Phase8K3.ps1");
  assert.match(apply,/\$manifest.latestBackendPaths/);assert.match(push,/\$manifest.latestBackendPaths/);assert.match(push,/\$manifest.latestPaths/);
  assert.doesNotMatch(push,/(npm|pnpm|yarn)\s+(run\s+)?build|prisma\s+(migrate|generate)/i);
 });

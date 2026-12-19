@@ -106,9 +106,9 @@ test('both existing score workspaces prewarm before subject selection and picker
  assert.match(transport,/subscribeToSessionGeneration\(\(\)=>entryCache.clear\(\)\)/);
 });
 test('release manifest verifies every cumulative overlay file',()=>{
- const m=JSON.parse(read('manifest-phase8g4.json'));
- assert.equal(m.phase,'8G.4');
+ const m=JSON.parse(read('manifest-phase8k3.json'));
+ assert.equal(m.phase,'8K.3');
  for(const [folder,files] of [['frontend',m.files],['backend',m.backendFiles]])for(const f of files){
-  assert.equal(createHash('sha256').update(read(folder+'/'+f.path).replace(/\r\n?/g,'\n')).digest('hex'),f.targetHash,f.path);
+  assert.equal(createHash('sha256').update(f.binary?readFileSync(new URL('../'+folder+'/'+f.path,import.meta.url)):read(folder+'/'+f.path).replace(/\r\n?/g,'\n').replace(/^\uFEFF/,'')).digest('hex'),f.targetHash,f.path);
  }
 });

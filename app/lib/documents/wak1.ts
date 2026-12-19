@@ -99,7 +99,7 @@ export type PhysicalKey={key:string;code?:string;shiftKey?:boolean;altKey?:boole
 /** Return null for ordinary native keys and shortcuts. WAK only intercepts
  * keys when the field has explicitly opted in.
  */
-export function wakPhysicalKey(event:PhysicalKey,pending:readonly WakAccent[]):WakKey|null{
+export function wakPhysicalKey(event:PhysicalKey,pending:readonly WakAccent[],codes:Readonly<Record<string,string>>=WAK_CODES):WakKey|null{
  if(event.isComposing||event.metaKey||event.key==="Dead"||event.key==="Process")return null;
  const {key,code="",altKey=false,ctrlKey=false,shiftKey=false,altGraph=false}=event;
  if(ctrlKey&&!altKey&&!altGraph){
@@ -108,7 +108,7 @@ export function wakPhysicalKey(event:PhysicalKey,pending:readonly WakAccent[]):W
   return null;
  }
  if(altKey||altGraph){
-  const letter=WAK_CODES[code]??WAK_CODES["Key"+key.toUpperCase()];
+  const letter=codes[code]??codes["Key"+key.toUpperCase()];
   if(letter)return {type:"text",text:wakLetter(letter,shiftKey!==Boolean(event.capsLock))};
   const accent:WakAccent|undefined=({Quote:shiftKey?"diaeresis":"acute",Comma:"cedilla",Minus:"macron",Period:"dotBelow",Backquote:shiftKey?"tilde":"grave",Digit6:"circumflex"} as Record<string,WakAccent>)[code];
   return accent?{type:"accent",accent}:null;

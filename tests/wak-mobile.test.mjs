@@ -18,11 +18,11 @@ test("short landscape and visual viewport offsets leave room above the dock",()=
 test("mobile implementation is fixed full-width outside scrolling editor and releases the modal constraints",()=>{
  const w=read("frontend/app/components/role-portals/documents/WakDocumentEditor.tsx");
  for(const v of ["createPortal(","document.body","position:fixed","window.visualViewport","setDockOpen(true)","Hide keyboard","data-wak-docked","removeProperty(\"--wak-modal-max\")","removeProperty(\"--wak-visible-height\")","scrollIntoView","inputMode={enabled?\"none\":undefined}","wak-dock-space","env(safe-area-inset-bottom","onBlur={fieldBlur}","onClick={e=>activateOnMobile"])assert.ok(w.includes(v),v);
- assert.match(w,/enabled&&!mobile&&<div className="wak-panel"/);
+ assert.match(w,/enabled&&!mobile&&\(!paperBody\|\|help\)&&<section className="wak-desktop"/);
  assert.match(w,/docked&&typeof document!=="undefined"&&createPortal/);
- assert.match(w,/symbolsOpen\?symbols:WAK_ROWS/);
+ assert.match(w,/symbolsOpen\?symbols.slice\(1\).concat/);
  assert.match(w,/keyButton\("Next",advance/);
- assert.match(w,/repeat\(4,minmax\(0,1fr\)\)/);
+ assert.match(w,/repeat\(5,minmax\(0,1fr\)\)/);
 });
 test("website states the approved language philosophy without presenting WAK as a system-wide OS keyboard",()=>{
  const website=read("frontend/app/components/marketing/PremiumSchoolsShowcase.tsx");

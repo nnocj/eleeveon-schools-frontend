@@ -1,4 +1,5 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
  * app/branch-admin/modules/AssessmentEntries.tsx
@@ -2012,7 +2013,7 @@ export default function AssessmentEntries() {
           </div>
         </section>
       ) : !selectedClassId ? (
-        <section className="ae-list ae-picker-list">
+        <WorkspacePickerGrid>
           {classCards.map((item) => (
             <ClassPickerRow
               key={String(item.id)}
@@ -2032,7 +2033,7 @@ export default function AssessmentEntries() {
               text="No active class subjects are available in the selected branch."
             />
           )}
-        </section>
+        </WorkspacePickerGrid>
       ) : classSubjectId === "all" ? (
         <>
           <section
@@ -2056,7 +2057,7 @@ export default function AssessmentEntries() {
             </button>
           </section>
 
-          <section className="ae-list ae-picker-list">
+          <WorkspacePickerGrid>
             {classSubjectEntryViews.map((item) => (
               <ClassSubjectPickerRow
                 key={String(item.id)}
@@ -2076,7 +2077,7 @@ export default function AssessmentEntries() {
                 text="No class subjects in this class match the current filters."
               />
             )}
-          </section>
+          </WorkspacePickerGrid>
         </>
       ) : contextScreen && selectedOption && accountId && schoolId && branchId ? (
         <ContextScoreEntry key={contextPreviewKey} ref={contextActions}
@@ -2565,76 +2566,12 @@ export default function AssessmentEntries() {
   );
 }
 
-function ClassPickerRow({
-  item,
-  onOpen,
-}: {
-  item: ClassEntryView;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="student-row assessment-row"
-      onClick={onOpen}
-    >
-      <span className="app-icon">🏫</span>
-      <span className="student-main">
-        <strong>{item.name}</strong>
-        <small>
-          {item.subjectCount} class subject(s) · {item.studentCount} active
-          student(s)
-        </small>
-        <em>
-          {item.missingCount
-            ? `${item.missingCount} missing setup`
-            : "All class subjects ready"}
-        </em>
-      </span>
-      <span className="student-side">
-        <span
-          className={`status-dot-mini ${item.missingCount ? "orange" : "green"}`}
-        />
-        <i>›</i>
-      </span>
-    </button>
-  );
+function ClassPickerRow({item,onOpen}:{item:ClassEntryView;onOpen:()=>void}){
+ return <WorkspacePickerCard kind="class" title={item.name} detail={`${item.subjectCount} class subject(s) · ${item.studentCount} active student(s)`} note={item.missingCount?`${item.missingCount} missing setup`:"All class subjects ready"} status={item.missingCount?"orange":"green"} onOpen={onOpen}/>;
 }
-
-function ClassSubjectPickerRow({
-  item,
-  onOpen,
-}: {
-  item: ClassSubjectEntryView;
-  onOpen: () => void;
-}) {
-  const ready = item.option.ready && item.itemCount > 0;
-  return (
-    <button
-      type="button"
-      className="student-row assessment-row"
-      onClick={onOpen}
-    >
-      <span className="app-icon">📝</span>
-      <span className="student-main">
-        <strong>{item.option.subjectName}</strong>
-        <small>
-          {item.option.teacherName} · {item.option.academicPeriodName}
-        </small>
-        <em>
-          {ready
-            ? `${item.studentCount} students · ${item.itemCount} items · ${item.completion}% done`
-            : "Needs applicability or assessment items"}
-        </em>
-      </span>
-      <span className="student-side">
-        <span
-          className={`status-dot-mini ${ready ? (item.completion >= 100 ? "green" : "orange") : "red"}`}
-        />
-        <i>›</i>
-      </span>
-    </button>
-  );
+function ClassSubjectPickerRow({item,onOpen}:{item:ClassSubjectEntryView;onOpen:()=>void}){
+ const ready=item.option.ready&&item.itemCount>0;
+ return <WorkspacePickerCard kind="subject" title={item.option.subjectName} detail={`${item.option.teacherName} · ${item.option.academicPeriodName}`} note={ready?`${item.studentCount} students · ${item.itemCount} items · ${item.completion}% done`:"Needs applicability or assessment items"} status={ready?(item.completion>=100?"green":"orange"):"red"} onOpen={onOpen}/>;
 }
 
 function State({
@@ -3968,4 +3905,6 @@ const css = `
   .ae-page .ae-entry-list .ae-score-grid label > small { font-size: 9px; }
 }
 
+
+@media(max-width:759px), (max-width:1100px) and (any-pointer:coarse) and (max-height:600px), (max-width:900px) and (any-pointer:coarse){.ae-page .ae-list.ae-entry-list{grid-template-columns:minmax(0,1fr)!important}}
 `;

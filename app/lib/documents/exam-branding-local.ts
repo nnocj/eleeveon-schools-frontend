@@ -36,7 +36,7 @@ async function lookup(scope:DocumentScope,owners:LogoOwner[],allowRemote:boolean
  let remoteAttempted=false;
  for(const owner of owners){
   // Same account, owner and logo field. Reject foreign tenant metadata.
-  const assets=await db.mediaAssets.where("[accountId+ownerTable+fieldKey]").equals([scope.accountId,owner.table,"logo"]).filter(a=>a.ownerId===owner.id&&a.accountId===scope.accountId&&a.isDeleted!==true&&a.active!==false&&(!a.schoolId||a.schoolId===scope.schoolId)&&(!a.branchId||a.branchId===scope.branchId)).toArray().catch(()=>[]);
+  const assets=await db.mediaAssets.where("[accountId+ownerTable+fieldKey]").equals([scope.accountId,owner.table,owner.fieldKey??"logo"]).filter(a=>a.ownerId===owner.id&&a.accountId===scope.accountId&&a.isDeleted!==true&&a.active!==false&&(!a.schoolId||a.schoolId===scope.schoolId)&&(!a.branchId||a.branchId===scope.branchId)).toArray().catch(()=>[]);
   const asset=owner.mediaId?assets.find(a=>a.id===owner.mediaId):assets.sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0))[0];
   if(asset){
    const blob=await db.mediaBlobs.where("[accountId+assetId]").equals([scope.accountId,String(asset.id)]).first().catch(()=>undefined);

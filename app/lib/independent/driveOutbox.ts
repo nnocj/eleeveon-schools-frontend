@@ -23,8 +23,9 @@ export async function pendingJournals(accountId:string):Promise<Pending[]>{retur
 export async function flushJournals(accountId:string,signal?:AbortSignal):Promise<number>{
  if(!navigator.locks)throw new Error('Web Locks required for safe queue processing');
  return navigator.locks.request('eleeveon-drive-outbox:'+accountId,async()=>{
- await claimJournalWriter(accountId,signal);
- let sent=0;for(const row of (await pendingJournals(accountId)).sort((a,b)=>a.createdAt.localeCompare(b.createdAt))){
+ const pending=await pendingJournals(accountId);
+ if(!pending.length)return 0;
+ let sent=0;for(const row of pending.sort((a,b)=>a.createdAt.localeCompare(b.createdAt))){
  if(signal?.aborted||!navigator.onLine)break;
  if(row.accountId!==accountId||row.id!==row.digest)throw new Error('Outbox account or digest mismatch');
  await claimJournalWriter(accountId,signal);

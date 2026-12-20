@@ -1,5 +1,6 @@
 /** Canonical permanent-ID media ownership and URL resolution. */
 import { db } from "../db";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 import { isProfilePhoto, photoPreview } from "./profilePhotoSync";
 
 /**
@@ -403,6 +404,23 @@ async function devicePhoto(asset: any): Promise<string> {
   });
 }
 
+// Share only concurrent reads of the same device photo. Drop the reference
+// when conversion ends. Never prefetch or retain more private image copies.
+const resolvingPhotos = new Map<string, Promise<string>>();
+async function readDevicePhoto(asset: any): Promise<string> {
+  if (asset.previewDataUrl) return devicePhoto(asset);
+  const generation = getSessionGeneration();
+  const key = JSON.stringify([generation, asset.accountId, asset.schoolId, asset.branchId,
+    asset.ownerTable, asset.ownerId, asset.id, asset.localBlobId, asset.version, asset.updatedAt,
+    asset.publicUrl, asset.remoteUrl]);
+  let reading = resolvingPhotos.get(key);
+  if (!reading) {
+    reading = devicePhoto(asset).finally(() => resolvingPhotos.delete(key));
+    resolvingPhotos.set(key, reading);
+  }
+  return reading;
+}
+
 export async function resolveMediaAssetUrl(asset: any): Promise<string> {
   if (!asset || asset.isDeleted || asset.active === false) {
     return "";
@@ -417,7 +435,9 @@ export async function resolveMediaAssetUrl(asset: any): Promise<string> {
   );
 
   if (isProfilePhoto(asset)) {
-    const local = await devicePhoto(asset).catch(() => "");
+    const generation = getSessionGeneration();
+    const local = await readDevicePhoto(asset).catch(() => "");
+    if (!isSessionGenerationCurrent(generation) || asset.isDeleted || asset.active === false) return "";
     return local || remote || photoPreview(asset.thumbnailDataUrl);
   }
 

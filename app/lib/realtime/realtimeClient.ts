@@ -7,7 +7,7 @@
  * - reuse a socket that is already connecting for the same account;
  * - never destroy a valid in-progress connection merely because connect() is
  *   requested twice;
- * - keep polling first and allow Socket.IO to upgrade to WebSocket;
+ * - connect only in explicitly enabled WebSocket mode;
  * - guard stale socket callbacks with one connection generation.
  */
 
@@ -32,6 +32,8 @@ export type RealtimeEventType =
   | "BRANCH_SETTINGS_CHANGED"
   | "ANNOUNCEMENT_CREATED"
   | "MESSAGE_CREATED"
+  | "SUPPORT_CHANGED"
+  | "SUPPORT_CALL"
   | "SYNC_CONFLICT_CREATED"
   | "APP_MAINTENANCE_CHANGED";
 
@@ -71,6 +73,8 @@ export type RealtimeConnectionStatus =
 export type RealtimeStatusSnapshot = {
   status: RealtimeConnectionStatus;
   connected: boolean;
+  /** Set only by an authenticated gateway that supports the new invalidations. */
+  idlePushV1?: boolean;
   socketId?: string;
   accountId?: string | null;
   deviceId?: string | null;
@@ -102,6 +106,8 @@ const EVENT_NAMES: RealtimeEventType[] = [
   "BRANCH_SETTINGS_CHANGED",
   "ANNOUNCEMENT_CREATED",
   "MESSAGE_CREATED",
+  "SUPPORT_CHANGED",
+  "SUPPORT_CALL",
   "SYNC_CONFLICT_CREATED",
   "APP_MAINTENANCE_CHANGED",
 ];
@@ -134,6 +140,7 @@ function updateStatus(
   snapshot = {
     ...snapshot,
     ...patch,
+    ...(patch.connected === false ? { idlePushV1: false } : {}),
   };
 
   for (
@@ -217,6 +224,15 @@ function bindLifecycle() {
 
   lifecycleBound = true;
 
+  // A prior reconnect may have hit an expired short access token. An active,
+  // authenticated socket does not need to disconnect on every silent renewal.
+  const resume = () => {
+    if (connectOptions && navigator.onLine && !socket?.connected && !socket?.active &&
+        isSessionGenerationCurrent(connectionGeneration)) connectRealtime(connectOptions);
+  };
+  window.addEventListener("eleeveon:token-renewed", resume);
+  window.addEventListener("storage", event => { if (event.key === "eleeveon_auth_token" && event.newValue) resume(); });
+
   window.addEventListener(
     "online",
     () => {
@@ -295,8 +311,8 @@ function attachListeners(
       }
 
       updateStatus({
-        status: "connected",
-        connected: true,
+        status: "connecting",
+        connected: false,
         socketId: target.id,
         accountId:
           connectOptions
@@ -311,24 +327,6 @@ function attachListeners(
         reconnectAttempt: 0,
       });
 
-      if (
-        connectOptions
-          ?.schoolId ||
-        connectOptions
-          ?.branchId
-      ) {
-        target.emit(
-          "SUBSCRIBE_CONTEXT",
-          {
-            schoolId:
-              connectOptions
-                .schoolId,
-            branchId:
-              connectOptions
-                .branchId,
-          },
-        );
-      }
     },
   );
 
@@ -406,16 +404,20 @@ function attachListeners(
     (payload: any) => {
       if (!current()) return;
 
+      if (!payload?.accountId || payload.accountId !== connectOptions?.accountId) {
+        target.disconnect();
+        updateStatus({ status: "unauthorized", connected: false });
+        return;
+      }
       updateStatus({
-        accountId:
-          payload?.accountId ||
-          connectOptions
-            ?.accountId ||
-          null,
-        deviceId:
-          payload?.deviceId ||
-          getDeviceId(),
+        status: "connected", connected: true,
+        idlePushV1: payload.idlePushV1 === true,
+        accountId: payload.accountId, deviceId: payload.deviceId || getDeviceId(),
+        lastConnectedAt: Date.now(),
       });
+      if (connectOptions?.schoolId || connectOptions?.branchId) {
+        target.emit("SUBSCRIBE_CONTEXT", { schoolId: connectOptions.schoolId, branchId: connectOptions.branchId });
+      }
     },
   );
 
@@ -490,6 +492,8 @@ function attachListeners(
 export function connectRealtime(
   options: ConnectOptions,
 ) {
+  // Quiet by default. Opting in at build time allows WebSocket heartbeats.
+  if (process.env.NEXT_PUBLIC_ELEEVEON_LIVE_UPDATES !== "1") return null;
   if (
     typeof window ===
       "undefined" ||
@@ -528,6 +532,7 @@ export function connectRealtime(
       ...options,
     };
 
+    connectionGeneration = getSessionGeneration();
     updateStatus({
       status: "offline",
       connected: false,
@@ -546,7 +551,7 @@ export function connectRealtime(
    * second setup must not tear down the first in-progress handshake.
    */
   if (
-    socket &&
+    socket && isSessionGenerationCurrent(connectionGeneration) &&
     connectOptions
       ?.accountId ===
       options.accountId
@@ -598,24 +603,13 @@ export function connectRealtime(
       undefined,
   });
 
-  /**
-   * Polling-first is intentional. Socket.IO establishes a broadly compatible
-   * Engine.IO connection and then upgrades to WebSocket when possible.
-   */
   socket = io(
     `${baseUrl()}/realtime`,
     {
       auth: (callback) => callback({ token: getAuthToken(), deviceId: getDeviceId() }),
-      transports: [
-        "polling",
-        "websocket",
-      ],
-      upgrade: true,
-      rememberUpgrade:
-        false,
+      transports: ["websocket"],
       reconnection: true,
-      reconnectionAttempts:
-        Infinity,
+      reconnectionAttempts: 3,
       reconnectionDelay:
         1000,
       reconnectionDelayMax:
@@ -669,7 +663,7 @@ export function updateRealtimeContext(
     ...normalizedContext,
   };
 
-  if (socket?.connected) {
+  if (socket?.connected && snapshot.connected) {
     socket.emit(
       "SUBSCRIBE_CONTEXT",
       normalizedContext,
@@ -770,4 +764,9 @@ export function getRealtimeServerSnapshot():
     connected: false,
     reconnectAttempt: 0,
   };
+}
+
+export function hasRealtimePush(accountId: string | null | undefined): boolean {
+  return !!accountId && snapshot.accountId === accountId && snapshot.connected &&
+    snapshot.idlePushV1 === true && isSessionGenerationCurrent(connectionGeneration);
 }

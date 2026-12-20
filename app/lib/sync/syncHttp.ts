@@ -43,7 +43,7 @@ export async function syncHttp<T>(endpoint: string, options: SyncHttpOptions = {
     }
   }
   const isPush = route === "/sync/push";
-  const isPull = route === "/sync/pull";
+  const isPull = route === "/sync/pull" || route === "/sync/changes";
   if (isPush || isPull) {
     const accountId = getAccountId();
     if (!accountId) throw new Error("Cloud sync blocked: account is not selected.");

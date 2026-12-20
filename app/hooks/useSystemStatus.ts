@@ -338,21 +338,12 @@ export function useSystemStatus() {
       async () => {
         const [
           nextDiagnostics,
-          nextVersion,
           nextTableBreakdown,
         ] =
           await Promise.all([
             loadDiagnostics(
               accountId,
             ),
-            navigator.onLine
-              ? fetchRemoteAppVersion()
-                  .catch(
-                    () => null,
-                  )
-              : Promise.resolve(
-                  null,
-                ),
             loadTableBreakdown(
               accountId,
             ),
@@ -366,11 +357,6 @@ export function useSystemStatus() {
           nextTableBreakdown,
         );
 
-        if (nextVersion) {
-          setRemoteVersion(
-            nextVersion,
-          );
-        }
       },
       [accountId],
     );
@@ -426,19 +412,6 @@ export function useSystemStatus() {
   useEffect(() => {
     void refresh();
 
-    const timer =
-      window.setInterval(
-        () => {
-          void refresh();
-        },
-        30_000,
-      );
-
-    return () => {
-      window.clearInterval(
-        timer,
-      );
-    };
   }, [
     refresh,
     statusRevision,
@@ -504,28 +477,11 @@ export function useSystemStatus() {
                 "../lib/sync/syncEngine"
               );
 
-            if (
-              typeof mod.triggerManualSync ===
-              "function"
-            ) {
-              mod.triggerManualSync();
-            } else if (
-              typeof mod.runSync ===
-              "function"
-            ) {
-              await mod.runSync({
-                trigger:
-                  "manual",
-                includePlatformCache:
-                  true,
-              });
-            } else {
-              throw new Error(
-                "Manual synchronization is unavailable.",
-              );
-            }
-
-            return "Data refresh started.";
+            const result = await mod.runSync({ trigger: "manual", includePlatformCache: true });
+            if (!result.ok) throw new Error(result.errors.join(". ") || "Refresh could not complete.");
+            if (!result.pushed && !result.pulled) return "No school records changed.";
+            return [result.pushed ? `Pushed ${result.pushed}` : "", result.pulled ? `Pulled ${result.pulled}` : ""]
+              .filter(Boolean).join(" · ");
           },
         ),
       [runAction],
@@ -865,24 +821,8 @@ export function useSystemStatus() {
       realtime.status.status,
     realtimeConnected:
       realtime.connected,
-    lastSuccessfulPush:
-      diagnostics?.lastPushAt ??
-      diagnostics
-        ?.lastSuccessfulPush ??
-      (
-        sync.pushed > 0
-          ? sync.lastSyncedAt
-          : null
-      ),
-    lastSuccessfulPull:
-      diagnostics?.lastPullAt ??
-      diagnostics
-        ?.lastSuccessfulPull ??
-      (
-        sync.pulled > 0
-          ? sync.lastSyncedAt
-          : null
-      ),
+    lastSuccessfulPush: diagnostics?.lastPushAt ?? null,
+    lastSuccessfulPull: diagnostics?.lastPullAt ?? null,
     pendingChanges:
       numberOrZero(
         diagnostics?.pending,

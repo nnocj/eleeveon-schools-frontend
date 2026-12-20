@@ -25,9 +25,6 @@ import {
   type AppVersionMetadata,
 } from "../lib/pwa/appVersion";
 
-const CHECK_INTERVAL_MS =
-  3 * 60_000;
-
 const MINIMUM_CHECK_GAP_MS =
   15_000;
 
@@ -261,23 +258,6 @@ export default function AppUpdateManager() {
       return;
     }
 
-    const onFocus = () => {
-      void checkForUpdate();
-    };
-
-    const onVisible = () => {
-      if (
-        document.visibilityState ===
-        "visible"
-      ) {
-        void checkForUpdate();
-      }
-    };
-
-    const onOnline = () => {
-      void checkForUpdate(true);
-    };
-
     const onBackendVersionChanged =
       (
         event: Event,
@@ -305,62 +285,11 @@ export default function AppUpdateManager() {
         );
       };
 
-    window.addEventListener(
-      "focus",
-      onFocus,
-    );
-
-    window.addEventListener(
-      "online",
-      onOnline,
-    );
-
-    window.addEventListener(
-      "eleeveon:app-version-changed",
-      onBackendVersionChanged,
-    );
-
-    document.addEventListener(
-      "visibilitychange",
-      onVisible,
-    );
-
-    const interval =
-      window.setInterval(
-        () => {
-          void checkForUpdate();
-        },
-        CHECK_INTERVAL_MS,
-      );
-
-    void checkForUpdate(
-      true,
-    );
-
+    window.addEventListener("eleeveon:app-version-changed", onBackendVersionChanged);
+    // Check once per launch. The status sheet also offers an explicit check.
+    void checkForUpdate();
     return () => {
-      window.removeEventListener(
-        "focus",
-        onFocus,
-      );
-
-      window.removeEventListener(
-        "online",
-        onOnline,
-      );
-
-      window.removeEventListener(
-        "eleeveon:app-version-changed",
-        onBackendVersionChanged,
-      );
-
-      document.removeEventListener(
-        "visibilitychange",
-        onVisible,
-      );
-
-      window.clearInterval(
-        interval,
-      );
+      window.removeEventListener("eleeveon:app-version-changed", onBackendVersionChanged);
     };
   }, [checkForUpdate]);
 

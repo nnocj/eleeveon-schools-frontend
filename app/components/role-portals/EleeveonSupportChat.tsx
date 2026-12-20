@@ -4,6 +4,7 @@
  * Modern compact workspace, fixed composer and accessible attachment actions.
  * Security details remain available in the device identity panel.
  */
+import { watchSupport } from "../../lib/support/supportWake";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EleeveonLiveSupport from "./EleeveonLiveSupport";
@@ -527,7 +528,7 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
     }
   }, [accountId, identity, loadKeys]);
   useEffect(() => { void bootstrap(); }, [bootstrap]);
-  const refresh = useCallback(async (quiet = false) => {
+  const refresh = useCallback(async (quiet = false, propagate = false) => {
     if (refreshBusy.current || !navigator.onLine) return;
     const requestedScope = cacheScope;
     refreshBusy.current = true;
@@ -590,6 +591,7 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
       }
       if (!quiet) setError("");
     } catch (cause) {
+      if (quiet) { if (propagate) throw cause; return; }
       if (!quiet && activeCacheScope.current === requestedScope) {
         setError(cause instanceof Error ? cause.message : "Cannot refresh support. Showing saved conversations if available.");
       }
@@ -604,23 +606,20 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
     window.addEventListener('eleeveon:hub:keys-reviewed', recheck);
     return () => window.removeEventListener('eleeveon:hub:keys-reviewed', recheck);
   }, [loadKeys]);
+  const busyRef = useRef(busy);
+  useEffect(() => { busyRef.current = busy; }, [busy]);
   useEffect(() => {
-    let lastAttempt = Date.now();
-    const check = (force = false) => {
-      if (document.hidden || !navigator.onLine || !ready || busy || refreshBusy.current) return;
-      const now = Date.now();
-      if (!force && now - lastAttempt < (selectedRef.current ? 15_000 : 60_000)) return;
-      if (force && now - lastAttempt < 3000) return;
-      lastAttempt = now;
-      void refresh(true);
-    };
-    const timer = window.setInterval(() => check(), 5000);
-    const focus = () => check(true);
-    const connected = () => { setOnline(true); check(true); };
-    const disconnected = () => setOnline(false);
-    window.addEventListener("focus", focus); window.addEventListener("online", connected); window.addEventListener("offline", disconnected);
-    return () => { clearInterval(timer); window.removeEventListener("focus", focus); window.removeEventListener("online", connected); window.removeEventListener("offline", disconnected); };
-  }, [refresh, ready, busy]);
+    if (!ready || !accountId) return;
+    const stop = watchSupport({
+      accountId, initial: false,
+      ready: () => !busyRef.current && !refreshBusy.current,
+      refresh: () => refresh(true, true),
+    });
+    const online = () => setOnline(true), offline = () => setOnline(false);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    return () => { stop(); window.removeEventListener("online", online); window.removeEventListener("offline", offline); };
+  }, [refresh, ready, accountId]);
   useEffect(() => () => {
     screenAbortedRef.current = true;
     if (screenRecorderRef.current?.state === "recording") screenRecorderRef.current.stop();
@@ -650,9 +649,14 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
 
   useEffect(() => {
     if (!selected || !opened) { setOtherPresence("Not in chat"); return; }
-    let mounted=true, running=false;
+    let mounted=true, running=false, lastAttempt=0;
+    let stale: ReturnType<typeof setTimeout> | undefined;
     const tick=async()=>{
+      if (Date.now() - lastAttempt < 5000) return;
       if (!mounted || running || document.hidden || !navigator.onLine) return;
+      lastAttempt = Date.now();
+      clearTimeout(stale);
+      stale = setTimeout(() => { if (mounted) setOtherPresence("Unavailable"); }, 30_000);
       running=true;
       const activity = recording ? "recording" : Date.now()-recentTyping.current<6000 ? "typing" : "online";
       try{
@@ -666,8 +670,18 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
       }catch{if(mounted)setOtherPresence("Unavailable");}
       finally{running=false;}
     };
-    void tick();const timer=window.setInterval(()=>void tick(),5000);
-    return()=>{mounted=false;clearInterval(timer);};
+    const active = () => { void tick(); };
+    const pane = messagesRef.current;
+    const input = messageInputRef.current;
+    pane?.addEventListener("pointerdown", active);
+    input?.addEventListener("input", active);
+    void tick();
+    return () => {
+      mounted = false;
+      clearTimeout(stale);
+      pane?.removeEventListener("pointerdown", active);
+      input?.removeEventListener("input", active);
+    };
   },[selected,opened?.id,recording]);
   // A body portal prevents the attachment menu being clipped by either sidebar or chat.
   function toggleAttachmentMenu() {

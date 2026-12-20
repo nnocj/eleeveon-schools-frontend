@@ -26,8 +26,7 @@ export function useDocumentsBackgroundSync(){
   let busy=false;
   const run=()=>{if(busy||!navigator.onLine||document.visibilityState==="hidden")return;busy=true;void drainDocuments(scope).catch(()=>{}).finally(()=>{busy=false;});};
   run();
-  window.addEventListener("online",run);window.addEventListener("focus",run);document.addEventListener("visibilitychange",run);
-  const timer=window.setInterval(run,30000);
-  return ()=>{window.clearInterval(timer);window.removeEventListener("online",run);window.removeEventListener("focus",run);document.removeEventListener("visibilitychange",run);};
+  window.addEventListener("online",run);
+  return ()=>{window.removeEventListener("online",run);};
  },[key]); // stable selected membership; no cross-workspace queue flushing
 }

@@ -50,8 +50,8 @@ export default forwardRef<ContextScoreActions,Props>(function ContextScoreEntry(
   const onStorage=(e:StorageEvent)=>{if(e.key==='eleeveon_session_generation'||e.key==='eleeveon_logout_in_progress')sessionChanged();};
   const onOnline=()=>{void warm();};
   void restoreDrafts();void warm();
-  window.addEventListener('online',onOnline);window.addEventListener('focus',onOnline);window.addEventListener('storage',onStorage);
-  return()=>{disposed=true;active.current=false;unsubscribe();window.removeEventListener('online',onOnline);window.removeEventListener('focus',onOnline);window.removeEventListener('storage',onStorage);};
+  window.addEventListener('online',onOnline);window.addEventListener('storage',onStorage);
+  return()=>{disposed=true;active.current=false;unsubscribe();window.removeEventListener('online',onOnline);window.removeEventListener('storage',onStorage);};
  },[]); // parent keys by membership, class subject, period and session scope
  useEffect(()=>{const workspace=document.querySelector<HTMLElement>('.role-shell.workspace-locked-scroll .app-content')||document.querySelector<HTMLElement>('.role-shell.branch-workspace-layout .app-content');if(workspace)workspace.scrollTop=0;else window.scrollTo(0,0);},[choiceId]);
  const dirty=Object.keys(edits).length>0;

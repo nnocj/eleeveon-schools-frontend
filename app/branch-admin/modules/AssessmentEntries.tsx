@@ -359,8 +359,8 @@ export default function AssessmentEntries() {
     const warm = () => {void prefetchAssessmentEntry(scope).catch(() => {/* Keep the last safe catalogue; never block Continuous. */});};
     warm();
     window.addEventListener("online", warm);
-    window.addEventListener("focus", warm);
-    return () => {window.removeEventListener("online", warm);window.removeEventListener("focus", warm);};
+    
+    return () => {window.removeEventListener("online", warm);};
   }, [authenticated,accountId,schoolId,branchId,workspace.role,entryMembershipId]);
 
 

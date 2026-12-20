@@ -2,6 +2,8 @@
 
 /** In-conversation calls: permission-gated media, WebRTC, TURN-backed signalling. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { subscribeToRealtimeEvents } from "../../lib/realtime/realtimeClient";
+import { getAccountId } from "../../lib/sync/syncConfig";
 import { supportApi, type SupportCallSignal } from "../../lib/support/supportApi";
 
 type Mode = "idle" | "incoming" | "calling" | "connected";
@@ -189,10 +191,18 @@ export default function EleeveonLiveSupport({ conversationId, open, onClose }: P
       } catch { /* Poll again: failed signalling should not unmount the chat. */ }
       finally { running = false; }
     };
-    void poll();
-    const interval = window.setInterval(() => void poll(), 1000);
-    return () => { alive = false; clearInterval(interval); };
-  }, [conversationId]);
+    const stop = subscribeToRealtimeEvents(event => {
+      if (event.type === "SUPPORT_CALL" && event.accountId === getAccountId()) {
+        lastAttempt = 0;
+        void poll();
+      }
+    });
+    if (open || mode !== "idle") void poll();
+    // Only a real call needs repeated signalling. An unopened call sheet is silent.
+    const interval = mode === "calling" || mode === "connected"
+      ? window.setInterval(() => void poll(), 2000) : undefined;
+    return () => { alive = false; clearInterval(interval); stop(); };
+  }, [conversationId, open, mode]);
 
   async function stop() { try { await issue("end"); } catch { /* Local stop still succeeds. */ } closeMedia(); onClose(); }
   async function decline() {
@@ -239,7 +249,7 @@ export default function EleeveonLiveSupport({ conversationId, open, onClose }: P
     setScreen(false);
   }
 
-  // Polling stays mounted even when the call sheet is closed, so incoming calls appear.
+  // An optional live offer may open the incoming call sheet.
   return <div className={`els ${open || mode === "incoming" ? "els-open" : ""}`} aria-label="Live Eleeveon assistance">
     <style>{`
       .els{font-size:13px}.els button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:10px 14px;border:1px solid var(--border,#d4e1e2);border-radius:13px;background:var(--surface,#fff);color:inherit;font-weight:650}.els button:focus-visible{outline:2px solid var(--dashboard-primary,#147c78);outline-offset:2px}.els button.primary{background:var(--dashboard-primary,#147c78);color:#fff;border-color:transparent}.els button.end{color:#fff;background:#b7354e;border-color:transparent}.els button:disabled{opacity:.5;cursor:not-allowed}

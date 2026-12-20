@@ -36,6 +36,7 @@ import {
 export const SYNC_ENDPOINTS = {
   PUSH: "/sync/push",
   PULL: "/sync/pull",
+  CHANGES: "/sync/changes",
   STATUS: "/sync/status",
   BOOTSTRAP: "/sync/bootstrap",
   PLATFORM_CACHE: "/sync/platform-cache",
@@ -540,7 +541,7 @@ export function getLastSyncOkAt(accountId?: string | null) {
 export function setLastSyncOkAt(value: number, accountId?: string | null) {
   const resolved = resolveAccountId(accountId);
   if (!resolved) return;
-  writeAccountSyncNumber(resolved, SCOPED_SYNC_NAMES.LAST_SYNC_OK_AT, value || Date.now());
+  writeAccountSyncNumber(resolved, SCOPED_SYNC_NAMES.LAST_SYNC_OK_AT, value);
 }
 
 export function getLastSyncError(accountId?: string | null) {

@@ -1,50 +1,34 @@
 "use client";
-/** App-wide Eleeveon Center unread count; no message plaintext in events or badges. */
 import { useEffect } from "react";
 import { useAccount } from "../../context/account-context";
 import { supportApi } from "../../lib/support/supportApi";
 import { setEleeveonAppUnreadBadge } from "../../lib/support/appBadge";
+import { publishUnread, unreadScope } from "../../lib/support/unreadStore";
+import { watchSupport } from "../../lib/support/supportWake";
+import { IS_INDEPENDENT_RUNTIME, isIndependentPwaRoute } from "../../lib/independent/runtimeMode";
+import { readOnlineServicesToken } from "../../lib/independent/onlineServicesSession";
+export { SUPPORT_UNREAD_EVENT, SUPPORT_UNREAD_REFRESH } from "../../lib/support/unreadStore";
 
-export const SUPPORT_UNREAD_EVENT = "eleeveon:support-unread";
-export const SUPPORT_UNREAD_REFRESH = "eleeveon:support-unread-refresh";
 export default function SupportUnreadRuntime() {
-  const { accountId, user } = useAccount() as any;
+  const { accountId, user, authenticated } = useAccount();
   useEffect(() => {
-    let disposed = false, pending = false, lastAttempt = 0, nextAllowed = 0, failures = 0;
+    let disposed = false;
+    const scope = unreadScope(accountId, user?.id);
     const publish = (total: number) => {
-      if (disposed) return;
-      window.dispatchEvent(new CustomEvent(SUPPORT_UNREAD_EVENT, { detail: { total } }));
-      void setEleeveonAppUnreadBadge(total);
+      if (disposed || unreadScope(accountId, user?.id) !== scope) return;
+      void setEleeveonAppUnreadBadge(publishUnread(scope, total));
     };
-    if (!accountId || !user?.id) {
-      publish(0);
-      return () => { disposed = true; };
-    }
-    const refresh = async (explicit = false) => {
-      if (disposed || pending || document.hidden || !navigator.onLine) return;
-      const now = Date.now();
-      if (!explicit && (now < nextAllowed || now - lastAttempt < 10_000)) return;
-      pending = true; lastAttempt = now;
-      try { const result = await supportApi.unread(); publish(Math.max(0, Number(result.total) || 0)); failures = 0; nextAllowed = 0; }
-      catch { failures++; nextAllowed = Date.now() + Math.min(300_000, 30_000 * 2 ** Math.min(4, failures - 1)); /* Keep previous count. */ }
-      finally { pending = false; }
-    };
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 60000);
-    const focus = () => void refresh();
-    window.addEventListener("focus", focus);
-    const explicit = () => void refresh(true);
-    window.addEventListener("online", explicit);
-    window.addEventListener(SUPPORT_UNREAD_REFRESH, explicit);
-    const visibility = () => { if (!document.hidden) void refresh(); };
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      disposed = true; clearInterval(timer);
-      window.removeEventListener("focus", focus);
-      window.removeEventListener("online", explicit);
-      window.removeEventListener(SUPPORT_UNREAD_REFRESH, explicit);
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, [accountId, user?.id]);
+    if (!authenticated || !accountId || !user?.id) { publish(0); return; }
+    const independent = IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute();
+    const stop = watchSupport({
+      accountId,
+      refresh: async () => {
+        if (independent && (!IS_INDEPENDENT_RUNTIME || !readOnlineServicesToken())) return;
+        const result = await supportApi.unread();
+        publish(Number(result.total));
+      },
+    });
+    return () => { disposed = true; stop(); };
+  }, [authenticated, accountId, user?.id]);
   return null;
 }

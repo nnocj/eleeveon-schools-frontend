@@ -20,12 +20,13 @@
 import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 import { pullSync } from "./pullSync";
 import { isIndependentPwaRoute } from "../independent/runtimeMode";
-import { pushSync } from "./pushSync";
+import { hasPendingWrites, pushSync } from "./pushSync";
 
 import {
   assertAccountId,
   getAccountId,
   getDeviceId,
+  getStorageItem,
   isOnline,
   setBootstrapCompleted,
   setLastSyncError,
@@ -118,6 +119,8 @@ function report(input: {
   ok: boolean;
   pushed?: number;
   pulled?: number;
+  cacheUpdated?: number;
+  conflicts?: number;
   errors?: string[];
   startedAt: number;
 }): SyncResult {
@@ -125,6 +128,8 @@ function report(input: {
     ok: input.ok,
     pushed: input.pushed ?? 0,
     pulled: input.pulled ?? 0,
+    cacheUpdated: input.cacheUpdated ?? 0,
+    conflicts: input.conflicts ?? 0,
     errors: input.errors ?? [],
     startedAt: input.startedAt,
     finishedAt: Date.now(),
@@ -163,11 +168,18 @@ function priorityOf(options: RunSyncOptions): number {
   return 1;
 }
 
+function needsChangeCheck(options: RunSyncOptions): boolean {
+  return ["startup", "login", "role-selection", "online", "backend-notification",
+    "focus", "visibility", "timer"].includes(options.trigger || "");
+}
+
 function workKey(accountId: string, options: RunSyncOptions): string {
-  // Trigger and priority affect scheduling, not the sync's data semantics.
+  // An edit and a manual pull may arrive in the same turn.
   return JSON.stringify({
     accountId, generation: getSessionGeneration(),
     tables: options.pullTableNames || [],
+    pushOnly: options.trigger === "local-write" && !options.pullTableNames?.length,
+    probe: needsChangeCheck(options),
     cache: options.includePlatformCache === true ? platformCacheTrigger(options.trigger) : false,
     cacheOnly: options.platformCacheOnly === true,
     limit: options.pullLimit || 0,
@@ -193,7 +205,10 @@ function createJob(accountId: string, options: RunSyncOptions): SyncJob {
 
 function enqueue(accountId: string, options: RunSyncOptions): Promise<SyncResult> {
   const key = workKey(accountId, options);
-  if (activeJob?.key === key) return activeJob.promise;
+  // A mutation committed after the active job took its snapshot must get a
+  // trailing job. Coalesce further notifications into that one queued job.
+  if (activeJob?.key === key && options.trigger !== "backend-notification" &&
+      options.trigger !== "local-write" && options.trigger !== "online") return activeJob.promise;
   const existing = jobs.find((job) => job.key === key);
   if (existing) {
     existing.priority = Math.max(existing.priority, priorityOf(options));
@@ -331,6 +346,13 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
   }
   assertAccountId();
 
+  const pushOnly = options.trigger === "local-write" && !filtered;
+  // Editors can schedule work before commit, twice, or after another tab
+  // finished it. Check Dexie before even resolving a stale network policy.
+  if (pushOnly && (getStorageItem("eleeveon-auto-sync") === "false" || !(await hasPendingWrites(accountId)))) {
+    return { value: report({ ok: true, startedAt }), yielded: false };
+  }
+  assertAccountUnchanged(accountId, "after local queue check", job.generation);
   const online = isOnline();
   const policy = await resolveSyncPolicy(accountId, {
     forceRefresh: options.refreshPolicy === true,
@@ -342,6 +364,11 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
   // Defense in depth: an inconsistent backend response must never enable
   // school-record push/pull for an offline or platform-only account.
   const plan = createSyncExecutionPlan(policy, options);
+  if (pushOnly) {
+    plan.shouldPull = false;
+    plan.shouldRefreshPlatformCache = false;
+    plan.shouldRegisterDevice = false;
+  }
   if (policy.mode === "offline" || policy.mode === "hybrid") {
     plan.shouldPush = false;
     plan.shouldPull = false;
@@ -409,12 +436,12 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     assertAccountUnchanged(accountId, "before push", job.generation);
     const push = plan.shouldPush && !filtered
       ? await pushSync({ accountId })
-      : { pushed: 0, attempted: 0, batches: 0, errors: [] as string[] };
+      : { pushed: 0, attempted: 0, batches: 0, conflicts: 0, errors: [] as string[] };
 
     assertAccountUnchanged(accountId, "after push", job.generation);
     // Only an actual successful network push advances the push timestamp.
     // Empty local queues are not remote activity.
-    if (plan.shouldPush && !filtered && push.batches > 0 && (push.errors?.length ?? 0) === 0) {
+    if (plan.shouldPush && !filtered && push.pushed > 0) {
       markSuccessfulSyncPhase(accountId, "push");
     }
 
@@ -423,6 +450,7 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
       ? await pullSync({
           accountId,
           limit: options.pullLimit,
+          checkForChanges: needsChangeCheck(options),
           tableNames: options.pullTableNames,
           onPageApplied: () => {
             assertAccountUnchanged(accountId, "during pull", job.generation);
@@ -444,7 +472,7 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     const yielded = pull.yielded === true;
     // Only a complete, successfully applied pull counts. An intentional
     // yield or a skipped network phase must not appear as a successful pull.
-    if (plan.shouldPull && !yielded && pull.completed === true &&
+    if (plan.shouldPull && pull.pulled > 0 && !yielded && pull.completed === true &&
         (pull.errors?.length ?? 0) === 0) {
       markSuccessfulSyncPhase(accountId, "pull");
     }
@@ -468,7 +496,7 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
     if (ok && !yielded) {
       // Filtered success does NOT mean a complete account-wide bootstrap.
       if (!filtered) {
-        setLastSyncOkAt(Date.now());
+        if (push.pushed > 0 || pull.pulled > 0) setLastSyncOkAt(Date.now());
         if (plan.shouldPull && pull.completed) {
           setBootstrapCompleted(true);
         }
@@ -483,7 +511,8 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
 
     return {
       value: report({
-        ok, pushed: push.pushed, pulled: pull.pulled, errors, startedAt,
+        ok, pushed: push.pushed, pulled: pull.pulled, conflicts: push.conflicts,
+        cacheUpdated: pull.cacheUpdated, errors, startedAt,
       }),
       yielded: yielded && ok,
     };

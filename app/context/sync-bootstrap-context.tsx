@@ -65,9 +65,10 @@ export function SyncBootstrapProvider({ children }: { children: React.ReactNode 
     setPulled(nextPulled);
     setConflicts(nextConflicts);
     setErrors([]);
-    setStatus("success");
+    const transferred = nextPushed > 0 || nextPulled > 0;
+    setStatus(transferred ? "success" : "idle");
     setInitialSyncDone(true);
-    setLastSyncedAt(Date.now());
+    if (transferred) setLastSyncedAt(Date.now());
   }, []);
 
   const markSyncFailure = useCallback((nextErrors: string[]) => {

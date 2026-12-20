@@ -141,8 +141,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   const drafts=liveQuery(()=>listDocumentDrafts(scope,group)).subscribe({next:rows=>{if(alive)setLocalDrafts(rows);},error:()=>{}});
   const visit=()=>{if(alive)void refreshDocumentsOnVisit(scope,group).catch(()=>{});};
   const reconnect=()=>{if(alive)void refreshDocumentsOnVisit(scope,group,true).catch(()=>{});};
-  visit();window.addEventListener("online",reconnect);window.addEventListener("focus",visit);document.addEventListener("visibilitychange",visit);
-  return ()=>{alive=false;sub.unsubscribe();drafts.unsubscribe();window.removeEventListener("online",reconnect);window.removeEventListener("focus",visit);document.removeEventListener("visibilitychange",visit);};
+  visit();window.addEventListener("online",reconnect);
+  return ()=>{alive=false;sub.unsubscribe();drafts.unsubscribe();window.removeEventListener("online",reconnect);};
  },[scope,groupId]);
  function beginEdit(next:Edit,key:string,expectedUpdatedAt?:number){
   const base=editFingerprint(next),session:DraftSession={key,base,wrote:expectedUpdatedAt!==undefined,expectedUpdatedAt,lastSaved:expectedUpdatedAt!==undefined?base:undefined,forceWrite:expectedUpdatedAt===undefined&&(key.startsWith("copy:")||key.startsWith("recovered:"))};

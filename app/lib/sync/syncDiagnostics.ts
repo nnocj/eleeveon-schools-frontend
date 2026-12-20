@@ -7,7 +7,6 @@ import { db } from "../db/db";
 import {
   getAccountId,
   getLastSyncError,
-  getLastSyncOkAt,
   isOnline,
   SYNC_STATUS_VALUE,
   normalizeSyncStatus,
@@ -19,10 +18,11 @@ export type SyncDiagnostics = {
   accountId: string | null;
   online: boolean;
   pending: number;
+  conflicts: number;
   errors: number;
   synced: number;
   deleted: number;
-  lastSyncOkAt: number;
+  lastSyncOkAt: number | null;
   lastPushAt: number | null;
   lastPullAt: number | null;
   lastSyncError: string | null;
@@ -51,6 +51,7 @@ export async function getSyncDiagnostics(options?: {
   const accountId = getAccountId();
   const byTable: SyncDiagnostics["byTable"] = {};
   let pending = 0;
+  let conflicts = 0;
   let errors = 0;
   let synced = 0;
   let deleted = 0;
@@ -78,7 +79,8 @@ export async function getSyncDiagnostics(options?: {
 
     for (const row of scopedRows) {
       const status = normalizeSyncStatus(row.synced);
-      if (status === SYNC_STATUS_VALUE.PENDING) counts.pending++;
+      if (status === SYNC_STATUS_VALUE.CONFLICT) conflicts++;
+      else if (status === SYNC_STATUS_VALUE.PENDING) counts.pending++;
       else if (status === SYNC_STATUS_VALUE.ERROR) counts.errors++;
       else if (status === SYNC_STATUS_VALUE.SYNCED) counts.synced++;
       if (row.isDeleted) counts.deleted++;
@@ -105,10 +107,11 @@ export async function getSyncDiagnostics(options?: {
     accountId,
     online: isOnline(),
     pending,
+    conflicts,
     errors,
     synced,
     deleted,
-    lastSyncOkAt: getLastSyncOkAt(accountId),
+    lastSyncOkAt: Math.max(times.lastPushAt ?? 0, times.lastPullAt ?? 0) || null,
     lastPushAt: times.lastPushAt,
     lastPullAt: times.lastPullAt,
     lastSyncError: getLastSyncError(accountId),

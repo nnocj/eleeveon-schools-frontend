@@ -1,5 +1,5 @@
 /** Retry only read-only sync operations, never an ambiguous write. */
-const READ_ROUTES = new Set(["/sync/pull", "/sync/workspace-bootstrap", "/sync/policy", "/sync/platform-cache", "/sync/status"]);
+const READ_ROUTES = new Set(["/sync/changes", "/sync/pull", "/sync/workspace-bootstrap", "/sync/policy", "/sync/platform-cache", "/sync/status"]);
 export function isTransientSyncFailure(error: unknown): boolean {
   const e = error as { status?: number; statusCode?: number; isNetworkError?: boolean } | null;
   return Boolean(e?.isNetworkError || [408, 429, 502, 503, 504].includes(Number(e?.status ?? e?.statusCode)));

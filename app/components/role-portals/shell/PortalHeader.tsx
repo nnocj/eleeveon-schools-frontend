@@ -266,7 +266,9 @@ export default function PortalHeader({
       : realtimeConnected
         ? "Live updates connected"
         : initialSyncDone
-          ? `Synced — realtime ${realtimeStatus}`
+          ? process.env.NEXT_PUBLIC_ELEEVEON_LIVE_UPDATES === "1"
+            ? `Online · Live updates ${realtimeStatus}`
+            : "Online · Use Refresh data to check for changes"
           : "Sync needs attention";
 
   const closeSearch =

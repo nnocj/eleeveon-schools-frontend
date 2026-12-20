@@ -97,7 +97,7 @@ export default function HubSettingsPanel(props:Props){
  },[tab,props.conversationId,props.accountId,props.userId]);
  useEffect(()=>{if(!pending)return;let active=true;
    const check=async()=>{try{const r=await supportApi.linkStatus(pending.id);if(!active)return;
-     if(r.status==='approved'||r.status==='completed'){setStatus('Your device has been approved. Verify the original device fingerprint below, then open a conversation.');void refreshDevices();}
+     if(r.status==='approved'||r.status==='completed'){setPending(null);setStatus('Your device has been approved. Verify the original device fingerprint below, then open a conversation.');void refreshDevices();}
      if(r.status==='expired'||r.status==='cancelled'){setStatus('This pairing request expired. Create another.');setPending(null);}
    }catch{/* Retry when the network returns. */}};
    void check();const timer=window.setInterval(()=>void check(),4000);

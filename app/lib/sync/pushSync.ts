@@ -122,7 +122,7 @@ function hasRealMediaOwner(row: any) {
   return Boolean(permanentMediaOwnerId(row));
 }
 
-function isTemporaryUnattachedMediaAsset(tableName: string, row: any) {
+export function isTemporaryUnattachedMediaAsset(tableName: string, row: any) {
   return (
     tableName === "mediaAssets" &&
     Boolean(row?.ownerTempKey) &&
@@ -377,7 +377,10 @@ async function applyPushResult(
       (result.error || "Failed to push");
 
     accumulator.errors.push(message);
-    await table.update(result.localId, markSyncError(existing, message));
+    await table.update(result.localId, {
+      ...markSyncError(existing, message),
+      ...(result.conflictId ? { synced: SYNC_STATUS_VALUE.CONFLICT } : {}),
+    });
     return;
   }
 
@@ -514,6 +517,21 @@ async function sendPushBatch(
 
     if (isNetworkError(error)) throw error;
   }
+}
+
+/** Local preflight before any policy, device or network operation. */
+export async function hasPendingWrites(accountId: string, names: readonly string[] = PUSH_SYNC_TABLES): Promise<boolean> {
+  for (const name of names) {
+    const table = (db as any)[name];
+    if (!table) continue;
+    const rows = table.schema.idxByName.synced
+      ? table.where("synced").anyOf([SYNC_STATUS_VALUE.PENDING, "pending", "PENDING"])
+      : table.toCollection();
+    if (await rows.filter((row: any) => row.accountId === accountId && row.id &&
+        [SYNC_STATUS_VALUE.PENDING, "pending", "PENDING"].includes(row.synced) &&
+        shouldPush(row, name) && !isTemporaryUnattachedMediaAsset(name, row)).first()) return true;
+  }
+  return false;
 }
 
 export async function collectPendingSyncRecords(options?: {

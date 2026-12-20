@@ -150,11 +150,9 @@ export function SubscriptionProvider({
 
     const update = () => void refresh();
     window.addEventListener("online", update);
-    window.addEventListener("focus", update);
 
     return () => {
       window.removeEventListener("online", update);
-      window.removeEventListener("focus", update);
     };
   }, [autoRefresh, refresh]);
 

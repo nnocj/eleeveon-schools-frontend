@@ -942,15 +942,10 @@ function RolePortalShellContent({
     );
 
     window.addEventListener("online", start);
-    const recoveryTimer = window.setInterval(() => {
-      if (navigator.onLine && document.visibilityState === "visible") start();
-    }, 60_000);
-
     return () => {
       disposed = true;
 
       window.clearTimeout(timer);
-      window.clearInterval(recoveryTimer);
       window.removeEventListener("online", start);
     };
   }, [

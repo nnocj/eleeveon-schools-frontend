@@ -1,3 +1,4 @@
+import { buildAccountSyncStorageKey } from "./syncStorage";
 /**
  * app/lib/sync/syncSuccessTimestamps.ts
  * Store completed push/pull timestamps for the current browser, per account.
@@ -14,7 +15,7 @@ export const SYNC_SUCCESS_TIMESTAMPS_EVENT =
   "eleeveon:sync-success-timestamps-updated";
 
 function storageKey(accountId: string): string {
-  return `eleeveon:sync-success-times:v1:${encodeURIComponent(accountId)}`;
+  return buildAccountSyncStorageKey(accountId, "transfer_times_v2");
 }
 
 function validTimestamp(value: unknown): number | null {

@@ -23,7 +23,7 @@ import SyncStatusStrip from "./SyncStatusStrip";
 function formatTime(
   value?: number | null,
 ) {
-  if (!value) return "Never";
+  if (!value) return "No transfer recorded";
 
   return new Date(
     value,
@@ -91,11 +91,12 @@ export default function SyncStatusSheet() {
       actionState.activeAction,
     );
 
+  const liveEnabled = process.env.NEXT_PUBLIC_ELEEVEON_LIVE_UPDATES === "1";
   const actionItems = [
     {
       key: "refresh-data",
       label: "Refresh data",
-      note: "Push and pull now",
+      note: "Send pending edits and check for changes",
       action:
         actions.refreshData,
     },
@@ -202,7 +203,7 @@ export default function SyncStatusSheet() {
       },
       danger: true,
     },
-  ];
+  ].filter(item => liveEnabled || item.key !== "reconnect-live");
 
   return (
     <div
@@ -269,20 +270,9 @@ export default function SyncStatusSheet() {
           />
 
           <StatusRow
-            label="Live updates"
-            value={
-              status
-                .realtimeConnected
-                ? "Connected"
-                : status
-                    .realtimeStatus
-            }
-            tone={
-              status
-                .realtimeConnected
-                ? "good"
-                : "warning"
-            }
+            label={liveEnabled ? "Live updates" : "Sync mode"}
+            value={liveEnabled ? (status.realtimeConnected ? "Connected" : status.realtimeStatus) : "Quiet"}
+            tone={!liveEnabled ? "neutral" : status.realtimeConnected ? "good" : "warning"}
           />
 
           <StatusRow

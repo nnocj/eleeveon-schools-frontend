@@ -8,8 +8,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getLocalSyncSummary } from "./syncStatus";
-import { getLastSyncAt, isOnline, SyncResult } from "./syncConfig";
+import { getSyncSuccessTimestamps } from "./syncSuccessTimestamps";
+import { getAccountId, isOnline, SyncResult } from "./syncConfig";
 import { runSync, startAutoSync, subscribeToSync } from "./syncEngine";
+
+function getLastTransferAt() {
+  const times = getSyncSuccessTimestamps(getAccountId());
+  return Math.max(times.lastPullAt || 0, times.lastPushAt || 0);
+}
 
 type LocalSummary = {
   pending: number;
@@ -25,14 +31,14 @@ export function useSyncStatus(options?: { autoStart?: boolean; intervalMs?: numb
   const [pending, setPending] = useState(0);
   const [errors, setErrors] = useState(0);
   const [conflicts, setConflicts] = useState(0);
-  const [lastSyncAt, setLastSyncAtState] = useState(getLastSyncAt());
+  const [lastSyncAt, setLastSyncAtState] = useState(getLastTransferAt());
 
   const refreshLocalSummary = useCallback(async () => {
     const summary: LocalSummary = await getLocalSyncSummary();
     setPending(summary.pending);
     setErrors(summary.errors || 0);
     setConflicts(summary.conflicts || 0);
-    setLastSyncAtState(getLastSyncAt());
+    setLastSyncAtState(getLastTransferAt());
   }, []);
 
   const syncNow = useCallback(async () => {
@@ -46,7 +52,7 @@ export function useSyncStatus(options?: { autoStart?: boolean; intervalMs?: numb
     const unsubscribe = subscribeToSync((result, isRunning) => {
       setLastResult(result);
       setSyncing(isRunning);
-      setLastSyncAtState(getLastSyncAt());
+      setLastSyncAtState(getLastTransferAt());
     });
 
     refreshLocalSummary().catch(console.error);

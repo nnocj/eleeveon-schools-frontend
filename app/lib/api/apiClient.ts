@@ -1,6 +1,6 @@
 import { browserSessionUrl, isCookieSessionPath } from "../auth/browserSessionEndpoint";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
-import { readSharedAccessToken, writeSharedAccessToken, clearSharedAccessToken } from "../auth/sharedAccessToken";
+import { accessTokenNeedsRenewal, browserSessionDeadline, readSharedAccessToken, writeSharedAccessToken, clearSharedAccessToken } from "../auth/sharedAccessToken";
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL ||
   process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -231,8 +231,21 @@ export async function apiClient<T>(
 ): Promise<T> {
   const method: ApiMethod = options.method || "GET";
   const generation = getSessionGeneration();
-  const token = options.token ?? getAuthToken();
+  let token = options.token ?? getAuthToken();
   const url = buildApiUrl(path);
+  let renewedForRequest = false;
+  if (token && options.token === undefined && browserSessionDeadline(token) !== null &&
+      accessTokenNeedsRenewal(token) && url.startsWith(API_BASE_URL + "/") &&
+      !isCookieSessionPath(url.slice(API_BASE_URL.length)) && !options.signal?.aborted) {
+    const { renewAccessToken } = await import("../auth/renewAccessToken");
+    if (!isSessionGenerationCurrent(generation)) throw new Error("Session changed before renewal.");
+    const fresh = await renewAccessToken(API_BASE_URL, token);
+    if (!fresh || !isSessionGenerationCurrent(generation) || options.signal?.aborted) {
+      throw Object.assign(new Error("Session expired or changed. Sign in again."), { status: 401, statusCode: 401 });
+    }
+    token = fresh;
+    renewedForRequest = true;
+  }
 
   const requestBody = shouldSendJsonBody(method, options.body)
     ? serializeBody(options.body)
@@ -272,7 +285,7 @@ export async function apiClient<T>(
   // A short-lived access token may expire while the durable browser session
   // remains valid. Renew once, then retry the original request. Never retry
   // login/refresh/logout requests or explicit caller-provided tokens.
-  if (response.status === 401 && token && options.token === undefined && isSessionGenerationCurrent(generation) && !options.signal?.aborted &&
+  if (response.status === 401 && !renewedForRequest && token && options.token === undefined && isSessionGenerationCurrent(generation) && !options.signal?.aborted &&
       url.startsWith(API_BASE_URL + "/") && !isCookieSessionPath(url.slice(API_BASE_URL.length))) {
     const { renewAccessToken } = await import("../auth/renewAccessToken");
     const renewed = await renewAccessToken(API_BASE_URL, token);

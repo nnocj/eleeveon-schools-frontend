@@ -134,8 +134,8 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
   };
   warm();
   const retry=()=>{if(!pending.current)warm();};
-  window.addEventListener('online',retry);window.addEventListener('focus',warm);window.addEventListener('storage',onStorage);
-  return()=>{active.current=false;refreshRequest.current++;unsubscribe();window.removeEventListener('online',retry);window.removeEventListener('focus',warm);window.removeEventListener('storage',onStorage);};
+  window.addEventListener('online',retry);window.addEventListener('storage',onStorage);
+  return()=>{active.current=false;refreshRequest.current++;unsubscribe();window.removeEventListener('online',retry);window.removeEventListener('storage',onStorage);};
  },[run,refresh,accountId,schoolId,branchId,membershipId]);
  const contexts=records.filter(r=>r.tableName==='assessmentContexts').map(r=>r.row);
  const ctx=contexts.find(r=>r.id===selected);

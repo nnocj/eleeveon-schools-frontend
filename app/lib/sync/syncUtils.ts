@@ -193,7 +193,7 @@ export function shouldPush(row: any, tableName?: string) {
   if (isPendingSync(row) || isSyncError(row)) return true;
 
   // Soft-deleted records must reach the server even if status was not set correctly.
-  if (row.isDeleted && !isSynced(row)) return true;
+  if (row.isDeleted && !isSynced(row) && normalizeSyncStatus(row.synced) !== SYNC_STATUS_VALUE.CONFLICT) return true;
 
   return false;
 }

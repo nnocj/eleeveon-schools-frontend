@@ -4,7 +4,8 @@ import { db } from '../db/db';
 import { assertAccountId, getAccountId, getDeviceId, SYNC_ENDPOINTS } from './syncConfig';
 import { syncHttp } from './syncHttp';
 import { getSessionGeneration, isSessionGenerationCurrent } from '../auth/sessionGeneration';
-const REGISTRATION_INTERVAL = 15 * 60_000;
+// Push/pull update last-seen metadata. Register again only on a new
+// session/device, after a failure, or on an explicit metadata change.
 let completed: { key: string; at: number; record: Awaited<ReturnType<typeof upsertLocalSyncDevice>> } | undefined;
 let inFlight: { key: string; promise: ReturnType<typeof upsertLocalSyncDevice> } | undefined;
 export async function upsertLocalSyncDevice(patch?: Record<string, any>) {
@@ -31,7 +32,7 @@ export async function registerSyncDevice(options?: { silent?: boolean; patch?: R
   const key = JSON.stringify([generation,accountId,deviceId]);
   const current = () => getAccountId() === accountId && getDeviceId() === deviceId && isSessionGenerationCurrent(generation);
   const routine = !options?.force && !options?.patch;
-  if (routine && completed?.key === key && Date.now() - completed.at < REGISTRATION_INTERVAL && Date.now() >= completed.at) return completed.record;
+  if (routine && completed?.key === key) return completed.record;
   if (routine && inFlight?.key === key) return inFlight.promise;
   const promise = (async () => {
     const local = await upsertLocalSyncDevice(options?.patch);

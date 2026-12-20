@@ -7,9 +7,9 @@
  *
  * Covers:
  * - authenticated startup and database readiness;
- * - browser online/focus/visibility lifecycle;
+ * - reconnect after real network loss;
  * - backend WebSocket invalidations;
- * - periodic safety polling;
+ * - pending edit notifications;
  * - shared single-flight result handling.
  *
  * Successful login and role-selection screens may also call:
@@ -23,10 +23,11 @@ import { useAccount } from "../context/account-context";
 import { useActiveBranch } from "../context/active-branch-context";
 import { useSyncBootstrap } from "../context/sync-bootstrap-context";
 import { useDatabase } from "../context/database-context";
-import { useRealtime } from "../context/realtime-context";
+import { subscribeToRealtimeEvents } from "../lib/realtime/realtimeClient";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../lib/auth/sessionGeneration";
 
 import { clearCachedSyncPolicy } from "../lib/sync/syncPolicyCache";
-import { getDeviceId } from "../lib/sync/syncConfig";
+import { getAccountId, getDeviceId } from "../lib/sync/syncConfig";
 import { isLocalFirstSyncTable } from "../lib/sync/syncTables";
 
 import {
@@ -68,9 +69,6 @@ export default function SyncBootstrap() {
     refreshInstitution,
   } = useActiveBranch();
 
-  const {
-    lastEvent,
-  } = useRealtime();
 
   const {
     initialSyncDone,
@@ -102,8 +100,6 @@ export default function SyncBootstrap() {
   const lastHandledFinishedAtRef =
     useRef(0);
 
-  const lastRealtimeRevisionRef =
-    useRef(0);
 
   useEffect(() => {
     refreshInstitutionRef.current =
@@ -242,6 +238,7 @@ export default function SyncBootstrap() {
         return;
       }
 
+      if (!autoSyncEnabled) return;
       bootstrappedAccountRef.current =
         accountId;
 
@@ -286,85 +283,41 @@ export default function SyncBootstrap() {
     authenticated,
     accountId,
     initialSyncDone,
+    autoSyncEnabled,
   ]);
 
-  /**
-   * Backend WebSocket invalidation trigger.
-   */
+  // Subscribe directly. A React render can coalesce several different events.
   useEffect(() => {
-    if (
-      !lastEvent ||
-      !authenticated ||
-      !accountId ||
-      lastEvent.accountId !==
-        accountId ||
-      lastEvent.revision <=
-        lastRealtimeRevisionRef.current
-    ) {
-      return;
-    }
-
-    lastRealtimeRevisionRef.current =
-      lastEvent.revision;
-
-    if (
-      lastEvent.sourceDeviceId &&
-      lastEvent.sourceDeviceId ===
-        getDeviceId()
-    ) {
-      return;
-    }
-
-    const commercialChange = lastEvent.changedTables.some(table =>
-      ["accountEntitlements", "accountSubscriptions", "perpetualLicenses", "licenseActivations", "subscriptionPlans"].includes(table));
-    const includePlatformCache = PLATFORM_CACHE_EVENT_TYPES.has(lastEvent.type) || commercialChange;
-    if (includePlatformCache) clearCachedSyncPolicy(lastEvent.accountId);
-    // Membership/permission events contain backend-owned table names, which
-    // the academic pull contract expressly rejects. Do not turn them into a
-    // full academic pull; keep a genuine local-first subset when present.
-    const localTables = lastEvent.changedTables.filter(isLocalFirstSyncTable);
-    const platformOnly = includePlatformCache && localTables.length === 0;
-    if (!includePlatformCache && lastEvent.changedTables.length && !localTables.length) return;
-
-    const handle = async () => {
-      if (
-        lastEvent.type ===
-          "MEMBERSHIPS_CHANGED" ||
-        lastEvent.type ===
-          "PERMISSIONS_CHANGED"
-      ) {
-        await refreshAccountRef.current({
-          background: true,
-          reason:
-            "membership-change",
-        }).catch(() => undefined);
-      }
-
-      await runSync({
-        includePlatformCache,
-        platformCacheOnly: platformOnly,
-        pullTableNames: localTables.length ? localTables : undefined,
-        trigger:
-          "backend-notification",
-      });
-    };
-
-    void handle().catch((error) => {
-      console.error(
-        "[realtime] invalidation sync failed",
-        error,
-      );
+    if (!database.ready || !authenticated || !accountId) return;
+    const generation = getSessionGeneration();
+    const current = () => getAccountId() === accountId && isSessionGenerationCurrent(generation);
+    return subscribeToRealtimeEvents(event => {
+      if (!current() || event.accountId !== accountId || event.type === "SUPPORT_CHANGED" ||
+          event.type === "SUPPORT_CALL") return;
+      const authority = event.type === "MEMBERSHIPS_CHANGED" || event.type === "PERMISSIONS_CHANGED" ||
+        event.changedTables.some(t => ["appUsers","userMemberships","permissionRules","accounts"].includes(t));
+      if (!authority && event.sourceDeviceId === getDeviceId()) return;
+      const includePlatformCache = authority || PLATFORM_CACHE_EVENT_TYPES.has(event.type) ||
+        event.type === "SYNC_CONFLICT_CREATED" || event.changedTables.some(table =>
+          ["syncConflicts", "accountEntitlements", "accountSubscriptions", "perpetualLicenses",
+            "licenseActivations", "subscriptionPlans"].includes(table));
+      if (includePlatformCache) clearCachedSyncPolicy(accountId);
+      const localTables = event.changedTables.filter(isLocalFirstSyncTable);
+      if (!includePlatformCache && (!localTables.length || !autoSyncEnabled)) return;
+      const handle = async () => {
+        if (authority) await refreshAccountRef.current({ background: true, reason: "membership-change" });
+        if (!current()) return;
+        await runSync({
+          includePlatformCache,
+          platformCacheOnly: !autoSyncEnabled || !localTables.length,
+          pullTableNames: autoSyncEnabled && localTables.length ? localTables : undefined,
+          trigger: "backend-notification",
+        });
+      };
+      void handle().catch(error => console.error("[realtime] invalidation sync failed", error));
     });
-  }, [
-    lastEvent,
-    authenticated,
-    accountId,
-  ]);
+  }, [database.ready, authenticated, accountId, autoSyncEnabled]);
 
-  /**
-   * Browser lifecycle + adaptive academic safety fallback.
-   * Platform refreshes are independently gated at 15/30 minutes.
-   */
   useEffect(() => {
     if (
       !database.ready ||
@@ -376,13 +329,9 @@ export default function SyncBootstrap() {
     }
 
     return startAutoSync({
-      intervalMs: 60_000,
       includePlatformCache: true,
       syncOnOnline: true,
-      syncOnFocus: true,
-      syncOnVisibility: true,
       syncImmediately: false,
-      minimumTriggerGapMs: 30_000,
     });
   }, [
     database.ready,

@@ -11,7 +11,7 @@ import { verifyOfflineGrant, type OfflineGrant, type OfflineGrantBinding } from 
 import type { UserMembership } from './roleRedirect';
 
 const KEY = 'eleeveon_cloud_offline_grants_v1';
-type Identity = { id: string; accountId: string };
+type Identity = { id: string; accountId: string; permissionsRevision?: string };
 type Bundle = { generation: number; grants: string[] };
 let epoch = 0;
 let pending: { key: string; promise: Promise<void> } | null = null;
@@ -66,7 +66,7 @@ export async function restoreCloudOfflineSession(user: Identity): Promise<{ memb
 /** Called only after /auth/me succeeds. Never block online portal entry on enrollment.
  * A new bundle replaces the prior bundle atomically, including removed memberships.
  */
-export function refreshCloudOfflineSession(user: Identity): Promise<void> {
+export function refreshCloudOfflineSession(user: Identity, maintenance = false): Promise<void> {
   const generation = getSessionGeneration();
   if (!current(user, generation) || !navigator.onLine) return Promise.resolve();
   const key = JSON.stringify([user.id, user.accountId, generation]);
@@ -80,6 +80,22 @@ export function refreshCloudOfflineSession(user: Identity): Promise<void> {
     if (!Object.keys(keys).length) throw Error('Cloud offline authorization signing key is not configured');
     if (!stillCurrent()) return;
     const expected = binding(user, generation);
+    // Only reuse a verified grant after an unchanged online profile. An actual
+    // authorization change, or an approaching deadline still contacts the server.
+    if (maintenance && user.permissionsRevision) {
+      try {
+        const raw = localStorage.getItem(KEY);
+        const bundle = raw ? JSON.parse(raw) as Bundle : null;
+        if (bundle?.generation === generation) {
+          const existing = await verifyBundle(bundle.grants, expected, keys);
+          if (stillCurrent() && localStorage.getItem(KEY) === raw && existing.every(g =>
+            g.permissionsRevision === user.permissionsRevision &&
+            Date.now() - Date.parse(g.issuedAt) < 60 * 60_000 &&
+            Date.parse(g.expiresAt!) > Date.now() + 30 * 60_000)) return;
+        }
+      } catch { /* Invalid or unavailable bundles require enrollment. */ }
+      if (!stillCurrent()) return;
+    }
     try {
       const response = await apiClient<{grants: string[]; keyId: string}>('/auth/cloud-offline-grants', {
         method: 'POST', body: {installationId: expected.installationId}, signal: controller.signal,

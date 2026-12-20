@@ -22,7 +22,7 @@ type LocalDiagnostics = {
 };
 
 function formatTime(value?: number | null) {
-  if (!value) return "Never";
+  if (!value) return "No transfer recorded";
 
   return new Date(value).toLocaleString("en-GH", {
     month: "short",
@@ -64,11 +64,13 @@ export default function SyncStatusStrip() {
     };
 
     refresh();
-    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("eleeveon:sync-requested", refresh);
+    window.addEventListener("eleeveon:sync-success-timestamps-updated", refresh);
 
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      window.removeEventListener("eleeveon:sync-requested", refresh);
+      window.removeEventListener("eleeveon:sync-success-timestamps-updated", refresh);
     };
   }, [status, pushed, pulled, lastSyncedAt]);
 
@@ -113,12 +115,13 @@ export default function SyncStatusStrip() {
       <div className="sync-copy">
         <strong>{title}</strong>
         <span>
-          Pushed {pushed} · Pulled {pulled} · Pending {pendingCount} · Conflicts {conflictCount} · Last sync: {formatTime(lastSyncedAt || diagnostics?.lastSyncOkAt || diagnostics?.lastSyncAt)}
+          {pushed > 0 && <>Pushed {pushed} · </>}{pulled > 0 && <>Pulled {pulled} · </>}
+          Pending {pendingCount} · Conflicts {conflictCount} · {diagnostics?.lastSyncOkAt ? `Last transfer ${formatTime(diagnostics.lastSyncOkAt)}` : "No transfer recorded"}
         </span>
         {!!firstError && <small>{firstError}</small>}
       </div>
 
-      <label className="sync-toggle" title="Enable or disable automatic background sync">
+      <label className="sync-toggle" title="Send pending edits automatically and check for changes on reconnect">
         <input
           type="checkbox"
           checked={autoSyncEnabled}

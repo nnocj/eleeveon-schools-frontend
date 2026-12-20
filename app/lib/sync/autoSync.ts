@@ -1,11 +1,11 @@
-/** Adaptive safety polling. Explicit writes, role changes and realtime invalidations
- * retain their existing scheduler/runner paths and never wait for this backoff. */
-import { getAccountId, isOnline } from './syncConfig';
-import { getSessionGeneration, isSessionGenerationCurrent } from '../auth/sessionGeneration';
-import { getRealtimeStatusSnapshot } from '../realtime/realtimeClient';
-import { runSync, isSyncRunning } from './runSync';
-import type { RunSyncOptions, SyncTrigger } from './runSync';
-import { automaticSyncInterval, automaticTriggerDue, failureBackoffMs } from './adaptiveSyncPolicy';
+/** Cloud work is event driven. Timer settings are accepted for older callers
+ * but never schedule a poll. A reconnect is a single scoped catch-up. */
+import { getAccountId, isOnline } from "./syncConfig";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
+import { hasRealtimePush, subscribeToRealtimeStatus } from "../realtime/realtimeClient";
+import { runSync, type RunSyncOptions, type SyncTrigger } from "./runSync";
+import { watchPendingWrites } from "./pendingWake";
+import { isIndependentPwaRoute, IS_INDEPENDENT_RUNTIME } from "../independent/runtimeMode";
 
 export type AutoSyncOptions = RunSyncOptions & {
   intervalMs?: number;
@@ -15,50 +15,56 @@ export type AutoSyncOptions = RunSyncOptions & {
   syncImmediately?: boolean;
   minimumTriggerGapMs?: number;
 };
-export function startAutoSync(intervalOrOptions: number | AutoSyncOptions = 60_000, legacyOptions?: RunSyncOptions) {
-  if (typeof window === 'undefined') return () => {};
-  const options: AutoSyncOptions = typeof intervalOrOptions === 'number' ? {...legacyOptions, intervalMs: intervalOrOptions} : {...intervalOrOptions};
-  const baseMs = Math.max(15_000, options.intervalMs ?? 60_000);
-  const minimumGap = Math.max(1500, options.minimumTriggerGapMs ?? 30_000);
+
+export function startAutoSync(intervalOrOptions: number | AutoSyncOptions = {}, legacyOptions?: RunSyncOptions) {
+  if (typeof window === "undefined" || IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute()) return () => {};
+  const options: AutoSyncOptions = typeof intervalOrOptions === "number" ? { ...legacyOptions } : intervalOrOptions;
   const generation = getSessionGeneration();
   const accountId = getAccountId();
-  let stopped = false, running = false, failures = 0, blockedUntil = 0;
-  // Startup/login already perform the initial sync. Do not immediately repeat it.
-  let lastAttempt = options.syncImmediately ? 0 : Date.now();
-  const current = () => !stopped && !!accountId && getAccountId() === accountId && isSessionGenerationCurrent(generation);
-  const trigger = async (source: SyncTrigger) => {
-    if (!current() || !isOnline() || running || isSyncRunning()) return;
-    const realtime = getRealtimeStatusSnapshot();
-    const interval = automaticSyncInterval(baseMs, realtime.connected && realtime.accountId === accountId, document.hidden);
-    const now = Date.now();
-    if (!automaticTriggerDue({now,lastAttempt,blockedUntil,interval,source,minimumGap})) return;
-    running = true;
-    lastAttempt = now;
-    try {
-      const result = await runSync({ ...options, trigger: source });
-      if (!current()) return;
-      if (result.ok) { failures = 0; blockedUntil = 0; }
-      else { failures++; blockedUntil = Date.now() + failureBackoffMs(failures); }
-    } catch {
-      if (current()) { failures++; blockedUntil = Date.now() + failureBackoffMs(failures); }
-    } finally { running = false; }
+  if (!accountId) return () => {};
+  let stopped = false;
+  let connected = hasRealtimePush(accountId);
+  let missed = false;
+  let offline = !isOnline();
+  const current = () => !stopped && getAccountId() === accountId && isSessionGenerationCurrent(generation);
+  function trigger(source: SyncTrigger) {
+    if (!current() || !isOnline()) return;
+    // The coordinator serializes work and preserves a trailing edit arriving
+    // during a request. A failed save stays in Dexie for retry or reconnect.
+    void runSync({ ...options, trigger: source, includePlatformCache: source !== "local-write" && options.includePlatformCache })
+      .catch(error => { if (current()) console.warn("[sync] automatic work deferred", error); });
+  }
+  const unwatch = watchPendingWrites(accountId, current, () => trigger("local-write"));
+  const stopStatus = subscribeToRealtimeStatus(status => {
+    if (!current() || status.accountId !== accountId) return;
+    const ready = hasRealtimePush(accountId);
+    if (connected && !ready) missed = true;
+    if (ready && !connected && missed && !offline) {
+      missed = false;
+      trigger("online");
+    }
+    connected = ready;
+  });
+  const onOffline = () => { offline = true; };
+  const onOnline = () => {
+    if (!offline || !isOnline()) return;
+    offline = false;
+    missed = false;
+    trigger("online");
   };
-  const onOnline = () => { void trigger('online'); };
-  const onFocus = () => { if (!document.hidden) void trigger('focus'); };
-  const onVisibility = () => { if (!document.hidden) void trigger('visibility'); };
-  if (options.syncOnOnline !== false) window.addEventListener('online', onOnline);
-  if (options.syncOnFocus !== false) window.addEventListener('focus', onFocus);
-  if (options.syncOnVisibility !== false) document.addEventListener('visibilitychange', onVisibility);
-  const timer = window.setInterval(() => { void trigger('timer'); }, Math.min(baseMs, 15_000));
+  if (options.syncOnOnline !== false) {
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+  }
   const stop = () => {
     stopped = true;
-    window.clearInterval(timer);
-    window.removeEventListener('online', onOnline);
-    window.removeEventListener('focus', onFocus);
-    document.removeEventListener('visibilitychange', onVisibility);
-    window.removeEventListener('eleeveon:stop-auto-sync', stop);
+    unwatch();
+    stopStatus();
+    window.removeEventListener("offline", onOffline);
+    window.removeEventListener("online", onOnline);
+    window.removeEventListener("eleeveon:stop-auto-sync", stop);
   };
-  window.addEventListener('eleeveon:stop-auto-sync', stop);
-  if (options.syncImmediately) queueMicrotask(() => { void trigger('startup'); });
+  window.addEventListener("eleeveon:stop-auto-sync", stop);
+  if (options.syncImmediately) queueMicrotask(() => trigger("startup"));
   return stop;
 }

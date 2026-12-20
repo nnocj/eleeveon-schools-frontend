@@ -41,7 +41,7 @@ import {
 } from "../lib/sync/syncConfig";
 import { clearStoredActiveMembership, getStoredActiveMembership } from "../lib/auth/activeMembership";
 import { browserSessionDeadline, accessTokenNeedsRenewal } from "../lib/auth/sharedAccessToken";
-import { renewAccessToken } from "../lib/auth/renewAccessToken";
+import { renewBrowserSession } from "../lib/auth/renewAccessToken";
 import { performAtomicLogout, subscribeToAtomicLogout } from "../lib/auth/logout";
 import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortController } from "../lib/auth/sessionGeneration";
 import { forgetCloudOfflineSession, refreshCloudOfflineSession, restoreCloudOfflineSession } from "../lib/auth/cloudOfflineSession";
@@ -449,6 +449,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     try {
       if (!isSessionGenerationCurrent(generation)) { setUser(null); setAccount(null); setFallbackAccountId(null); setRestoring(false); setVerifying(false); return; }
       let token = getAuthToken();
+      let renewedProfile: { user: AccountUser; account: AccountInfo } | undefined;
       const storedAccountId = getAccountId();
       const deadline = browserSessionDeadline(token);
       if (deadline !== null && deadline <= Date.now()) {
@@ -458,10 +459,11 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       }
       if (typeof navigator !== "undefined" && navigator.onLine &&
           (token || readStoredUserWithFallback(storedAccountId)) && accessTokenNeedsRenewal(token)) {
-        const renewed = await renewAccessToken(getApiBaseUrl(), token);
+        const renewed = await renewBrowserSession(getApiBaseUrl(), token);
         if (!isSessionGenerationCurrent(generation)) return;
         if (!renewed) throw Object.assign(new Error("Browser session expired or revoked"), { status: 401 });
-        token = renewed;
+        token = renewed.token;
+        if (options.reason !== "membership-change") renewedProfile = renewed.profile;
       }
 
       if (!token && !(typeof navigator !== "undefined" && navigator.onLine === false)) {
@@ -495,7 +497,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const res = await apiClient<{
+      const res = renewedProfile ?? await apiClient<{
         user: AccountUser;
         account?: AccountInfo | null;
       }>("/auth/me", { signal: controller.signal });
@@ -534,7 +536,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       setOffline(false);
       // A separate authenticated enrollment must never delay the working online portal.
       if (collectUserMemberships(nextUser).some(m => ["super_admin", "branch_admin", "teacher"].includes(m.role))) {
-        void refreshCloudOfflineSession(nextUser).catch(error => {
+        void refreshCloudOfflineSession(nextUser, !!previous?.membershipRevision &&
+          previous.membershipRevision === nextUser.membershipRevision &&
+          previous.permissionsRevision === nextUser.permissionsRevision &&
+          previous.accountId === nextUser.accountId && previous.id === nextUser.id).catch(error => {
           if (Number(error?.status) !== 403) console.warn("Cloud offline enrollment unavailable; online portal remains available", error);
         });
       }
@@ -614,18 +619,10 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const reconnect = () => { void refreshAccount({ background: true, reason: "focus" }); };
-    const maintain = () => {
-      const token = getAuthToken();
-      const deadline = browserSessionDeadline(token);
-      if (token && ((deadline !== null && deadline <= Date.now()) || (navigator.onLine && accessTokenNeedsRenewal(token))))
-        void refreshAccount({ background: true, reason: "session-maintenance" });
-    };
-    const visible = () => { if (document.visibilityState === "visible") maintain(); };
-    const timer = window.setInterval(maintain, 60_000);
+    // The API client renews a short access token on demand. An idle tab
+    // never refreshes credentials. The fixed local session deadline still applies.
     window.addEventListener("online", reconnect);
-    window.addEventListener("focus", maintain);
-    document.addEventListener("visibilitychange", visible);
-    return () => { window.clearInterval(timer); window.removeEventListener("online", reconnect); window.removeEventListener("focus", maintain); document.removeEventListener("visibilitychange", visible); };
+    return () => window.removeEventListener("online", reconnect);
   }, [refreshAccount]);
 
   const clearAccountReactState = useCallback(() => {

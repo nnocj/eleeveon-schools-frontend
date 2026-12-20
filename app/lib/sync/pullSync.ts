@@ -508,6 +508,20 @@ async function applyPulledRecord(input: {
       const authoritativeAdmission = record.tableName === "students" &&
         incoming.admissionNumberConfirmed === true &&
         !!String(incoming.admissionNumber || "").trim();
+      // A confirmed student echoed back after our own push is already local.
+      // Do not suppress a changed server-assigned number or photo reference.
+      if (authoritativeAdmission && existing.admissionNumberConfirmed === true &&
+          existing.admissionNumber === incoming.admissionNumber &&
+          Object.keys(incoming).every(key => {
+            if (key === "isDeleted") return !!existing[key] === !!incoming[key];
+            if (existing[key] === incoming[key]) return true;
+            if (incoming[key] && typeof incoming[key] === "object") {
+              return JSON.stringify(existing[key]) === JSON.stringify(incoming[key]);
+            }
+            return false;
+          })) {
+        return { pulled: 0, skipped: 1, cacheUpdated: 0, errors };
+      }
       const winner = authoritativeAdmission
         ? incoming
         : resolveConflict(existing, incoming) as any;
@@ -730,6 +744,7 @@ export function getFilteredPullCursor(
 }
 
 export type PullSyncOptions = {
+  checkForChanges?: boolean;
   full?: boolean;
   accountId?: string;
   limit?: number;
@@ -781,6 +796,17 @@ export async function pullSync(options: PullSyncOptions = {}): Promise<PullSyncR
         body.cursorId = workingCursor.id;
       } else {
         body.since = useLegacySince ? legacySinceBefore : 0;
+      }
+      if (pages === 0 && options.checkForChanges) {
+        const probe = await syncHttp<{ changed: boolean; accountId: string; membershipId: string }>(
+          SYNC_ENDPOINTS.CHANGES, { method: "POST", body: { ...body, limit: 1 } },
+        );
+        if (!isSessionGenerationCurrent(generation) || getAccountId() !== accountId ||
+            probe.accountId !== accountId || probe.membershipId !== membership.membershipId || typeof probe.changed !== "boolean") {
+          throw new Error("Workspace changed or invalid change-check response.");
+        }
+        assertSelectedPullMembership(membership, accountId);
+        if (!probe.changed) { completed = true; break; }
       }
       const response = await syncHttp<PullResponse>(SYNC_ENDPOINTS.PULL, {
         method: "POST", body,

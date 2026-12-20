@@ -12,6 +12,7 @@ export function useHubAppearance(accountId:string,userId:string) {
   const [selectedId,setSelectedId] = useState('gradient');
   const [error,setError] = useState('');
   const revision=useRef(0);
+  const lastLoaded=useRef(0);
   const scope = `${accountId}|${userId}`;
   const reload = useCallback(async () => {
     const current=++revision.current;
@@ -28,6 +29,7 @@ export function useHubAppearance(accountId:string,userId:string) {
     try{
       const data=await supportApi.backgrounds();
       if(current!==revision.current)return;
+      lastLoaded.current=Date.now();
       setPersonal(data.uploads.filter(x=>!!x.url).map(x=>({id:`personal:${x.id}`,name:x.name,url:x.url!,source:'uploaded' as const})));
       const next=data.selected.kind==='default'?'gradient':data.selected.kind==='builtin'?`public:${data.selected.key}`:`personal:${data.selected.key}`;
       setSelectedId(next);
@@ -36,20 +38,15 @@ export function useHubAppearance(accountId:string,userId:string) {
     }catch(cause){if(current===revision.current)setError(cause instanceof Error?cause.message:'Unable to synchronize Hub appearance.');}
   },[accountId,userId]);
   useEffect(()=>{let saved='gradient';try{saved=localStorage.getItem(scopedKey(accountId,userId))||'gradient';}catch{}setSelectedId(saved);void reload();},[scope,reload]);
-  // Signed private URLs expire after 10 minutes. Renew them on focus and periodically.
-  useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible'&&navigator.onLine)void reload();};
-    document.addEventListener('visibilitychange',refresh);window.addEventListener('focus',refresh);
-    const interval=window.setInterval(refresh,8*60*1000);
-    return()=>{document.removeEventListener('visibilitychange',refresh);window.removeEventListener('focus',refresh);clearInterval(interval);};
-  },[reload]);
   const select=useCallback(async(id:string)=>{
     if(!accountId||!userId)throw new Error('Sign in before saving your Hub background.');
     let kind:'default'|'builtin'|'personal'='default';let key='';
     if(id.startsWith('public:')){kind='builtin';key=id.slice(7);}else if(id.startsWith('personal:')){kind='personal';key=id.slice(9);}else if(id!=='gradient')throw new Error('Unknown Hub background.');
     // Remote save first: no falsely-synchronized local choice on a failed request.
     await supportApi.backgroundSelect(kind,key);
+    if(kind==='personal' && Date.now()-lastLoaded.current>=8*60_000) await reload();
     setSelectedId(id);try{localStorage.setItem(scopedKey(accountId,userId),id);}catch{}
-  },[accountId,userId]);
+  },[accountId,userId,reload]);
   const addUpload=useCallback(async(file:File)=>{
     if(!VALID.has(file.type)||!file.size||file.size>MAX_BYTES)throw new Error('Choose a PNG, JPEG, WebP, AVIF or GIF under 6 MB.');
     const result=await supportApi.backgroundUpload(file);

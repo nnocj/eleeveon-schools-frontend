@@ -9,7 +9,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "website:templates": "node scripts/generate-website-template-registry.mjs"
+    "website:templates": "node scripts/generate-website-template-registry.mjs",
+    "postbuild": "node scripts/build-offline-shell.cjs"
   },
   "dependencies": {
     "@prisma/client": "^7.8.0",

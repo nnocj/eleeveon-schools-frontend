@@ -459,7 +459,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  const recordIcon=(r:SchoolDocument)=>kind==="material"?(r.materialInfo?.type==="Video"?"🎬":r.materialInfo?.type==="Audio"?"🎧":r.materialInfo?.type==="Image"?"🖼️":"📄"):type.icon;
  const recordStatus=(e:DocumentEntry)=><span className={"docs-record-status "+(e.issue?"needs-attention":e.pending.length?"pending":e.record.archived?"archived":"synced")} title={e.issue??(e.pending.length?"Saved locally; awaiting school sync":undefined)}><i aria-hidden="true"/>{e.issue?"Needs attention":e.pending.length?"Pending sync":e.record.archived?"Archived":"Saved"}</span>;
  const recordIdentity=(e:DocumentEntry)=><button type="button" className="docs-record-open" disabled={e.record.isDeleted} onClick={()=>open(e.record)}><span className="docs-record-icon" aria-hidden="true">{recordIcon(e.record)}</span><span className="docs-record-name"><strong>{e.record.title}</strong>{recordSummary(e.record)&&<small>{recordSummary(e.record)}</small>}{e.record.materialInfo?.attachment&&<small className="docs-attachment">📎 {e.record.materialInfo.attachment.name} · {materialFileSize(e.record.materialInfo.attachment.sizeBytes)}</small>}</span></button>;
- const recordActions=(e:DocumentEntry)=><div className="docs-record-actions">{!e.record.isDeleted&&<button type="button" onClick={()=>open(e.record)}>Open</button>}<button type="button" className="docs-record-more" aria-label={"More actions for "+e.record.title} onClick={()=>openRecordMenu(e)}>⋯</button></div>;
+ const recordActions=(e:DocumentEntry)=><div className="docs-record-actions">{!e.record.isDeleted&&<button type="button" className="docs-record-primary" onClick={()=>open(e.record)}>Open</button>}<button type="button" className="docs-record-more" aria-label={"More actions for "+e.record.title} onClick={()=>openRecordMenu(e)}>⋯</button></div>;
  const editAllowed=!edit||!documentGroupDenied(scope,edit.group)&&canAccessGroup(scope,edit.group,relations)&&!entries.some(e=>e.record.id===edit.existing?.id&&e.issue==="Access to this subject changed.");
  return <div ref={workspaceRef} className={"docs-workspace ba-page"+(pageOpen?" docs-page-open":"")}>
   <style>{css}</style>
@@ -471,7 +471,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   {!classId?<WorkspacePickerGrid label="Classes">{classes.map(([id,name])=><WorkspacePickerCard key={id} kind="class" title={name} detail={`${pairs.filter(p=>p.classId===id).length} class subject(s)`} onOpen={()=>{setClass(id);setSubject("");}}/>)}{!classes.length&&<p className="docs-muted">No active classes available.</p>}</WorkspacePickerGrid>
    :!subjectId?<WorkspacePickerGrid label="Class subjects">{subjects.map(s=><WorkspacePickerCard key={s.subjectId} kind="subject" title={s.subjectName} onOpen={()=>setSubject(s.subjectId)}/>)}{!subjects.length&&<p className="docs-muted">No subjects available.</p>}</WorkspacePickerGrid>
    :group?<>{(documentStatus!=="active"||authorFilter!=="all"||period||week||materialType||search)?<div className="docs-filter-summary" aria-label="Active filters">{[documentStatus!=="active"?documentStatus==="archived"?"Archived":"All statuses":"",authorFilter==="mine"?"My documents":authorFilter==="others"?"Other staff":"",period?periodName(period):"",kind==="lesson_note"&&week?"Week "+week:"",kind==="material"?materialType:"",search].filter(Boolean).join(" · ")}</div>:null}
-   {visible.length>0&&(view==="table"?<div className="docs-record-table-wrap"><table className="docs-record-table"><thead><tr><th>{type.label} ({visible.length})</th><th>Period</th><th>Created by</th><th>Created</th><th>Status</th><th>Actions</th></tr></thead><tbody>{visible.map(e=><tr key={e.key}><td>{recordIdentity(e)}</td><td>{periodName(e.record.academicPeriodId)}</td><td>{authorName(e.record)}</td><td>{dateLabel(e.record.createdAt)}</td><td>{recordStatus(e)}</td><td>{recordActions(e)}</td></tr>)}</tbody></table></div>:<div className="docs-grid docs-record-grid">{visible.map(e=><article className="docs-record-card" key={e.key}><div className="docs-record-head">{recordIdentity(e)}{recordStatus(e)}</div><dl className="docs-record-metrics"><div><dt>Period</dt><dd>{periodName(e.record.academicPeriodId)}</dd></div><div><dt>Created by</dt><dd>{authorName(e.record)}</dd></div></dl>{recordActions(e)}</article>)}</div>)}
+   {visible.length>0&&(view==="table"?<section className="docs-record-table-wrap" aria-label={type.label}><div className="docs-record-table-scroll" tabIndex={0} role="region" aria-label={type.label+" table"}><table className="docs-record-table"><thead><tr><th>{type.label} ({visible.length})</th><th>Period</th><th>Created by</th><th>Created</th><th>Status</th><th>Actions</th></tr></thead><tbody>{visible.map(e=><tr key={e.key}><td>{recordIdentity(e)}</td><td>{periodName(e.record.academicPeriodId)}</td><td>{authorName(e.record)}</td><td>{dateLabel(e.record.createdAt)}</td><td>{recordStatus(e)}</td><td>{recordActions(e)}</td></tr>)}</tbody></table></div></section>:<div className="docs-grid docs-record-grid">{visible.map(e=><article className="docs-record-card" key={e.key}><div className="docs-record-head">{recordIdentity(e)}{recordStatus(e)}</div><dl className="docs-record-metrics"><div><dt>Period</dt><dd>{periodName(e.record.academicPeriodId)}</dd></div><div><dt>Created by</dt><dd>{authorName(e.record)}</dd></div><div><dt>Created</dt><dd>{dateLabel(e.record.createdAt)}</dd></div></dl>{recordActions(e)}</article>)}</div>)}
    {!visible.length&&<p className="docs-empty">{documentGroupDenied(scope,group)?"Access to this subject changed. Refresh after access is restored.":handover?"No documents from other staff.":documentStatus==="archived"?"No archived documents.":`No ${type.label.toLowerCase()} found.`}</p>}</>:<p className="docs-muted">Choose a class subject.</p>}
   </div>
   </>}
@@ -620,30 +620,57 @@ const css=`
 .docs-answer-exports{display:flex;flex-wrap:wrap;gap:5px;align-items:center;width:100%;padding-top:7px;margin-top:5px;border-top:1px solid var(--border,#d4dae3);font-size:12px}
 .docs-trail{display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:8px 0;font-size:13px}
 .docs-filter-summary{color:var(--muted,#64748b);font-size:11px;padding:0 0 7px;overflow-wrap:anywhere}
-.docs-record-table-wrap{width:100%;min-width:0;overflow-x:auto;border:1px solid var(--border,#d9e0e9);border-radius:12px;padding:3px;box-sizing:border-box;background:var(--card-bg,var(--surface,#fff))}
-.docs-record-table{width:100%;min-width:770px;border-collapse:collapse;font-size:12px;color:var(--text,#172033);text-align:left}
-.docs-record-table th,.docs-record-table td{padding:9px 10px;border-bottom:1px solid var(--border,#d9e0e9);text-align:left;vertical-align:middle}
-.docs-record-table th{background:color-mix(in srgb,var(--text,#172033) 10%,var(--card-bg,var(--surface,#fff)));font-size:11px;font-weight:750}
-.docs-record-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--text,#172033) 4%,var(--card-bg,var(--surface,#fff)))}
+/* Documents catalogue: Students V5/V9 table and Fee Tracking mixed-surface
+   record cards. Keep these scoped because the sibling modules are unmounted. */
+.docs-browser{--docs-record-accent:var(--ba-primary,var(--primary-color,#2563eb))}
+.docs-record-card,.docs-record-table-wrap{
+ background:color-mix(in srgb,var(--card-bg,var(--surface,#fff)) 93%,var(--text,#182235) 7%);
+ border:1px solid color-mix(in srgb,var(--border,#d4dae3) 85%,var(--text,#182235) 15%);
+ border-radius:13px;box-shadow:none;box-sizing:border-box;
+}
+.docs-record-table-wrap{width:100%;min-width:0;margin-top:2px;padding:4px;overflow:visible}
+.docs-record-table-scroll{box-sizing:border-box;width:100%;max-width:100%;min-width:0;overflow:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;border:1px solid var(--border,rgba(0,0,0,.08));border-radius:10px}
+.docs-record-table{width:100%;min-width:770px;margin:0;border-collapse:collapse;font-size:13px;color:var(--text,#182235);text-align:left;background:color-mix(in srgb,var(--card-bg,var(--surface,#fff)) 95%,var(--text,#182235) 5%)}
+.docs-record-table th,.docs-record-table td{padding:9px 10px;border-bottom:1px solid var(--border,#d9e0e9);text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.docs-record-table thead th{position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--docs-record-accent) 9%,var(--table-head,var(--card-bg,var(--surface,#fff))));color:var(--text,#182235);font-size:11px;font-weight:1000;text-transform:uppercase;letter-spacing:.07em}
+.docs-record-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--card-bg,var(--surface,#fff)) 89%,var(--text,#182235) 11%)}
+.docs-record-table td{background:transparent}
 .docs-record-table tbody tr:last-child td{border-bottom:0}
 .docs-record-table td:first-child{width:34%;min-width:205px}.docs-record-table td:last-child{white-space:nowrap;width:1%}
-.docs-grid.docs-record-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
-.docs-record-card{display:grid;gap:9px;min-width:0;align-content:start;padding:12px;border:1px solid var(--border,#d9e0e9);border-radius:12px;background:var(--card-bg,var(--surface,#fff));color:var(--text,#172033)}
-.docs-record-head{display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap;min-width:0}
+.docs-grid.docs-record-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:2px;align-items:stretch}
+.docs-record-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;color:var(--text,#182235)}
+.docs-record-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
 .docs-record-head .docs-record-open{flex:1 1 145px}
-.docs-workspace .docs-record-open{width:100%;display:flex;align-items:center;gap:8px;text-align:left;border:0;background:transparent;padding:0;min-width:0}
-.docs-record-open:focus-visible,.docs-record-more:focus-visible{outline:2px solid var(--primary-color,#2563eb);outline-offset:2px}
-.docs-record-icon{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:10px;border:1px solid color-mix(in srgb,var(--primary-color,#2563eb) 25%,var(--border,#d9e0e9));background:color-mix(in srgb,var(--primary-color,#2563eb) 10%,var(--surface,#fff));font-size:18px}
-.docs-record-name{display:grid;gap:3px;min-width:0}.docs-record-name strong{font-size:13px;font-weight:750;overflow-wrap:anywhere}.docs-record-name small{font-size:11px;font-weight:400;color:var(--muted,#64748b);overflow-wrap:anywhere}
-.docs-record-status{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:10px;font-weight:700;color:var(--muted,#64748b)}
-.docs-record-status i{display:block;width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:none}.docs-record-status.synced i{background:#16a34a}.docs-record-status.pending i{background:#d97706}.docs-record-status.needs-attention i{background:#ef4444}
-.docs-record-metrics{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0}.docs-record-metrics div{min-width:0;display:grid;gap:3px}.docs-record-metrics dt{font-size:10px;color:var(--muted,#64748b)}.docs-record-metrics dd{margin:0;font-size:12px;font-weight:650;overflow-wrap:anywhere}
-.docs-record-actions{display:flex;align-items:center;gap:5px;justify-content:flex-end}.docs-record-card .docs-record-actions>button:first-child:not(.docs-record-more){flex:1}.docs-record-actions button{padding:5px 9px;font-size:11px;min-height:30px}.docs-record-actions .docs-record-more{font-size:18px;line-height:1;min-width:35px;padding:4px 8px}
+.docs-workspace .docs-record-open{width:100%;display:flex;align-items:center;gap:9px;text-align:left;border:0;background:transparent;padding:0;min-width:0;box-shadow:none}
+.docs-record-open:focus-visible,.docs-record-actions button:focus-visible,.docs-record-table-scroll:focus-visible{outline:2px solid var(--docs-record-accent);outline-offset:-2px}
+.docs-record-icon{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:11px;border:1px solid color-mix(in srgb,var(--docs-record-accent) 28%,var(--border,#d4dae3));background:color-mix(in srgb,var(--docs-record-accent) 12%,var(--card-bg,var(--surface,#fff)));font-size:18px;box-sizing:border-box;overflow:hidden}
+.docs-record-table .docs-record-icon{width:32px;height:32px;flex-basis:32px;border-radius:12px;font-size:16px}
+.docs-record-name{display:flex;flex-direction:column;gap:3px;min-width:0}
+.docs-record-open .docs-record-name strong{display:block;font-size:13px;font-weight:850;line-height:1.25;overflow-wrap:anywhere}
+.docs-record-name small{font-size:11px;font-weight:400;color:var(--muted,#64748b);overflow-wrap:anywhere}
+.docs-record-status{--docs-status-color:#94a3b8;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:10px;font-weight:800;color:var(--muted,#64748b)}
+.docs-record-status.synced{--docs-status-color:#16a34a}.docs-record-status.pending{--docs-status-color:#d97706}.docs-record-status.needs-attention{--docs-status-color:#ef4444}
+.docs-record-status i{display:block;width:8px;height:8px;border-radius:50%;background:var(--docs-status-color);flex:none}
+.docs-record-table .docs-record-status{box-sizing:border-box;min-height:24px;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--docs-status-color) 14%,transparent);color:color-mix(in srgb,var(--docs-status-color) 43%,var(--text,#182235));font-weight:950}
+.docs-record-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+.docs-record-metrics div{min-width:0;display:grid;gap:3px;align-content:start}
+.docs-record-metrics dt{font-size:10px;color:var(--muted,#64748b)}
+.docs-record-metrics dd{margin:0;font-size:12px;font-weight:750;line-height:1.3;overflow-wrap:anywhere}
+.docs-record-actions{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.docs-record-card .docs-record-actions{margin-top:auto}
+.docs-record-card .docs-record-actions>button.docs-record-primary{flex:1 1 auto}
+.docs-workspace .docs-record-actions button{padding:0 10px;font-size:11px;font-weight:850;min-height:34px;border-radius:8px;white-space:nowrap;box-shadow:none}
+.docs-workspace .docs-record-actions .docs-record-primary{background:var(--docs-record-accent);border-color:var(--docs-record-accent);color:var(--ba-primary-text,#fff)}
+@supports(color:contrast-color(red)){.docs-workspace .docs-record-actions .docs-record-primary{color:contrast-color(var(--docs-record-accent))}}
+.docs-workspace .docs-record-table .docs-record-actions button{border-radius:999px;font-weight:950}
+.docs-workspace .docs-record-actions .docs-record-more{font-size:18px;line-height:1;min-width:35px;padding:4px 8px}
+.docs-record-actions button:not(:disabled):hover{filter:brightness(.96)}
+@media(prefers-reduced-motion:reduce){.docs-record-actions button{transition:none}}
 .docs-empty{padding:22px 12px;text-align:center;color:var(--muted,#64748b);font-size:12px}
 .docs-menu-list{display:grid;gap:7px;min-width:0}.docs-menu-list button,.docs-menu-list a{text-align:left;width:100%;box-sizing:border-box}.docs-menu-title{overflow-wrap:anywhere;font-size:13px}
 .docs-modal :is(input,select,textarea){background:var(--surface,#fff);color:var(--text,#172033)}
 @media(max-width:1050px){.docs-grid.docs-record-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:899px),(max-width:1100px) and (any-pointer:coarse) and (max-height:600px){.docs-grid.docs-record-grid{grid-template-columns:minmax(0,1fr)!important}.docs-record-actions button{min-height:36px}}
+@media(max-width:899px),(max-width:1100px) and (any-pointer:coarse) and (max-height:600px){.docs-grid.docs-record-grid{grid-template-columns:minmax(0,1fr)!important}.docs-workspace .docs-record-actions button{min-height:40px}.docs-grid.docs-record-grid{gap:7px}.docs-record-card{padding:11px}}
 
 .docs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:10px}
 .docs-workspace .docs-card{min-width:0;min-height:112px;display:flex;align-items:center;text-align:left;gap:12px;border:1px solid var(--border,#ccd1d8);border-radius:14px;padding:16px;background:var(--card-bg,var(--surface-2,var(--surface,#fff)));color:var(--text,#172033)}

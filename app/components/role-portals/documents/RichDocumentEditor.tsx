@@ -60,7 +60,6 @@ export default function RichDocumentEditor({title,body,content,bodyLabel,onTitle
  const documentRef=useRef(initial);documentRef.current=initial;
  const block=initial.blocks.find(b=>b.id===target.id)??initial.blocks[0];
  const effective:Target=block.id!==target.id?initialTarget(block):block.type==="table"?{id:block.id,row:Math.min(target.row??0,block.rows.length-1),col:Math.min(target.col??0,block.rows[0].length-1)}:block.type==="equation"?{id:block.id,field:block.mode==="linear"?"expression":target.field==="denominator"?"denominator":"numerator"}:target;
- const activeTargetRef=useRef(effective);activeTargetRef.current=effective;
  const value=targetValue(block,effective);
  const inlineObjectPreview=block.type==="table"||block.type==="equation"||block.type==="image";
  const currentMarks=block.type==="text"?(typing??marksAt(block.runs,selection.start)):[];
@@ -133,29 +132,6 @@ export default function RichDocumentEditor({title,body,content,bodyLabel,onTitle
    const field=effective.field==="numerator"?"numerator":effective.field==="denominator"?"denominator":"expression";
    return {...b,[field]:next};
   },previousSelection);
- }
- async function clipboard(command:"copy"|"cut"|"paste"){
-  if(block.type!=="text"||previewOpen)return;
-  const original=documentRef.current,t={...effective},range={...selectionRef.current};
-  const start=Math.max(0,Math.min(value.length,range.start)),end=Math.max(start,Math.min(value.length,range.end));
-  if(command!=="paste"&&start===end)return;
-  try{
-   if(!navigator.clipboard)throw Error("Clipboard access is unavailable.");
-   let inserted="";
-   if(command==="paste"){inserted=(await navigator.clipboard.readText()).replace(/\r\n?/g,"\n");if(!inserted)return;}
-   else await navigator.clipboard.writeText(value.slice(start,end));
-   if(!alive.current)return;
-   if(command==="copy"){setMessage("Text copied.");return;}
-   // Permissions or an OS clipboard dialog may be asynchronous. Do not
-   // overwrite newer typing, a different question, or a moved selection.
-   if(documentRef.current!==original||targetKey(activeTargetRef.current)!==targetKey(t)||selectionRef.current.start!==range.start||selectionRef.current.end!==range.end){
-    setMessage(command==="cut"?"Text copied; selection changed, so nothing was cut.":"Selection changed. Paste again at the intended position.");return;
-   }
-   const next=value.slice(0,start)+inserted+value.slice(end);
-   if(updateBlock(t.id,b=>b.type==="text"?{...b,runs:replaceRichRunText(b.runs,next,typing,{start,end},typingFormat)}:b,range)){
-    const caret=start+inserted.length;focusSnapshot(t,{start:caret,end:caret},{marks:typing,format:typingFormat});
-   }
-  }catch(e){if(alive.current)setMessage((e instanceof Error?e.message:"Clipboard access failed.")+" Use your device’s native cut, copy or paste instead.");}
  }
  function paragraphCommand(command:ParagraphCommand,range:ParagraphRange=selectionRef.current){
   if(block.type!=="text")return false;
@@ -262,22 +238,17 @@ export default function RichDocumentEditor({title,body,content,bodyLabel,onTitle
  const wrapPaper=(children:React.ReactNode)=>embedded?children:<DocumentPaperCanvas fragment={fragment}>{children}</DocumentPaperCanvas>;
  return <div className={"rich-editor"+(embedded?" rich-embedded-editor":"")} data-revision={revision}>
   <style>{css}</style>
-  <RibbonSlot tab="insert" label="Content"><div className="rich-toolbar" role="group" aria-label="Document tools">
+  <RibbonSlot tab="insert" label="Insert content"><div className="rich-toolbar" role="group" aria-label="Document tools">
    <button type="button" onClick={()=>addBlock(makeText())} disabled={initial.blocks.length>=MAX_RICH_BLOCKS}>+ Text</button>
+   <button type="button" onClick={()=>addBlock({id:newId(),type:"table",header:true,rows:[["",""],["",""]]})} disabled={initial.blocks.length>=MAX_RICH_BLOCKS}>+ Table</button>
    <button type="button" onClick={()=>addBlock({id:newId(),type:"layout_break",kind:"page",columns:1,start:"continuous"})} disabled={initial.blocks.length>=MAX_RICH_BLOCKS}>+ Break</button>
-  </div></RibbonSlot>
-  <RibbonSlot tab="insert" label="Tables"><button type="button" onClick={()=>addBlock({id:newId(),type:"table",header:true,rows:[["",""],["",""]]})} disabled={initial.blocks.length>=MAX_RICH_BLOCKS}>+ Table</button></RibbonSlot>
-  <RibbonSlot tab="insert" label="Equations"><div className="rich-toolbar">
    <button type="button" onClick={()=>addBlock(newMath(newId()))} disabled={initial.blocks.length>=MAX_RICH_BLOCKS}>+ Equation</button>
-  </div></RibbonSlot>
-  <RibbonSlot tab="insert" label="Illustrations"><div className="rich-toolbar">
    <button type="button" onClick={()=>fileRef.current?.click()} disabled={imageBusy||initial.blocks.length>=MAX_RICH_BLOCKS||richImageCount(initial)>=MAX_RICH_IMAGES}>{imageBusy?"Preparing…":"+ Image"}</button>
    <button type="button" disabled={initial.blocks.length>=MAX_RICH_BLOCKS} onClick={()=>addBlock(newDrawing(newId()))}>+ Drawing</button>
    <button type="button" disabled={initial.blocks.length>=MAX_RICH_BLOCKS} aria-expanded={diagramsOpen} onClick={()=>setDiagramsOpen(v=>!v)}>+ Diagram</button>
    <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" style={{display:"none"}} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void importImage(file);}}/>
+   {reuseContext&&<button type="button" aria-expanded={reuseOpen} onClick={()=>setReuseOpen(v=>!v)}>Insert saved content</button>}
   </div></RibbonSlot>
-  {reuseContext&&<RibbonSlot tab="insert" label="Reuse"><button type="button" aria-expanded={reuseOpen} onClick={()=>setReuseOpen(v=>!v)}>Insert saved content</button></RibbonSlot>}
-  {block.type==="text"&&!previewOpen&&<RibbonSlot tab="home" label="Clipboard"><button type="button" aria-label="Cut selected text" disabled={selection.start===selection.end} onPointerDown={e=>e.preventDefault()} onClick={()=>void clipboard("cut")}>Cut</button><button type="button" aria-label="Copy selected text" disabled={selection.start===selection.end} onPointerDown={e=>e.preventDefault()} onClick={()=>void clipboard("copy")}>Copy</button><button type="button" aria-label="Paste plain text" onPointerDown={e=>e.preventDefault()} onClick={()=>void clipboard("paste")}>Paste</button></RibbonSlot>}
   <RibbonSlot tab="home" label="Editing"><div className="rich-toolbar">   <button type="button" aria-label="Undo document change" disabled={!history.current.undo.length} onClick={()=>undo()}>↶</button>
    <button type="button" aria-label="Redo document change" disabled={!history.current.redo.length} onClick={()=>undo(true)}>↷</button>
    <button type="button" aria-expanded={findOpen} onClick={()=>setFindOpen(v=>!v)}>Find / Replace</button>
@@ -301,17 +272,16 @@ export default function RichDocumentEditor({title,body,content,bodyLabel,onTitle
    <div className={"rich-controls"+(pageMode?" rich-paper-active":"")} style={pageMode?{order:(activeIndex+1)*2+(inlineObjectPreview?1:0),display:previewOpen?"none":undefined}:undefined}>
     {ribbon&&initial.blocks.length>1&&<RibbonSlot tab="home" label="Go to block"><label className="rich-block-picker">Content block<select value={block.id} onChange={e=>{const next=initial.blocks.find(b=>b.id===e.target.value);if(next)choose(initialTarget(next));}}>{initial.blocks.map((b,i)=><option key={b.id} value={b.id}>{i+1}. {b.type==="text"?richRunText(b.runs).trim().slice(0,44)||"Text":b.type.replace("_"," ")}</option>)}</select></label></RibbonSlot>}
     <RibbonSlot tab="home" label="Content blocks">    <div className="rich-section-head"><strong>Editing {activeIndex+1} of {initial.blocks.length}</strong><div className="rich-order"><button type="button" aria-label="Move block up" disabled={activeIndex===0} onClick={()=>changeOrder(-1)}>↑</button><button type="button" aria-label="Move block down" disabled={activeIndex===initial.blocks.length-1} onClick={()=>changeOrder(1)}>↓</button><button type="button" disabled={initial.blocks.length>=MAX_RICH_BLOCKS} onClick={duplicateBlock}>Duplicate block</button><button type="button" onClick={removeBlock}>Remove</button></div></div></RibbonSlot>
-    {block.type==="text"&&<RibbonSlot tab="home" label="Font"><div className="rich-format" role="group" aria-label="Text formatting">
+    {block.type==="text"&&<RibbonSlot tab="home" label="Font and paragraph"><div className="rich-format" role="group" aria-label="Text formatting">
      <select aria-label="Font family" value={currentFormat.font??""} onChange={e=>changeTypography({font:e.target.value?e.target.value as RichFont:undefined})}><option value="">Default font</option>{RICH_FONTS.map(f=><option key={f} value={f}>{f}</option>)}</select>
      <select aria-label="Font size" value={currentFormat.size??""} onChange={e=>changeTypography({size:e.target.value?Number(e.target.value):undefined})}><option value="">Default size</option>{Array.from(new Set([8,9,10,11,12,14,16,18,20,22,24,28,32,36,40,48,56,64,72,...(currentFormat.size?[currentFormat.size]:[])])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n} pt</option>)}</select>
-     {markButtons.map(m=><button key={m.mark} type="button" title={m.title} aria-label={m.title} aria-pressed={currentMarks.includes(m.mark)} className={currentMarks.includes(m.mark)?"rich-active":""} onPointerDown={e=>e.preventDefault()} onClick={()=>format(m.mark)}>{m.label}</button>)}
-     <button type="button" aria-expanded={coloursOpen} onClick={()=>setColoursOpen(v=>!v)}>Colour</button>
-    </div></RibbonSlot>}
-    {block.type==="text"&&<RibbonSlot tab="home" label="Paragraph"><div className="rich-format" role="group" aria-label="Paragraph formatting">
      <select aria-label="Paragraph style" value={block.style} onChange={e=>changeParagraphStyle(e.target.value as TextStyle)}>{TEXT_STYLES.map(s=><option key={s} value={s}>{labels[s]}</option>)}</select>
      <select aria-label="Text alignment" value={block.align} onChange={e=>updateBlock(block.id,b=>b.type==="text"?{...b,align:e.target.value as RichAlign}:b)}>{ALIGNMENTS.map(a=><option key={a} value={a}>{a[0].toUpperCase()+a.slice(1)}</option>)}</select>
+     {markButtons.map(m=><button key={m.mark} type="button" title={m.title} aria-label={m.title} aria-pressed={currentMarks.includes(m.mark)} className={currentMarks.includes(m.mark)?"rich-active":""} onPointerDown={e=>e.preventDefault()} onClick={()=>format(m.mark)}>{m.label}</button>)}
+     <button type="button" aria-expanded={coloursOpen} onClick={()=>setColoursOpen(v=>!v)}>Colour</button>
      <button type="button" aria-expanded={paragraphOpen} onClick={()=>setParagraphOpen(v=>!v)}>Spacing &amp; indent</button>
-
+    </div></RibbonSlot>}
+    {block.type==="text"&&<RibbonSlot tab="home" label="Lists and indentation"><div className="rich-format" role="group" aria-label="Lists and indentation">
      <button type="button" title="Bulleted list" aria-label="Bulleted list" aria-pressed={block.style==="bullet"} className={block.style==="bullet"?"rich-active":""} onPointerDown={e=>e.preventDefault()} onClick={()=>paragraphCommand("bullet")}>• List</button>
      <button type="button" title="Numbered list" aria-label="Numbered list" aria-pressed={block.style==="numbered"} className={block.style==="numbered"?"rich-active":""} onPointerDown={e=>e.preventDefault()} onClick={()=>paragraphCommand("numbered")}>1. List</button>
      <button type="button" aria-label="Decrease indent" disabled={!(block.paragraph?.indent??0)} onPointerDown={e=>e.preventDefault()} onClick={()=>paragraphCommand("outdent")}>← Indent</button>

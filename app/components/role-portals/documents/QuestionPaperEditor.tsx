@@ -143,21 +143,15 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
   {reuseOpen&&<AuthoringDialog title="Copy questions" onClose={closeReuse}><QuestionBankPanel scope={scope} group={group} relations={relations} currentDocumentId={currentDocumentId} value={value} sectionId={section.id} onClose={closeReuse} onApply={applyBank}/>{message&&<div className="question-status" role="alert">{message}</div>}</AuthoringDialog>}
   {organizeOpen&&<AuthoringDialog title="Organize paper" onClose={closeOrganizer}><QuestionOrganizer value={value} onChange={next=>{if(!commit(next))return false;const moved=next.sections.find(s=>s.questions.some(q=>q.id===questionId));if(moved)setSectionId(moved.id);return true;}} onClose={closeOrganizer}/></AuthoringDialog>}
   <div>
-  <RibbonSlot tab="content" label="Paper details">  <div className="question-toolbar">
+  <RibbonSlot tab="content" label="Question paper">  <div className="question-toolbar">
    <strong>{count} {count===1?"question":"questions"} · {questionSetMarks(value)} marks</strong>
    {!bank&&<label className="question-duration">Minutes<input type="number" min="1" max="1440" step="1" value={value.durationMinutes??""} placeholder="Optional" onChange={e=>{const v=e.target.value;commit({...setRef.current,durationMinutes:v===""?null:Number(v)});}}/></label>}
    <button type="button" className={activeField==="instructions"?"question-selected":""} onClick={()=>selectSection(section.id,"instructions")}>Instructions</button>
-  </div></RibbonSlot>
-  <RibbonSlot tab="content" label="Add questions and sections"><div className="question-toolbar">
    <button type="button" onClick={()=>addQuestion()} disabled={!access||count>=MAX_QUESTIONS}>+ Question</button>
    <button type="button" onClick={addSection} disabled={!access||value.sections.length>=MAX_SECTIONS}>+ Section</button>
-  </div></RibbonSlot>
-  <RibbonSlot tab="content" label="Import and reuse"><div className="question-toolbar">
    <button type="button" className={reuseOpen?"question-selected":""} aria-expanded={reuseOpen} onClick={()=>openReview("reuse")}>Copy questions</button>
-   <button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>openReview("paste")}>Import / paste questions</button>
-  </div></RibbonSlot>
-  <RibbonSlot tab="content" label="Organization"><div className="question-toolbar">
    <button type="button" disabled={!access||!count} onClick={()=>openReview("organize")}>Organize</button>
+   <button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>openReview("paste")}>Import / paste questions</button>
   </div></RibbonSlot>
   <RibbonSlot tab="layout" label="Examination template" visible={!bank}>{!bank&&<button type="button" className={layoutOpen?"question-selected":""} aria-expanded={layoutOpen} onClick={()=>setLayoutOpen(true)}>Paper template</button>}</RibbonSlot>
   {layoutOpen&&!bank&&<AuthoringDialog title="Paper template" onClose={()=>setLayoutOpen(false)}><ExamLayoutEditor pageLayoutOverride={pageLayoutOverride} value={value.layout??DEFAULT_EXAM_LAYOUT} onChange={layout=>commit({...setRef.current,layout})} school={school} branch={branch} branding={branding} title={title}/></AuthoringDialog>}

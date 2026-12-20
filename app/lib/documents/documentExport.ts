@@ -120,8 +120,8 @@ function wordRun(text:string,marks:readonly RichMark[]=[],size=22,color?:string,
 }
 function wordParagraph(runs:readonly RichRun[],options:ParagraphOptions={}):string{
  const align=options.center?"center":options.align==="justify"?"both":options.align;
- const f=options.paragraph,indent=f?.indent!==undefined||f?.firstLine!==undefined;
- const pPr='<w:pPr>'+(options.keepNext?'<w:keepNext/>':"")+(options.numId?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+options.numId+'"/></w:numPr>':"")+(options.border?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="4" w:color="'+options.border+'"/></w:pBdr>':"")+(options.fill?'<w:shd w:fill="'+options.fill+'"/>':"")+'<w:spacing'+(f?.before!==undefined?' w:before="'+f.before*20+'"':"")+' w:after="'+(f?.after!==undefined?f.after*20:options.after??90)+'" w:line="'+(f?.line!==undefined?Math.round(f.line*240):options.compact?240:276)+'" w:lineRule="auto"/>'+(indent?'<w:ind w:left="'+((f?.indent??0)*20+(options.numId?360:0))+'"'+(options.numId?' w:hanging="360"':f?.firstLine!==undefined?' w:firstLine="'+f.firstLine*20+'"':"")+'/>':"")+(align?'<w:jc w:val="'+align+'"/>':"")+'</w:pPr>';
+ const f=options.paragraph,indent=!!options.numId||f?.indent!==undefined||f?.firstLine!==undefined;
+ const pPr='<w:pPr>'+(options.keepNext?'<w:keepNext/>':"")+(options.numId?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="'+options.numId+'"/></w:numPr>':"")+(options.border?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="4" w:color="'+options.border+'"/></w:pBdr>':"")+(options.fill?'<w:shd w:fill="'+options.fill+'"/>':"")+(options.numId?'<w:tabs><w:tab w:val="num" w:pos="'+((f?.indent??0)*20+360)+'"/></w:tabs>':"")+'<w:spacing'+(f?.before!==undefined?' w:before="'+f.before*20+'"':"")+' w:after="'+(f?.after!==undefined?f.after*20:options.after??90)+'" w:line="'+(f?.line!==undefined?Math.round(f.line*240):options.compact?240:276)+'" w:lineRule="auto"/>'+(indent?'<w:ind w:left="'+((f?.indent??0)*20+(options.numId?360:0))+'"'+(options.numId?' w:hanging="360"':f?.firstLine!==undefined?' w:firstLine="'+f.firstLine*20+'"':"")+'/>':"")+(align?'<w:jc w:val="'+align+'"/>':"")+'</w:pPr>';
  return "<w:p>"+pPr+runs.map(r=>wordRun(r.text,options.bold?[...r.marks,"bold"]:r.marks,options.size??22,options.color,r.format)).join("")+"</w:p>";
 }
 function paragraph(text:string,options:ParagraphOptions={}):string{return wordParagraph([{text,marks:[]}],options);}
@@ -400,9 +400,15 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
     if(pf?.line!==undefined)p.style.lineHeight=String(pf.line);
     if(pf?.indent!==undefined)p.style.marginLeft=pf.indent+"pt";
     if(pf?.firstLine!==undefined)p.style.textIndent=pf.firstLine+"pt";
-    if(block.style==="bullet")p.appendChild(doc.createTextNode("• "));
-    else if(block.style==="numbered")p.appendChild(doc.createTextNode((++number)+". "));
+    const marker=block.style==="bullet"?"•":block.style==="numbered"?(++number)+".":undefined;
     if(block.style!=="numbered")number=0;
+    if(marker){
+     // Hanging indent leaves continuation lines aligned with the text, not
+     // the marker, and allows normal browser page/column fragmentation.
+     p.style.paddingLeft="18pt";p.style.textIndent="-18pt";
+     const label=doc.createElement("span");label.style.display="inline-block";label.style.width="18pt";label.style.textIndent="0";label.style.textAlign="left";label.style.whiteSpace="nowrap";
+     label.textContent=marker;p.appendChild(label);
+    }
     for(const run of block.runs){
      const span=doc.createElement("span");span.textContent=run.text;
      if(run.marks.includes("bold"))span.style.fontWeight="bold";
@@ -416,7 +422,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
      if(run.marks.includes("sup")||run.marks.includes("sub")){span.style.verticalAlign=run.marks.includes("sup")?"super":"sub";span.style.fontSize=f?.size!==undefined?(f.size*.75)+"pt":".75em";}
      p.appendChild(span);
     }
-    if(!p.textContent)p.appendChild(doc.createElement("br"));target.appendChild(p);continue;
+    if(!block.runs.some(run=>run.text))p.appendChild(doc.createElement("br"));target.appendChild(p);continue;
    }
    number=0;
    if(block.type==="layout_break"){

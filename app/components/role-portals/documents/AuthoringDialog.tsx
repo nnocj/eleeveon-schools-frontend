@@ -55,7 +55,7 @@ export default function AuthoringDialog({title,onClose,children,id}:{title:strin
   };
   window.addEventListener("keydown",key,true);
   return()=>{window.removeEventListener("keydown",key,true);inerted.forEach(el=>{el.inert=false;});
-   requestAnimationFrame(()=>{const active=document.activeElement;if(active instanceof HTMLElement&&active!==document.body&&active.closest(".docs-editor-canvas"))return;
+   requestAnimationFrame(()=>{const active=document.activeElement;if(active instanceof HTMLElement&&active!==document.body&&active!==previous&&active.closest(".docs-editor-canvas"))return;
     // Do not focus a detached old question after inserting/moving questions.
     if(saved?.el.isConnected)restore(saved);else if(previous?.isConnected&&!previous.closest("[inert]"))previous.focus({preventScroll:true});});
   };

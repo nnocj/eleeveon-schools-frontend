@@ -68,6 +68,14 @@ export function appendQuestion(set:QuestionSet,sectionId:string,q:Question):Ques
  if(!set.sections.some(s=>s.id===sectionId))throw Error("Choose a section first.");
  return validateQuestionSet({...set,sections:set.sections.map(s=>s.id===sectionId?{...s,questions:[...s.questions,q]}:s)});
 }
+/** Insert beside the current question without changing any existing IDs or answers. */
+export function insertQuestionAfter(set:QuestionSet,sectionId:string,afterId:string|null,q:Question):QuestionSet{
+ const section=set.sections.find(s=>s.id===sectionId);
+ if(!section)throw Error("Choose a section first.");
+ const index=afterId===null?section.questions.length:section.questions.findIndex(existing=>existing.id===afterId)+1;
+ if(afterId!==null&&index===0)throw Error("The selected question is no longer available.");
+ return validateQuestionSet({...set,sections:set.sections.map(s=>s.id===sectionId?{...s,questions:[...s.questions.slice(0,index),q,...s.questions.slice(index)]}:s)});
+}
 /** Incomplete saved papers are permitted so teachers can prepare over time.
  * Printable readiness is separate. Never accept arbitrary HTML or cross-record
  * question links; imports are independent copies of validated content. */

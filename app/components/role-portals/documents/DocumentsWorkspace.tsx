@@ -11,6 +11,7 @@ import {DEFAULT_EXAM_LAYOUT} from "../../../lib/documents/exam-layout";
 import {examBrandingFromRows,type ExamLogo} from "../../../lib/documents/exam-branding";
 import {readExamLogo} from "../../../lib/documents/exam-branding-local";
 import QuestionPaperEditor from "./QuestionPaperEditor";
+import AuthoringDialog,{useRememberAuthoringCaret} from "./AuthoringDialog";
 import PaperVersionsPanel from "./PaperVersionsPanel";
 import {type PaperVersion} from "../../../lib/documents/question-bank-tools";
 import LessonPlanEditor from "./LessonPlanEditor";
@@ -48,6 +49,7 @@ export default function DocumentsWorkspace(){
  return scope?<Workspace key={scopeKey(scope)} scope={scope} actorId={actorId} actorName={actorName}/>:null;
 }
 function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string;actorName:string}){
+ useRememberAuthoringCaret();
  const {activeSchool,activeBranch}=useActiveBranch();
  useSyncExternalStore(subscribeDocumentAccessChanges,documentAccessRevision,()=>0);
  const [kind,setKind]=useState<DocumentKind>("test"),[selectedClassId,setClass]=useState(""),[selectedSubjectId,setSubject]=useState("");
@@ -102,7 +104,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   if(panel==="details"){setPropertiesOpen(!open);if(!open){setExportsOpen(false);setLayoutOpen(false);}}
   else if(panel==="layout"){setLayoutOpen(!open);if(!open){setPropertiesOpen(false);setExportsOpen(false);}}
   else{setExportsOpen(!open);if(!open){setPropertiesOpen(false);setLayoutOpen(false);}}
-  if(!open){const pane=workspaceRef.current?.closest<HTMLElement>(".app-content");if(pane)pane.scrollTop=0;}
+
  }
  function rememberCatalogue(){
   if(returnScroll.current)return;
@@ -141,8 +143,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   const drafts=liveQuery(()=>listDocumentDrafts(scope,group)).subscribe({next:rows=>{if(alive)setLocalDrafts(rows);},error:()=>{}});
   const visit=()=>{if(alive)void refreshDocumentsOnVisit(scope,group).catch(()=>{});};
   const reconnect=()=>{if(alive)void refreshDocumentsOnVisit(scope,group,true).catch(()=>{});};
-  visit();window.addEventListener("online",reconnect);
-  return ()=>{alive=false;sub.unsubscribe();drafts.unsubscribe();window.removeEventListener("online",reconnect);};
+  visit();window.addEventListener("online",reconnect);window.addEventListener("focus",visit);document.addEventListener("visibilitychange",visit);
+  return ()=>{alive=false;sub.unsubscribe();drafts.unsubscribe();window.removeEventListener("online",reconnect);window.removeEventListener("focus",visit);document.removeEventListener("visibilitychange",visit);};
  },[scope,groupId]);
  function beginEdit(next:Edit,key:string,expectedUpdatedAt?:number){
   const base=editFingerprint(next),session:DraftSession={key,base,wrote:expectedUpdatedAt!==undefined,expectedUpdatedAt,lastSaved:expectedUpdatedAt!==undefined?base:undefined,forceWrite:expectedUpdatedAt===undefined&&(key.startsWith("copy:")||key.startsWith("recovered:"))};
@@ -466,7 +468,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   </>}
   {pageOpen&&edit&&!editAllowed&&<section className="docs-editor-page"><p className="docs-message" role="status">This class subject is no longer available. Local drafts are retained, but access is required to open them.</p><button type="button" onClick={finishClose}>← Documents</button></section>}
   {modal==="edit"&&edit&&editAllowed&&<section className="docs-editor-page" aria-label="Document editor">
-   <AuthoringRibbonProvider key={edit.draftKey} initial={edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material"?"content":"home"} suspended={pasteReviewOpen} paperLayout={edit.fields.pageLayout??legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:"modern_clean",pageNumbers:true})} paperWatermark={edit.fields.pageLayout?.showWatermark===false?undefined:(branding.watermark??branding.logo)?.data}>
+   <AuthoringRibbonProvider key={edit.draftKey} initial={edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material"?"content":"home"} suspended={false} paperLayout={edit.fields.pageLayout??legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:"modern_clean",pageNumbers:true})} paperWatermark={edit.fields.pageLayout?.showWatermark===false?undefined:(branding.watermark??branding.logo)?.data}>
    <form className="docs-editor-form" onSubmit={e=>{e.preventDefault();void save();}} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!saving&&!fileBusy)void save();}}}>
     <header className="docs-editor-bar">
      <div className="author-titlebar">
@@ -475,7 +477,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
       <small className="docs-editor-status" role="status">{saving?"Saving…":closing?"Preserving draft…":draftNotice||"Local authoring"}</small>
       <button type="submit" className="docs-primary" disabled={saving||closing||fileBusy||pasteReviewOpen}>{saving?"Saving…":"Save"}</button>
      </div>
-     <AuthoringRibbon kind={edit.group.kind} disabled={saving||closing||fileBusy} reviewing={pasteReviewOpen}/>
+     <AuthoringRibbon kind={edit.group.kind} disabled={saving||closing||fileBusy}/>
      <RibbonSlot tab="file" label="Document">
       <button type="button" aria-expanded={propertiesOpen} aria-controls="docs-editor-properties" disabled={pasteReviewOpen} onClick={()=>toggleEditorPanel("details")}>Details</button>
       {edit.existing&&<button type="button" disabled={pasteReviewOpen||saving||closing||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}
@@ -491,7 +493,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
      {message&&<div className="docs-message docs-editor-feedback" role="status">{message}{edit.existing&&canCreateDocument(scope,edit.group,relations)&&/changed|elsewhere|copy|resolve/i.test(message)&&<button type="button" disabled={saving||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}{draftCloseFailed&&<button type="button" disabled={saving||closing} onClick={()=>{if(window.confirm("Leave without saving the latest changes? Previously saved drafts and school records will be retained."))finishClose();}}>Leave without saving</button>}<button type="button" aria-label="Dismiss message" onClick={()=>setMessage("")}>×</button></div>}
     </header>
     <fieldset className="docs-edit-fields" disabled={saving||closing}>
-     {propertiesOpen&&!pasteReviewOpen&&<section id="docs-editor-properties" className="docs-editor-properties" aria-label="Document details">
+     {propertiesOpen&&!pasteReviewOpen&&<AuthoringDialog id="docs-editor-properties" title="Document details" onClose={()=>setPropertiesOpen(false)}><section className="docs-editor-properties">
     <div className="docs-form-grid"><label>Class<select value={edit.group.classId} disabled={!!edit.existing} onChange={e=>{const id=e.target.value;setEdit({...edit,group:{...edit.group,classId:id,subjectId:activePairs.find(p=>p.classId===id)?.subjectId??""}});}}>{classes.filter(([id])=>edit.existing?id===edit.group.classId:activePairs.some(p=>p.classId===id)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label>Subject<select value={edit.group.subjectId} disabled={!!edit.existing} onChange={e=>setEdit({...edit,group:{...edit.group,subjectId:e.target.value}})}>{pairs.filter(p=>p.classId===edit.group.classId&&(!edit.existing||p.subjectId===edit.group.subjectId)).map(p=><option key={p.subjectId} value={p.subjectId}>{p.subjectName}</option>)}</select></label>
     <label>Academic period<select value={edit.fields.academicPeriodId} onChange={e=>setEdit({...edit,fields:{...edit.fields,academicPeriodId:e.target.value}})}><option value="">Any period</option>{edit.fields.academicPeriodId&&!periods.some(p=>p.id===edit.fields.academicPeriodId)&&<option value={edit.fields.academicPeriodId}>Previous period (retained)</option>}{periods.map(p=><option key={String(p.id)} value={String(p.id)}>{periodName(String(p.id))}</option>)}</select></label>
@@ -502,9 +504,9 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
     {edit.group.kind==="lesson_note"&&!edit.fields.lessonPlan&&<div className="docs-actions docs-mode"><button type="button" onClick={useStructuredLesson}>Organize as lesson plan</button></div>}
     {edit.group.kind==="lesson_note"&&edit.fields.lessonPlan&&!edit.existing&&!lessonHasWork(edit.fields.lessonPlan)&&<div className="docs-actions docs-mode"><button type="button" onClick={useFreeformLesson}>Use freeform editor</button></div>}
     {edit.draftKey?.startsWith("copy:")&&<p className="docs-muted">Choose the destination class, subject and academic period. The original document is unchanged.</p>}
-     </section>}
-     {layoutOpen&&<PageLayoutEditor key={edit.draftKey} value={edit.fields.pageLayout} defaults={legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:"modern_clean",pageNumbers:true})} sectionColumns={[edit.fields.richContent,...(edit.fields.questionSet?.sections.flatMap(s=>s.questions.map(q=>q.prompt))??[]),...(edit.fields.lessonPlan?.sections.map(s=>s.content)??[])].flatMap(d=>d?.blocks.flatMap(b=>b.type==="layout_break"&&b.kind==="section"?[b.columns]:[])??[]) as ColumnCount[]} onChange={pageLayout=>setEdit(current=>current?{...current,fields:{...current.fields,pageLayout}}:current)} onClose={()=>setLayoutOpen(false)}/>}
-     {exportsOpen&&<section id="docs-editor-downloads" className="docs-editor-downloads" aria-label="Document downloads">{exportActions()}</section>}
+     </section></AuthoringDialog>}
+     {layoutOpen&&<AuthoringDialog title="Page layout" onClose={()=>setLayoutOpen(false)}><PageLayoutEditor key={edit.draftKey} value={edit.fields.pageLayout} defaults={legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:"modern_clean",pageNumbers:true})} sectionColumns={[edit.fields.richContent,...(edit.fields.questionSet?.sections.flatMap(s=>s.questions.map(q=>q.prompt))??[]),...(edit.fields.lessonPlan?.sections.map(s=>s.content)??[])].flatMap(d=>d?.blocks.flatMap(b=>b.type==="layout_break"&&b.kind==="section"?[b.columns]:[])??[]) as ColumnCount[]} onChange={pageLayout=>setEdit(current=>current?{...current,fields:{...current.fields,pageLayout}}:current)} onClose={()=>setLayoutOpen(false)}/></AuthoringDialog>}
+     {exportsOpen&&<AuthoringDialog id="docs-editor-downloads" title="Document downloads" onClose={()=>setExportsOpen(false)}><section className="docs-editor-downloads">{exportActions()}</section></AuthoringDialog>}
     {recovery&&!pasteReviewOpen&&<div className="docs-actions docs-draft-recovery"><span>Another local draft is available.</span><button type="button" onClick={restoreDraftCopy}>Open as copy</button><button type="button" onClick={()=>void discardRecovery()}>Discard local draft</button></div>}
      <div className="docs-editor-canvas">
     {edit.group.kind==="material"&&<MaterialDetailsEditor key={edit.draftKey} value={edit.fields.materialInfo??emptyMaterialInfo()} url={edit.fields.url} busy={fileBusy||saving}
@@ -651,6 +653,11 @@ const css=`
 .docs-workspace .author-ribbon-tabs button{flex:none;padding:7px 15px 6px;min-height:33px;font-size:12px;border:0;border-radius:0;background:transparent;border-bottom:2px solid transparent}
 .docs-workspace .author-ribbon-tabs button.is-active{border-bottom-color:var(--primary-color,#8428b5);color:var(--primary-color,#8428b5);background:color-mix(in srgb,var(--primary-color,#8428b5) 7%,var(--surface,#fff))}
 .docs-workspace .author-ribbon-collapse{flex:none;padding:4px 10px;border:0;background:transparent}
+.author-quick-tools{flex:none;min-width:0;max-width:45%;padding:0;margin:0;border:0}
+.author-quick-tools>div{display:flex;align-items:center}
+.docs-workspace .author-quick-tools button{font-size:12px;padding:5px 8px;border-radius:6px;white-space:nowrap;min-height:32px}
+.docs-workspace .author-quick-tools button[aria-pressed="true"]{border-color:var(--primary-color,#8428b5);background:color-mix(in srgb,var(--primary-color,#8428b5) 13%,var(--surface,#fff))}
+@media(max-width:480px){.docs-workspace .author-quick-tools button{font-size:11px;padding:4px 6px}}
 .author-ribbon-fieldset{border:0;padding:0;margin:0;min-width:0}
 .author-ribbon-panel{padding:4px 7px;min-width:0;background:var(--surface,#fff)}
 .author-ribbon-groups{display:flex;align-items:stretch;gap:5px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;min-width:0}

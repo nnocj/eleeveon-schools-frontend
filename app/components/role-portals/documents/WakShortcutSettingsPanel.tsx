@@ -5,7 +5,7 @@ import {WAK_PROFILES,type WakProfileId} from "../../../lib/documents/wak-profile
 import {WAK_ACCENT_KEYS,WAK_ACCENT_NAMES,WAK_LETTER_KEYS,MAX_WAK_PRACTICE,applyWakPracticeKey,cloneWakShortcuts,configuredWakPhysicalKey,defaultWakShortcuts,sameWakShortcuts,validateWakShortcuts,wakChordLabel,wakChordWarning,wakShortcutLetters,type WakModifier,type WakShortcutSettings} from "../../../lib/documents/wak-shortcuts";
 
 type Props={profileId:WakProfileId;applied:WakShortcutSettings;onSave:(draft:WakShortcutSettings)=>boolean;onDirty:(dirty:boolean)=>void;onClose:()=>void};
-const sample:Record<WakProfileId,string>={wak1:"ɛ ɔ ŋ Ɛ Ɔ Ŋ · français",wak2:"ɛ ɔ ŋ ɖ ƒ ɣ ɩ ʋ ʒ",wak3:"é è ê ç œ É È Ê Ç Œ"};
+const sample:Record<WakProfileId,string>={wak1:"ɛ ɔ ŋ Ɛ Ɔ Ŋ · ã ɛ̃ ɔ̃ · á à ɛ́ ɛ̀ · ã́",wak2:"ɛ ɔ ŋ ɖ ƒ ɣ ɩ ʋ ʒ",wak3:"é è ê ç œ É È Ê Ç Œ"};
 const emptyEdit=():WakEdit=>({value:"",selection:{start:0,end:0}});
 const PRACTICE_HISTORY=40;
 function PracticeArea({profileId,settings}:{profileId:WakProfileId;settings:WakShortcutSettings|null}){

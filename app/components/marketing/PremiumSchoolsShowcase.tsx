@@ -145,21 +145,21 @@ function FutureWorkspaces(){
   <section className="ps-section ps-language" id="language" aria-labelledby="public-language-title">
    <div className="ps-wrap ps-language-grid">
     <div className="ps-section-copy">
-     <p className="ps-development-label">Daregine WAK-1 · Language input</p>
+     <p className="ps-development-label">Daregine WAK · Language input</p>
      <h2 id="public-language-title">Your language should never be a limitation.</h2>
      <p>There is something particularly meaningful about allowing children to learn computing without making their own alphabet feel like an inconvenience.</p>
      <p className="ps-language-principle"><strong>Your language belongs in the digital world.</strong></p>
-     <p>Preparing teaching materials in Ga, Twi or French should feel as natural as preparing them in English. Daregine WAK-1 brings African alphabet characters and accent combinations into supported Eleeveon Schools document editors, so teachers can concentrate on what they are writing and help children see their languages as part of the digital world.</p>
-     <ul className="ps-benefits"><li>One unified layout, rather than switching between language keyboards.</li><li>Designed for Ghanaian languages and French alongside English.</li><li>Designed for creating tests, lesson notes and other supported documents.</li></ul>
+     <p>Preparing teaching materials in Ga, Twi or French should feel as natural as preparing them in English. Daregine WAK brings Ghanaian alphabet characters, tone marks and French accents into supported Eleeveon Schools document editors, so teachers can concentrate on what they are writing and help children see their languages as part of the digital world.</p>
+     <ul className="ps-benefits"><li>WAK-1: dedicated Twi and Ga typing with direct nasal vowels and tone-marked vowels.</li><li>WAK-2: broader Ghanaian alphabet. WAK-3: French. Native typing remains available.</li><li>Designed for creating tests, lesson notes and other supported documents.</li></ul>
     </div>
     <figure className="ps-language-figure">
      <div className="ps-language-art">
       <div className="ps-wak-name">Daregine <strong>WAK-1</strong></div>
-      <div className="ps-wak-letters" aria-label="Examples of African alphabet characters">{["Ɛ","Ɔ","Ŋ","Ɖ","Ƒ","Ɣ","Ɩ","Ʋ"].map(letter=><span key={letter}>{letter}</span>)}</div>
-      <div className="ps-accent-example"><span>` + e</span><strong>è</strong><span>´ + e</span><strong>é</strong></div>
-      <p>One keyboard. Many languages.</p>
+      <div className="ps-wak-letters" aria-label="Examples of African alphabet characters">{["ɛ","ɔ","ŋ","ã","ɛ̃","ɔ̃","á","à"].map(letter=><span key={letter}>{letter}</span>)}</div>
+      <div className="ps-accent-example"><span>◌́ + ɛ</span><strong>ɛ́</strong><span>◌̃ + ɔ</span><strong>ɔ̃</strong></div>
+      <p>Twi &amp; Ga · Tone and nasal vowels</p>
      </div>
-     <figcaption>WAK-1 layout illustration · Available within supported document editors; standalone keyboard development is planned.</figcaption>
+     <figcaption>WAK-1 character illustration · Available within supported document editors; standalone keyboard development is planned.</figcaption>
     </figure>
    </div>
   </section>

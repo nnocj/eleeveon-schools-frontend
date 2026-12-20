@@ -1,13 +1,18 @@
 /** Daregine WAK-1. Pure, offline, reusable keyboard engine.
  * Desktop shortcuts are opt-in and scoped to a registered document field.
  */
+// WAK-1 is dedicated to Twi and Ga. C/Q/X remain in the More strip.
 export const WAK_ROWS = [
-  ["q","w","e","ɛ","r","t","y","u","i","ɩ","o","ɔ","p"],
-  ["a","s","d","ɖ","f","ƒ","g","ɣ","h","j","k","l","ŋ"],
-  ["z","ʒ","x","c","v","ʋ","b","n","m"],
+  ["ɛ","w","e","r","t","y","u","i","o","p"],
+  ["a","s","d","f","g","h","j","k","l","ɔ"],
+  ["z","v","b","n","m","ŋ"],
 ] as const;
 
 export const WAK_CODES: Readonly<Record<string,string>> = {
+  KeyE:"ɛ", KeyO:"ɔ", KeyN:"ŋ",
+};
+// WAK-2 retains the wider Ghanaian alphabet and all former physical positions.
+export const WAK_GHANAIAN_CODES: Readonly<Record<string,string>> = {
   KeyE:"ɛ", KeyO:"ɔ", KeyI:"ɩ", KeyD:"ɖ", KeyF:"ƒ",
   KeyG:"ɣ", KeyN:"ŋ", KeyZ:"ʒ", KeyV:"ʋ",
 };
@@ -86,9 +91,19 @@ export const literalAccents=(pending:readonly WakAccent[])=>pending.map(a=>ACCEN
 export function composeWakText(pending:readonly WakAccent[],text:string):string{
  if(!pending.length)return text;
  if(text===" ")return literalAccents(pending);
- const [base,...rest]=Array.from(text);
+ // Work on the first full base-and-mark cluster, including characters
+ // inserted directly from the nasal/high/low strip. Do not split existing
+ // combining accents or add a second copy of the same mark.
+ const cluster=text.match(/^.\p{M}*/us)?.[0]??"";
+ const [base,...tail]=Array.from(cluster.normalize("NFD"));
  if(!base||!pending.every(a=>ACCENTS[a].allowed.includes(base.toLowerCase())))return literalAccents(pending)+text;
- return (base+pending.map(a=>ACCENTS[a].mark).join("")).normalize("NFC")+rest.join("");
+ let end=0;while(end<tail.length&&/^\p{M}$/u.test(tail[end]))end++;
+ const marks=Array.from(new Set([...tail.slice(0,end),...pending.map(a=>ACCENTS[a].mark)]));
+ // Same-class combining marks are canonically distinct depending on order.
+ // Use tilde before high/low tone for a consistent nasal + tone sequence.
+ const tilde=ACCENTS.tilde.mark,tones=[ACCENTS.grave.mark,ACCENTS.acute.mark];
+ if(marks.includes(tilde)&&marks.some(m=>tones.some(t=>t===m))){marks.splice(marks.indexOf(tilde),1);marks.splice(marks.findIndex(m=>tones.some(t=>t===m)),0,tilde);}
+ return (base+marks.join("")+tail.slice(end).join("")).normalize("NFC")+text.slice(cluster.length);
 }
 export function queueWakAccent(pending:readonly WakAccent[],accent:WakAccent):{pending:WakAccent[];literal:string}{
  if(pending.includes(accent))return {pending:[],literal:literalAccents(pending)};

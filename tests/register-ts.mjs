@@ -1,9 +1,10 @@
 import {registerHooks} from "node:module";
-registerHooks({resolve(specifier,context,nextResolve){
- try{return nextResolve(specifier,context);}
- catch(error){
-  if(error?.code==="ERR_MODULE_NOT_FOUND"&&specifier.startsWith(".")&&!specifier.endsWith(".ts")&&context.parentURL?.includes("/documents/")){
-   return nextResolve(specifier+".ts",context);
+import {existsSync} from "node:fs";
+registerHooks({resolve(specifier,context,next){
+ try{return next(specifier,context);}catch(error){
+  if(specifier.startsWith(".")&&context.parentURL?.endsWith(".ts")){
+   const url=new URL(specifier+".ts",context.parentURL);
+   if(existsSync(url))return next(url.href,context);
   }
   throw error;
  }

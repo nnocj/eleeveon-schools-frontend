@@ -89,7 +89,16 @@ export function readWakShortcuts(profile:WakProfileId,storage?:WakShortcutStorag
   const raw=storage.getItem(WAK_SHORTCUT_STORAGE_PREFIX+profile);
   // Bound the persisted payload; corrupt/old data must never break typing.
   let saved:WakShortcutSettings|null=null;
-  try{if(raw&&raw.length<=12000)saved=validateWakShortcuts(profile,JSON.parse(raw)).settings;}catch{/* Invalid JSON uses profile defaults. */}
+  try{if(raw&&raw.length<=12000){
+   const decoded=JSON.parse(raw);saved=validateWakShortcuts(profile,decoded).settings;
+   // Existing WAK-1 settings used the same nine keys as today's WAK-2.
+   // Keep the valid user assignments for ɛ/ɔ/ŋ, modifier and accents; ignore
+   // only the retired layout's six wider-alphabet assignments.
+   if(!saved&&profile==="wak1"){
+    const legacy=validateWakShortcuts("wak2",decoded).settings;
+    if(legacy)saved=validateWakShortcuts("wak1",{...legacy,letters:Object.fromEntries(wakShortcutLetters("wak1").map(letter=>[letter,legacy.letters[letter]]))}).settings;
+   }
+  }}catch{/* Invalid JSON uses profile defaults. */}
   const value=saved??defaultWakShortcuts(profile);memory.set(profile,value);return cloneWakShortcuts(value);
  }catch{return cloneWakShortcuts(memory.get(profile)??defaultWakShortcuts(profile));}
 }

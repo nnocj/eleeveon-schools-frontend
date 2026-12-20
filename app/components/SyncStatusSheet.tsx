@@ -8,6 +8,7 @@
 
 import {
   useState,
+  useEffect,
 } from "react";
 
 import {
@@ -19,6 +20,15 @@ import {
 } from "../context/sync-context";
 
 import SyncStatusStrip from "./SyncStatusStrip";
+import { useAccount } from "../context/account-context";
+import { useActiveMembership } from "../context/active-membership-context";
+import { getOfflineShellStatus } from "../lib/offline/offlineShellStatus";
+import { restoreCloudOfflineSession } from "../lib/auth/cloudOfflineSession";
+import { restoreIndependentStartupAuthorization } from "../lib/auth/restoreIndependentStartupAuthorization";
+import { trustedOfflineGrantKeys } from "../lib/auth/trustedOfflineGrantKeys";
+import { isWorkspaceIdentityLocallyAvailable } from "../lib/sync/workspaceBootstrap";
+import { getPortalPathByRole, type UserMembership } from "../lib/auth/roleRedirect";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../lib/auth/sessionGeneration";
 
 function formatTime(
   value?: number | null,
@@ -61,6 +71,49 @@ function StatusRow({
       </strong>
     </div>
   );
+}
+
+function OfflineReopenStatus() {
+  const { user, accountId, authenticated } = useAccount();
+  const { activeMembership } = useActiveMembership();
+  const [value, setValue] = useState("Checking…");
+  useEffect(() => {
+    let alive = true, busy = false;
+    const generation = getSessionGeneration();
+    const update = async () => {
+      if (busy || !alive) return;
+      busy = true;
+      const report = (next: string) => { if (alive && isSessionGenerationCurrent(generation)) setValue(next); };
+      try {
+        if (!authenticated || !user || !accountId || !activeMembership?.id) { report("Sign-in required"); return; }
+        const path = window.location.pathname.startsWith("/independent/workspace") ? "/independent/workspace" : getPortalPathByRole(activeMembership.role);
+        const shell = await getOfflineShellStatus();
+        if (!shell.ready || !shell.routes.includes(path)) {
+          const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration("/") : undefined;
+          report(registration?.waiting ? "Close all app tabs to finish update" : registration?.installing ? "Downloading app resources" : "App resources not yet prepared");
+          return;
+        }
+        const same = (m: UserMembership) => m.id === activeMembership.id && m.accountId === accountId &&
+          m.role === activeMembership.role && (["schoolId","branchId","teacherId"] as const)
+            .every(key => (m[key] || null) === (activeMembership[key] || null));
+        const cloud = await restoreCloudOfflineSession(user);
+        let allowed = path !== "/independent/workspace" && Boolean(cloud?.memberships.some(same));
+        if (!allowed) {
+          const grant = await restoreIndependentStartupAuthorization({expectedUserId:user.id,expectedAccountId:accountId,trustedSigningKeys:await trustedOfflineGrantKeys()});
+          allowed = !!grant && same({id:grant.membershipId,accountId:grant.accountId,role:grant.role === "owner" ? "super_admin" : grant.role,schoolId:grant.schoolId,branchId:grant.branchId,teacherId:grant.teacherId});
+        }
+        if (!allowed) { report("Signed offline access not ready"); return; }
+        if (!await isWorkspaceIdentityLocallyAvailable(activeMembership)) { report("School data needs first download"); return; }
+        report("Ready to reopen");
+      } catch { report("Offline readiness unavailable"); }
+      finally { busy = false; }
+    };
+    void update();
+    const timer = window.setInterval(() => { void update(); }, 5000);
+    navigator.serviceWorker?.addEventListener("controllerchange", update);
+    return () => { alive = false; window.clearInterval(timer); navigator.serviceWorker?.removeEventListener("controllerchange", update); };
+  }, [user, accountId, authenticated, activeMembership]);
+  return <StatusRow label="Offline opening" value={value} tone={value === "Ready to reopen" ? "good" : "warning"} />;
 }
 
 export default function SyncStatusSheet() {
@@ -255,6 +308,7 @@ export default function SyncStatusSheet() {
         </section>
 
         <section className="system-status-grid">
+          <OfflineReopenStatus />
           <StatusRow
             label="Connection"
             value={

@@ -7,6 +7,11 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
  const [message,setMessage]=useState("");
  const patch=(v:Partial<PageLayout>)=>{setDraft(d=>({...d,...v}));setMessage("");};
  const geometry=pageDimensions(draft);
+ let validation="";
+ try{
+  const next=validatePageLayout(draft);
+  if(sectionColumns.some(n=>!columnsFit(next,n)))throw Error("An inserted section has too many columns for this paper.");
+ }catch(e){validation=e instanceof Error?e.message:"Invalid page layout.";}
  function apply(reset=false){
   try{
    const next=validatePageLayout(reset?defaults:draft);
@@ -16,7 +21,7 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
  }
  return <section className="docs-page-layout" aria-label="Page layout">
   <style>{css}</style>
-  <div className="docs-page-layout-head"><strong>Page layout</strong><button type="button" onClick={onClose} aria-label="Close page layout">×</button></div>
+
   <div className="docs-page-layout-grid">
    <div className="docs-page-settings">
     <div className="docs-layout-fields">
@@ -25,11 +30,11 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
      <label>Margins <select aria-label="Margin preset" value={draft.top===draft.right&&draft.top===draft.bottom&&draft.top===draft.left&&[12,18,25].includes(draft.top)?draft.top:"custom"} onChange={e=>{const n=Number(e.target.value);if(n)patch({top:n,right:n,bottom:n,left:n});}}><option value="12">Narrow (12 mm)</option><option value="18">Standard (18 mm)</option><option value="25">Wide (25 mm)</option><option value="custom" disabled>Custom</option></select></label>
     </div>
     <div className="docs-layout-fields four">{(["top","right","bottom","left"] as const).map(side=><label key={side}>{side[0].toUpperCase()+side.slice(1)} (mm)<input type="number" min={10} max={40} value={draft[side]} onChange={e=>patch({[side]:Number(e.target.value)})}/></label>)}</div>
-    <div className="docs-layout-fields"><label>Body columns<select value={draft.columns} onChange={e=>patch({columns:Number(e.target.value) as ColumnCount})}>{[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Column gap (mm)<input type="number" min={6} max={15} value={draft.gapMm} onChange={e=>patch({gapMm:Number(e.target.value)})}/></label></div>
+    <div className="docs-layout-fields"><label>Body columns<select value={draft.columns} onChange={e=>patch({columns:Number(e.target.value) as ColumnCount})}>{[1,2,3].map(n=><option key={n} value={n} disabled={!columnsFit(draft,n as ColumnCount)}>{n}</option>)}</select></label><label>Column gap (mm)<input type="number" min={6} max={15} value={draft.gapMm} onChange={e=>patch({gapMm:Number(e.target.value)})}/></label></div>
     <div className="docs-layout-fields"><label>Running header<select value={draft.header} onChange={e=>patch({header:e.target.value as PageLayout["header"]})}><option value="none">First-page heading only</option><option value="school">School and branch</option><option value="school_title">School, branch and title</option></select></label><label>Page numbers<select value={draft.pageNumbers} onChange={e=>patch({pageNumbers:e.target.value as PageLayout["pageNumbers"]})}><option value="none">None</option><option value="number">Page 1</option><option value="number_total">Page X of Y</option></select></label></div>
     <label>Watermark<select value={draft.showWatermark===false?"off":"on"} onChange={e=>patch({showWatermark:e.target.value==="on"})}><option value="on">Use branch watermark or logo</option><option value="off">No watermark</option></select></label>
     <label>Footer text<input value={draft.footerText} maxLength={120} onChange={e=>patch({footerText:e.target.value})}/></label>
-    <small>Applies to Word and Print / PDF. Overrides the paper size and page numbering from the examination template. The first-page school heading remains full width.</small>
+    <small>Applies to Word and Print / PDF. The school heading spans the full page; the body flows into columns. Open View → Print layout for the paginated result.</small>
    </div>
    <div className="docs-layout-preview" aria-label="Page geometry preview">
     <div className="docs-layout-sheet" style={{aspectRatio:geometry.widthMm+"/"+geometry.heightMm,padding:[draft.top/geometry.widthMm,draft.right/geometry.widthMm,draft.bottom/geometry.widthMm,draft.left/geometry.widthMm].map(n=>Math.max(0,n*100)+"%").join(" ")}}>
@@ -43,8 +48,8 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
     <small>{geometry.widthMm} × {geometry.heightMm} mm · {draft.columns} column{draft.columns===1?"":"s"}</small>
    </div>
   </div>
-  {message&&<div role="alert">{message}</div>}
-  <div className="docs-actions"><button type="button" onClick={()=>apply(true)}>Use template defaults</button><button type="button" className="docs-primary" onClick={()=>apply()}>Apply layout</button></div>
+  {(message||validation)&&<div role="alert">{message||validation}</div>}
+  <div className="docs-actions"><button type="button" onClick={()=>apply(true)}>Use template defaults</button><button type="button" className="docs-primary" disabled={!!validation} onClick={()=>apply()}>Apply layout</button></div>
  </section>;
 }
 const css=`

@@ -21,7 +21,6 @@ import {
   fetchRemoteAppVersion,
   getBundledAppVersion,
   rememberLoadedAppVersion,
-  shouldReloadForControllerChange,
   type AppVersionMetadata,
 } from "../lib/pwa/appVersion";
 
@@ -76,9 +75,6 @@ export default function AppUpdateManager() {
       null,
     );
 
-  const controllerChangeHandledRef =
-    useRef(false);
-
   const requestWorkerUpdate =
     useCallback(
       async (
@@ -105,14 +101,9 @@ export default function AppUpdateManager() {
 
         await registration.update();
 
-        const waiting =
-          registration.waiting;
-
-        if (waiting) {
-          waiting.postMessage({
-            type: "SKIP_WAITING",
-          });
-        }
+        // Never activate a new build underneath an active school portal.
+        // Natural activation occurs when every old app window/tab closes.
+        publishPwaUpdateReady(registration);
       },
       [],
     );
@@ -209,31 +200,11 @@ export default function AppUpdateManager() {
       return;
     }
 
-    const handleControllerChange =
-      () => {
-        if (
-          controllerChangeHandledRef
-            .current
-        ) {
-          return;
-        }
-
-        controllerChangeHandledRef
-          .current = true;
-
-        const buildId =
-          pendingBuildIdRef.current ||
-          "controller-change";
-
-        if (
-          shouldReloadForControllerChange(
-            buildId,
-          )
-        ) {
-          window.dispatchEvent(new Event("eleeveon:app-reloading"));
-      window.location.reload();
-        }
-      };
+    const handleControllerChange = () => {
+      // Initial control is expected after offline preparation. It does not
+      // require a document reload and must not interrupt unsaved work.
+      publishPwaUpdateReady();
+    };
 
     navigator.serviceWorker
       .addEventListener(

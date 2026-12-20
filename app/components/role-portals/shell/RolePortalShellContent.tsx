@@ -332,7 +332,6 @@ function RolePortalShellContent({
   const platformPortal = allowedRoles.every(role => appearanceScopeForRole(role) === "platform");
   useEffect(() => {
     let active = true;
-    setStartupPolicy(null);
     if (accountId && authenticated && sessionVerified && !platformPortal) {
       void resolveSyncPolicy(accountId, { forceRefresh: true }).then(policy => {
         if (active) setStartupPolicy(policy);
@@ -1530,6 +1529,8 @@ function RolePortalShellContent({
 
     let cancelled = false;
     const membership = selectedMembership;
+    // Revalidation/online reconnect must not unmount a previously prepared portal.
+    if (entryState.key === entryIdentity && entryState.state === "ready") return;
     setEntryState({ key: entryIdentity, state: "checking" });
     setEntryProgress({ stage: "checking-cache", title: platformPortal ? "Preparing platform workspace…" : "Preparing school identity…",
       detail: platformPortal ? "Checking authorized platform membership." : "Checking school, branch and appearance records for this workspace.", percent: 5 });
@@ -2109,7 +2110,7 @@ function RolePortalShellContent({
         }}
         error={firstDownloadFailed ? entryState.error || "Workspace preparation failed." : null}
         onRetry={() => setEntryRetry((value) => value + 1)}
-        onCancel={() => router.push("/select-role")}
+        onCancel={() => window.location.replace("/select-role")}
       />
     );
   }
@@ -2126,7 +2127,7 @@ function RolePortalShellContent({
             await appearanceContext.refresh();
           })(), "Workspace appearance retry").catch(error => console.warn("[portal] Appearance retry failed", error));
         }}
-        onCancel={() => router.push("/select-role")}
+        onCancel={() => window.location.replace("/select-role")}
       />
     );
   }

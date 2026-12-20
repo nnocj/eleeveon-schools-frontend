@@ -1,4 +1,4 @@
-import type {RichRun} from "./rich-document";
+import type {RichRun,RichTextBlock} from "./rich-document";
 import type {WakSelection} from "./wak1";
 
 /** Use UTF-16 offsets throughout: the rich model, native inputs and WAK
@@ -28,6 +28,15 @@ export function inlineSelection(root:HTMLElement):WakSelection|null{
  return {start:Math.min(a,b),end:Math.max(a,b)};
 }
 function pointAt(root:HTMLElement,requested:number):[Node,number]{
+ if(root.dataset.inlineFlow==="true"){
+  let offset=Math.max(0,Math.min(inlineText(root).length,requested));
+  const paragraphs=Array.from(root.children).filter((el):el is HTMLElement=>el.hasAttribute("data-inline-paragraph"));
+  for(let i=0;i<paragraphs.length;i++){
+   const el=paragraphs[i],len=inlineText(el).length;
+   if(offset<=len||i===paragraphs.length-1)return pointAt(el,offset);
+   offset-=len+1;
+  }
+ }
  const walker=root.ownerDocument.createTreeWalker(root,4); // SHOW_TEXT
  let left=Math.max(0,Math.min(inlineText(root).length,requested)),node:Node|null,last:Node|null=null;
  while((node=walker.nextNode())){
@@ -45,7 +54,7 @@ export function setInlineSelection(root:HTMLElement,range:WakSelection){
 /** Presentation is derived exclusively from validated rich runs. Preserve a
  * focused caret/selection across formatting, controlled updates and undo. */
 export function paintInlineRuns(root:HTMLElement,runs:readonly RichRun[],force=false){
- const signature=JSON.stringify(runs),expected=runs.map(r=>r.text).join("");
+ const signature="runs:"+JSON.stringify(runs),expected=runs.map(r=>r.text).join("");
  if(!force&&root.dataset.inlineSignature===signature&&inlineText(root)===expected)return false;
  const saved=inlineSelection(root);
  const fragment=root.ownerDocument.createDocumentFragment();
@@ -58,7 +67,7 @@ export function paintInlineRuns(root:HTMLElement,runs:readonly RichRun[],force=f
  // A presentational trailing <br> keeps the caret on the final soft line.
  // It contributes no textContent and never enters the rich document model.
  if(expected.endsWith("\n")){const tail=root.ownerDocument.createElement("br");tail.setAttribute("aria-hidden","true");tail.dataset.inlineTail="true";fragment.append(tail);}
- root.replaceChildren(fragment);root.dataset.inlineSignature=signature;root.dataset.inlineEmpty=String(expected.length===0);
+ delete root.dataset.inlineFlow;root.replaceChildren(fragment);root.dataset.inlineSignature=signature;root.dataset.inlineEmpty=String(expected.length===0);
  if(saved&&root.ownerDocument.activeElement===root)setInlineSelection(root,saved);
  return true;
 }
@@ -71,4 +80,35 @@ export function inlineOffsetAtPoint(root:HTMLElement,x:number,y:number):number|n
  if(p&&root.contains(p.offsetNode))return pointOffset(root,p.offsetNode,p.offset);
  const r=doc.caretRangeFromPoint?.(x,y);
  return r&&root.contains(r.startContainer)?pointOffset(root,r.startContainer,r.startOffset):null;
+}
+
+
+/** Render paragraph boundaries without putting list markers in the editable
+ * text. Hidden separators participate in UTF-16 offset mapping and clipboard
+ * text, but never in the visual layout or caret placement. */
+export function paintInlineParagraphs(root:HTMLElement,blocks:readonly RichTextBlock[]){
+ const signature="flow:"+JSON.stringify(blocks),expected=blocks.map(b=>b.runs.map(r=>r.text).join("")).join("\n");
+ if(root.dataset.inlineSignature===signature&&inlineText(root)===expected)return false;
+ const saved=inlineSelection(root),doc=root.ownerDocument,fragment=doc.createDocumentFragment();
+ let number=0;
+ blocks.forEach((b,i)=>{
+  if(i){const separator=doc.createElement("span");separator.dataset.inlineSeparator="true";separator.hidden=true;separator.contentEditable="false";separator.setAttribute("aria-hidden","true");separator.textContent="\n";fragment.append(separator);}
+  const p=doc.createElement("div");p.dataset.inlineParagraph=b.id;p.className="wak-flow-paragraph";
+  const marker=b.style==="numbered"?String(++number)+".":b.style==="bullet"?"•":"";
+  if(b.style!=="numbered")number=0;
+  if(marker)p.dataset.inlineMarker=marker;
+  p.style.textAlign=b.align;p.style.lineHeight=String(b.paragraph?.line??1.45);
+  p.style.fontSize=b.style==="heading1"?"20px":b.style==="heading2"?"17px":b.style==="heading3"?"15px":"13px";
+  p.style.setProperty("--wak-flow-size",p.style.fontSize);
+  p.style.fontWeight=b.style.startsWith("heading")?"700":"400";
+  p.style.paddingInlineStart=(b.paragraph?.indent??0)+"pt";p.style.setProperty("--wak-flow-indent",(b.paragraph?.indent??0)+"pt");
+  if(!marker)p.style.textIndent=(b.paragraph?.firstLine??0)+"pt";
+  p.style.marginTop=(b.paragraph?.before??0)+"pt";p.style.marginBottom=(b.paragraph?.after??0)+"pt";
+  paintInlineRuns(p,b.runs);
+  if(!inlineText(p))p.append(doc.createElement("br"));
+  fragment.append(p);
+ });
+ root.replaceChildren(fragment);root.dataset.inlineFlow="true";root.dataset.inlineSignature=signature;root.dataset.inlineEmpty="false";
+ if(saved&&doc.activeElement===root)setInlineSelection(root,saved);
+ return true;
 }

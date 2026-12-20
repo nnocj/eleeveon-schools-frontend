@@ -2,31 +2,32 @@
 
 import { useEffect } from "react";
 
-/**
- * Register the existing next-pwa-generated /sw.js on every browser entry.
- * The registration is not tied to Dexie readiness, login or network calls.
- * No skipWaiting, cache deletion, database reset or automatic reload.
- */
+/** Same root-scoped worker for ordinary browser tabs and installed PWAs. */
 export default function ServiceWorkerRegistration() {
   useEffect(() => {
     if (process.env.NODE_ENV === "development") return;
     if (!("serviceWorker" in navigator)) return;
     let cancelled = false;
+    let running = false;
     const register = async () => {
+      if (cancelled || running || !navigator.onLine) return;
+      running = true;
       try {
-        const existing = await navigator.serviceWorker.getRegistration("/");
-        if (cancelled || existing) return;
-        if (navigator.onLine === false) return;
-        await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        const registration = await navigator.serviceWorker.register("/sw.js", {
+          scope: "/", updateViaCache: "none",
+        });
+        if (cancelled) return;
+        // Do not reload or activate a waiting worker in a live school portal.
+        // The browser activates it after all old clients close.
+        if (registration.active && !registration.installing && !registration.waiting)
+          await registration.update();
       } catch (error) {
-        // A missing worker must not prevent the school portal from rendering.
-        console.warn("[eleeveon:pwa] Service worker registration unavailable", error);
-      }
+        console.warn("[eleeveon:pwa] Service worker preparation unavailable", error);
+      } finally { running = false; }
     };
     void register();
-    const onOnline = () => { void register(); };
-    window.addEventListener("online", onOnline);
-    return () => { cancelled = true; window.removeEventListener("online", onOnline); };
+    window.addEventListener("online", register);
+    return () => { cancelled = true; window.removeEventListener("online", register); };
   }, []);
   return null;
 }

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAccount } from "../context/account-context";
 import { useActiveMembership } from "../context/active-membership-context";
+import { setStoredActiveMembership } from "../lib/auth/activeMembership";
 import { resolveSavedLaunch } from "../lib/offline/launchResolver";
 import OfflineLaunchScreen from "../components/offline/OfflineLaunchScreen";
 
@@ -31,6 +32,7 @@ export default function LaunchPage() {
     let next = "/login";
     if (authenticated && user && accountId) {
       const choice = resolveSavedLaunch({ accountId, user, account, verifiedOffline: offline });
+      if (choice) setStoredActiveMembership(choice.membership);
       next = choice?.route || "/select-role";
     }
     setDestination(next);

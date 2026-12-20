@@ -1,3 +1,4 @@
+import {makePaginatedPrint,PAGINATED_PRINT_CSS} from "./paginated-print";
 import {legacyPageLayout,validatePageLayout,pageDimensions,columnsFit,type PageLayout,type ColumnCount} from "./page-layout";
 import { TEST_TYPES } from "./document-model";
 import { materialSummary, type MaterialInfo } from "./material-model";
@@ -41,7 +42,6 @@ export function effectivePageLayout(source:DocumentExportContent):PageLayout{
 }
 function activePageLayout(source:DocumentExportContent){
  const breaks=[source.richContent,...(source.questionSet?.sections.flatMap(s=>s.questions.map(q=>q.prompt))??[]),...(source.lessonPlan?.sections.map(s=>s.content)??[])].flatMap(d=>d?.blocks.filter((b):b is RichLayoutBreak=>b.type==="layout_break")??[]);
- if(!source.pageLayout&&!breaks.length)return undefined;
  const page=effectivePageLayout(source);
  if(breaks.some(b=>b.kind==="section"&&!columnsFit(page,b.columns)))throw Error("A section has columns too narrow for this paper.");
  return page;
@@ -146,7 +146,7 @@ function wordDrawingShape(o:DrawingObject,index:number,scale:number,addImage:(da
  return '<wps:wsp><wps:cNvPr id="'+index+'" name="Drawing object '+index+'"/><wps:cNvSpPr'+(o.kind==="text"?' txBox="1"':"")+'/><wps:spPr>'+xfrm+geom+fill(linear?"none":o.fill)+'<a:ln w="'+o.strokeWidth*u+'" cap="rnd">'+fill(o.kind==="text"||o.strokeWidth===0?"none":o.stroke)+'<a:round/></a:ln></wps:spPr>'+label+'<wps:bodyPr lIns="28575" rIns="0" tIns="28575" bIns="0" wrap="none" anchor="t"/></wps:wsp>';
 }
 function wordDrawingGroup(b:RichDrawingBlock,id:number,format:WordFormat,addImage:(data:string)=>{n:number;relId:string;filename:string}):string{
- const scale=Math.min(9525,Math.min(5500000,(format.width??9300)*635)/b.width,4800000/b.height),cx=Math.round(b.width*scale),cy=Math.round(b.height*scale),w=b.width*9525,h=b.height*9525;
+ const scale=Math.min(9525,(format.width??9300)*635/b.width,Math.min(5400000,Math.max(720000,(format.flow?.height()??13000)*635-540000))/b.height),cx=Math.round(b.width*scale),cy=Math.round(b.height*scale),w=b.width*9525,h=b.height*9525;
  const group='<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/><a:chOff x="0" y="0"/><a:chExt cx="'+w+'" cy="'+h+'"/></a:xfrm></wpg:grpSpPr>'+b.objects.map((o,i)=>wordDrawingShape(o,id*1000+i+100,scale,addImage)).join("")+'</wpg:wgp>';
  return '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+id+'" name="Drawing '+id+'" descr="'+escapeDocumentXml(b.caption||"Editable drawing")+'"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">'+group+'</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'+(b.caption?paragraph(b.caption,{center:true,size:20}):"");
 }
@@ -167,10 +167,11 @@ function richWordBody(content:RichDocument,startImageNo=0,format:WordFormat={}):
   if(b.type==="layout_break")return format.flow?.breakFor(b)??PAGE_BREAK;
   const currentWidth=format.flow?.width()??format.width;
   if(b.type==="table"){
-   const tableWidth=currentWidth??9300,width=Math.floor(tableWidth/b.rows[0].length);
-   const grid=b.rows[0].map(()=>'<w:gridCol w:w="'+width+'"/>').join("");
-   const rows=b.rows.map((row,i)=>'<w:tr>'+(b.header&&i===0?'<w:trPr><w:tblHeader/></w:trPr>':"")+row.map(cell=>'<w:tc><w:tcPr><w:tcW w:w="'+width+'" w:type="dxa"/>'+(b.header&&i===0?'<w:shd w:fill="E9EDF3"/>':"")+'</w:tcPr>'+paragraph(cell,{bold:b.header&&i===0,after:30,size:format.bodySize,compact:format.compact})+'</w:tc>').join("")+'</w:tr>').join("");
-   return '<w:tbl><w:tblPr><w:tblW w:w="'+tableWidth+'" w:type="dxa"/><w:tblBorders>'+["top","left","bottom","right","insideH","insideV"].map(side=>'<w:'+side+' w:val="single" w:sz="4" w:color="AAB3BE"/>').join("")+'</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+grid+'</w:tblGrid>'+rows+'</w:tbl>'+paragraph("");
+   const tableWidth=currentWidth??9300,count=b.rows[0].length;
+   const widths=b.rows[0].map((_,i)=>Math.floor(tableWidth/count)+(i<tableWidth%count?1:0));
+   const grid=widths.map(width=>'<w:gridCol w:w="'+width+'"/>').join("");
+   const rows=b.rows.map((row,i)=>'<w:tr><w:trPr><w:trHeight w:val="400" w:hRule="atLeast"/>'+(b.header&&i===0?'<w:tblHeader/>':"")+'</w:trPr>'+row.map((cell,j)=>'<w:tc><w:tcPr><w:tcW w:w="'+widths[j]+'" w:type="dxa"/>'+(b.header&&i===0?'<w:shd w:fill="E9EDF3"/>':"")+'<w:vAlign w:val="top"/></w:tcPr>'+paragraph(cell,{bold:b.header&&i===0,after:30,size:format.bodySize,compact:format.compact})+'</w:tc>').join("")+'</w:tr>').join("");
+   return '<w:tbl><w:tblPr><w:tblW w:w="'+tableWidth+'" w:type="dxa"/><w:tblBorders>'+["top","left","bottom","right","insideH","insideV"].map(side=>'<w:'+side+' w:val="single" w:sz="4" w:color="AAB3BE"/>').join("")+'</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar>'+["top","left","bottom","right"].map(side=>'<w:'+side+' w:w="70" w:type="dxa"/>').join("")+'</w:tblCellMar></w:tblPr><w:tblGrid>'+grid+'</w:tblGrid>'+rows+'</w:tbl>'+paragraph("");
   }
   if(b.type==="equation"){
    const mathRun=(v:string)=>'<m:r><m:t xml:space="preserve">'+escapeDocumentXml(v)+'</m:t></m:r>';
@@ -180,8 +181,8 @@ function richWordBody(content:RichDocument,startImageNo=0,format:WordFormat={}):
   if(b.type==="math")return '<w:p><w:pPr><w:spacing w:after="80"/><w:jc w:val="center"/></w:pPr><m:oMath>'+mathOfficeXml(b.formula,escapeDocumentXml)+'</m:oMath></w:p>';
   if(b.type==="drawing")return wordDrawingGroup(b,++drawingIds.next,{...format,width:currentWidth},addImage);
   const {n,relId,filename}=addImage(b.data),docId=++drawingIds.next;
-  const display=imageDisplayDimensions(b),widthLimit=format.logo?840000:Math.min(5500000,(currentWidth??9300)*635);
-  const scale=Math.min(b.layout?Infinity:9525,widthLimit*(b.layout?.widthPercent??100)/100/display.width,(format.logo?840000:4800000)/display.height),cx=Math.round(display.width*scale),cy=Math.round(display.height*scale);
+  const display=imageDisplayDimensions(b),widthLimit=format.logo?840000:(currentWidth??9300)*635;
+  const scale=Math.min(b.layout?Infinity:9525,widthLimit*(b.layout?.widthPercent??100)/100/display.width,(format.logo?840000:Math.min(5400000,Math.max(720000,(format.flow?.height()??13000)*635-540000)))/display.height),cx=Math.round(display.width*scale),cy=Math.round(display.height*scale);
   const iw=Math.round(b.width*scale),ih=Math.round(b.height*scale),rotation=b.layout?.rotation??0,align=b.layout?.align??"center";
   const desc=escapeDocumentXml(b.caption||"Document illustration");
   return '<w:p><w:pPr><w:jc w:val="'+align+'"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+docId+'" name="Picture '+n+'" descr="'+desc+'"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+n+'" name="'+filename+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+relId+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm'+(rotation?' rot="'+rotation*60000+'"':"")+'><a:off x="'+Math.round((cx-iw)/2)+'" y="'+Math.round((cy-ih)/2)+'"/><a:ext cx="'+iw+'" cy="'+ih+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'+(b.caption?paragraph(b.caption,{center:true,size:20}):"");
@@ -193,7 +194,7 @@ function answerRule():string{
 }
 const PAGE_BREAK='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
 const COLUMN_BREAK='<w:p><w:r><w:br w:type="column"/></w:r></w:p>';
-type WordPageFlow={width:()=>number;section:(columns:ColumnCount,start:"continuous"|"next_page")=>string;breakFor:(b:RichLayoutBreak)=>string;finish:()=>string};
+type WordPageFlow={width:()=>number;height:()=>number;section:(columns:ColumnCount,start:"continuous"|"next_page")=>string;breakFor:(b:RichLayoutBreak)=>string;finish:()=>string};
 function wordPageFlow(layout:PageLayout,header:boolean,footer:boolean):WordPageFlow{
  const d=pageDimensions(layout);let columns:ColumnCount=1,start:"continuous"|"next_page"="next_page";
  const finish=()=>'<w:sectPr>'+(header?'<w:headerReference w:type="default" r:id="rIdHeader"/>':"")+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+'<w:type w:val="'+(start==="next_page"?"nextPage":"continuous")+'"/><w:pgSz w:w="'+d.width+'" w:h="'+d.height+'"'+(layout.orientation==="landscape"?' w:orient="landscape"':"")+'/><w:pgMar w:top="'+d.top+'" w:right="'+d.right+'" w:bottom="'+d.bottom+'" w:left="'+d.left+'" w:header="'+d.runningDistance+'" w:footer="'+d.runningDistance+'" w:gutter="0"/><w:cols w:num="'+columns+'" w:space="'+d.gap+'"/></w:sectPr>';
@@ -201,7 +202,7 @@ function wordPageFlow(layout:PageLayout,header:boolean,footer:boolean):WordPageF
   if(!columnsFit(layout,next))throw Error("A section has columns too narrow for this paper.");
   const end='<w:p><w:pPr>'+finish()+'</w:pPr></w:p>';columns=next;start=nextStart;return end;
  };
- return {width:()=>pageDimensions(layout,columns).columnWidth,section,finish,breakFor:b=>b.kind==="section"?section(b.columns,b.start):b.kind==="column"&&columns>1?COLUMN_BREAK:PAGE_BREAK};
+ return {width:()=>pageDimensions(layout,columns).columnWidth,height:()=>d.height-d.top-d.bottom,section,finish,breakFor:b=>b.kind==="section"?section(b.columns,b.start):b.kind==="column"&&columns>1?COLUMN_BREAK:PAGE_BREAK};
 }
 function groupedWordBody(groups:ReturnType<typeof questionExportGroups>,layout:ExamLayout|undefined,accent:string,startImageNo=0,lists?:WordLists,flow?:WordPageFlow){
  const parts:BinaryPart[]=[],xml:string[]=[],rels:string[]=[];
@@ -246,18 +247,18 @@ export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
  const groups=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):undefined;
  const lists:WordLists={next:0,instances:[]};
  const startBody=flow&&page&&page.columns>1?flow.section(page.columns,"continuous"):"";
- const rich=groups?groupedWordBody(groups,layout,accent.slice(1),premium?.parts.length??0,lists,flow):source.richContent?richWordBody(source.richContent,premium?.parts.length??0,layout?{flow,lists,bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent.slice(1) }:{flow,lists}):undefined;
- const body=rich?.xml??source.body.replace(/\r\n?/g,"\n").split("\n").map(v=>paragraph(v)).join("");
+ const rich=groups?groupedWordBody(groups,layout,accent.slice(1),premium?.parts.length??0,lists,flow):source.richContent?richWordBody(source.richContent,premium?.parts.length??0,layout?{flow,lists,bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent.slice(1),compact:layout.template==="compact_print" }:{flow,lists}):undefined;
+ const body=rich?.xml??source.body.replace(/\r\n?/g,"\n").split("\n").map(v=>paragraph(v,{size:layout?layout.fontSize*2:22,compact:layout?.template==="compact_print"})).join("");
  const resource=source.url?paragraph("Resource: "+source.url,{size:20}):"";
  const dimensions=layout?examDimensions(layout):{width:11906,height:16838,margin:1134};
  const namespaces=' xmlns:w="'+mainNamespace+'" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
  const word=declaration+'<w:document'+namespaces+'><w:body>'+header+startBody+body+resource+
  (flow?flow.finish():'<w:sectPr>'+(hasHeader?'<w:headerReference w:type="default" r:id="rIdHeader"/>':"")+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+'<w:pgSz w:w="'+dimensions.width+'" w:h="'+dimensions.height+'"/><w:pgMar w:top="'+dimensions.margin+'" w:right="'+dimensions.margin+'" w:bottom="'+dimensions.margin+'" w:left="'+dimensions.margin+'" w:header="480" w:footer="480" w:gutter="0"/></w:sectPr>')+'</w:body></w:document>';
  const images=[...(premium?.parts??[]),...(rich?.parts??[])];
- const types=declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+((images.length||watermark)?'<Default Extension="jpeg" ContentType="image/jpeg"/>':"")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+(lists.instances.length?'<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>':"")+(hasHeader?'<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>':"")+(footer?'<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+'</Types>';
+ const types=declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+((images.length||watermark)?'<Default Extension="jpeg" ContentType="image/jpeg"/>':"")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'+(lists.instances.length?'<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>':"")+(hasHeader?'<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>':"")+(footer?'<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+'</Types>';
  const relationships=declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
- const parts:BinaryPart[]=[{name:"[Content_Types].xml",content:types},{name:"_rels/.rels",content:relationships},{name:"word/document.xml",content:word}];
- if(images.length||footer||hasHeader||lists.instances.length)parts.push({name:"word/_rels/document.xml.rels",content:declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+(premium?.imageRels??"")+(rich?.imageRels??"")+(lists.instances.length?'<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>':"")+(hasHeader?'<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>':"")+(footer?'<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>':"")+'</Relationships>'},...images);
+ const parts:BinaryPart[]=[{name:"[Content_Types].xml",content:types},{name:"_rels/.rels",content:relationships},{name:"word/document.xml",content:word},{name:"word/settings.xml",content:declaration+'<w:settings xmlns:w="'+mainNamespace+'"><w:updateFields w:val="true"/></w:settings>'}];
+ parts.push({name:"word/_rels/document.xml.rels",content:declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+'<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'+(premium?.imageRels??"")+(rich?.imageRels??"")+(lists.instances.length?'<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>':"")+(hasHeader?'<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>':"")+(footer?'<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>':"")+'</Relationships>'},...images);
  if(lists.instances.length)parts.push({name:"word/numbering.xml",content:wordNumbering(lists)});
  if(hasHeader){
   let mark="";
@@ -320,17 +321,17 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  h1{font-size:18pt;line-height:1.25;margin:7px 0;overflow-wrap:anywhere}
  .school{font-size:16pt;font-weight:700;margin:0 0 4px;overflow-wrap:anywhere}
  .context{font-size:10.5pt;margin:5px 0;overflow-wrap:anywhere}
- .body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11pt;line-height:1.5}
- .rich-print-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;margin:0 0 6pt;font-size:11pt}
- h2.rich-print-text{font-size:16pt}h3.rich-print-text{font-size:14pt}h4.rich-print-text{font-size:12pt}
- .rich-print-table{border-collapse:collapse;table-layout:fixed;width:100%;margin:6pt 0;font-size:10pt}.rich-print-table th,.rich-print-table td{border:1px solid #aab3be;padding:5pt;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}.rich-print-table th{background:#e9edf3}
+ .body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11pt;line-height:1.15}
+ .rich-print-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.15;margin:0 0 4.5pt;font-size:11pt}
+ h2.rich-print-text{font-size:16pt}h3.rich-print-text{font-size:14pt}h4.rich-print-text{font-size:12pt}h2.rich-print-text,h3.rich-print-text,h4.rich-print-text{margin-bottom:6pt;break-after:avoid}
+ .rich-print-table{border-collapse:collapse;table-layout:fixed;width:100%;margin:6pt 0;font-size:10pt}.rich-print-table th,.rich-print-table td{border:1px solid #aab3be;padding:4pt;height:20pt;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}.rich-print-table th{background:#e9edf3}
  .rich-print-math{text-align:center;margin:8pt 0;font-family:"Cambria Math",Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;break-inside:avoid}
  .rich-print-fraction{display:inline-flex;flex-direction:column;max-width:100%;text-align:center}.rich-print-fraction span{padding:1pt 5pt}.rich-print-fraction span:first-child{border-bottom:1px solid currentColor}
  .rich-print-image{text-align:center;margin:8pt 0;break-inside:avoid}.rich-print-image img{display:block;max-width:100%;max-height:150mm;width:auto;height:auto;margin:auto}.rich-print-image figcaption{font-size:10pt}
- .exam-paper{--accent:${layout?examAccent(layout,source.examBranding?.primaryColor):"#25364C"};--body-size:${layout?.fontSize??11}pt}.exam-paper .rich-print-text{font-size:var(--body-size)}.exam-paper h2.rich-print-text{font-size:calc(var(--body-size) + 3pt);color:var(--accent);break-after:avoid}.exam-paper h3.rich-print-text,.exam-paper h4.rich-print-text{font-size:calc(var(--body-size) + 1pt);break-after:avoid}
+ .exam-paper{--accent:${layout?examAccent(layout,source.examBranding?.primaryColor):"#25364C"};--body-size:${layout?.fontSize??11}pt}.exam-paper .rich-print-text{font-size:var(--body-size)}.exam-paper h2.rich-print-text{font-size:calc(var(--body-size) + 5pt);color:var(--accent);break-after:avoid}.exam-paper h3.rich-print-text{font-size:calc(var(--body-size) + 3pt);break-after:avoid}.exam-paper h4.rich-print-text{font-size:calc(var(--body-size) + 1pt);break-after:avoid}.exam-paper .body{font-size:var(--body-size)}
  .exam-paper header{border-bottom:0;padding-bottom:0}.exam-paper .exam-heading{display:flex;gap:10pt;align-items:center;justify-content:flex-start}.exam-paper.classic_formal .exam-heading{flex-direction:column;text-align:center}.exam-paper .exam-school{font-size:19pt;color:var(--accent);font-weight:800;margin:0 0 3pt}.exam-paper .exam-details{font-size:9pt;margin:3pt 0}.exam-paper .exam-logo{width:20mm;height:20mm;object-fit:contain;flex-shrink:0}.exam-paper .exam-heading>div{min-width:0}.exam-paper.modern_clean header,.exam-paper.compact_print header,.exam-paper.letterhead_premium header{text-align:left}
  .exam-paper h1{color:var(--accent);border-bottom:2px solid var(--accent);padding:6pt 0 8pt;margin:7pt 0}.exam-paper.letterhead_premium h1{text-align:center}.exam-paper.letterhead_premium.colour h1{background:var(--accent);color:#fff;padding:8pt;border:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.exam-paper.letterhead_premium .context{text-align:center}
- .exam-paper.compact_print .exam-school{font-size:14pt}.exam-paper.compact_print .exam-logo{width:14mm;height:14mm}.exam-paper.compact_print .rich-print-text{line-height:1.25;margin-bottom:3pt}
+ .exam-paper.compact_print .exam-school{font-size:14pt}.exam-paper.compact_print .exam-logo{width:14mm;height:14mm}.exam-paper.compact_print .rich-print-text{line-height:1;margin-bottom:2pt}
  .exam-candidates{display:grid;gap:7pt;border:1px solid #9ca3af;padding:8pt;margin:8pt 0 12pt;font-size:10pt;text-align:left}.exam-candidates div{display:flex;gap:8pt;align-items:baseline}.exam-candidates span:last-child{flex:1;border-bottom:1px solid #555;min-height:12pt}
  .exam-confidential{font-size:10pt;font-weight:800;text-align:center;color:var(--accent);border:1px solid var(--accent);padding:5pt;margin:8pt 0}
  .exam-answer-line{height:7mm;border-bottom:1px solid #9ca3af;break-inside:avoid}.exam-group{margin-bottom:5pt}.exam-group.question>.rich-print-text:first-child{break-after:avoid}.exam-break{break-before:page;page-break-before:always}
@@ -343,11 +344,14 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  @media screen and (max-width:600px){${page?"":"main{padding:9mm;min-height:0;margin:0}"} .toolbar{left:0;width:100vw;flex-wrap:wrap;justify-content:flex-start}}
  @media print{body{background:#fff;color:#000}.toolbar{display:none}main{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}header{break-inside:avoid}.rich-print-table thead{display:table-header-group}.rich-print-table tr{break-inside:avoid}.rich-print-table{break-inside:auto}}
  `;
+ style.textContent+=PAGINATED_PRINT_CSS;
  doc.head.appendChild(style);
+ const pageStyle=doc.createElement("style");doc.head.appendChild(pageStyle);
  const toolbar=doc.createElement("div");toolbar.className="toolbar";
- const print=doc.createElement("button");print.type="button";print.className="primary";print.textContent="Print / Save as PDF";print.onclick=()=>preview.print();
+ const print=doc.createElement("button");print.type="button";print.className="primary";print.textContent="Print / Save as PDF";print.onclick=()=>preview.print();print.disabled=true;
  const close=doc.createElement("button");close.type="button";close.textContent="Close";close.onclick=()=>preview.close();
- toolbar.append(print,close);
+ const status=doc.createElement("span");status.className="page-status";status.setAttribute("role","status");status.textContent="Preparing print layout…";
+ toolbar.append(status,print,close);
  const sheet=doc.createElement("main"),head=doc.createElement("header");
  const watermark=examWatermark(source.examBranding,source.pageLayout?.showWatermark!==false);
  if(watermark){const img=doc.createElement("img");img.className="document-watermark";img.alt="";img.src=watermark.data;sheet.appendChild(img);}
@@ -407,7 +411,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
      // the marker, and allows normal browser page/column fragmentation.
      p.style.paddingLeft="18pt";p.style.textIndent="-18pt";
      const label=doc.createElement("span");label.style.display="inline-block";label.style.width="18pt";label.style.textIndent="0";label.style.textAlign="left";label.style.whiteSpace="nowrap";
-     label.textContent=marker;p.appendChild(label);
+     label.textContent=marker;label.dataset.printListMarker="true";p.appendChild(label);
     }
     for(const run of block.runs){
      const span=doc.createElement("span");span.textContent=run.text;
@@ -433,7 +437,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
    if(block.type==="table"){
     const table=doc.createElement("table");table.className="rich-print-table";
     const thead=block.header?doc.createElement("thead"):undefined,tbody=doc.createElement("tbody");
-    block.rows.forEach((row,i)=>{const tr=doc.createElement("tr");row.forEach(cell=>{const td=doc.createElement(block.header&&i===0?"th":"td");td.textContent=cell;tr.appendChild(td);});if(thead&&i===0)thead.appendChild(tr);else tbody.appendChild(tr);});
+    block.rows.forEach((row,i)=>{const tr=doc.createElement("tr");row.forEach(cell=>{const td=doc.createElement(block.header&&i===0?"th":"td");if(block.header&&i===0)td.setAttribute("scope","col");td.textContent=cell;tr.appendChild(td);});if(thead&&i===0)thead.appendChild(tr);else tbody.appendChild(tr);});
     if(thead)table.appendChild(thead);table.appendChild(tbody);target.appendChild(table);continue;
    }
    if(block.type==="equation"){
@@ -444,7 +448,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
    }
    if(block.type==="math"){const math=doc.createElement("div");math.className="rich-print-math";math.appendChild(createMathElement(doc,block.formula));target.appendChild(math);continue;}
    const figure=doc.createElement("figure");figure.className="rich-print-image";const img=doc.createElement("img");img.src=block.type==="drawing"?drawingSvgDataUrl(block):imageLayoutDataUrl(block);img.alt=block.caption||(block.type==="drawing"?"Drawing":"Document illustration");const dims=block.type==="drawing"?block:imageDisplayDimensions(block);img.width=dims.width;img.height=dims.height;
-   if(block.type==="drawing"){img.style.width="100%";img.style.maxHeight="none";}
+   if(block.type==="drawing"){img.style.width=block.width+"px";img.style.maxWidth="100%";}
    else if(block.layout){img.style.width=block.layout.widthPercent+"%";img.style.marginLeft=block.layout.align==="left"?"0":"auto";img.style.marginRight=block.layout.align==="right"?"0":"auto";}
    figure.appendChild(img);
    if(block.caption)add(figure,"figcaption",block.caption);target.appendChild(figure);
@@ -458,15 +462,33 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  if(page&&(page.footerText||page.pageNumbers!=="none"))add(sheet,"div",[page.footerText,page.pageNumbers!=="none"?"Page numbers in print preview":""].filter(Boolean).join(" · "),"preview-running");
  doc.body.replaceChildren(toolbar,sheet);
  preview.focus();
- // Preview remains usable if the browser suppresses an automatic print dialog.
+ // Measure at actual paper width after fonts/images resolve. Both screen
+ // and PDF print the same page tree; never mutate the document being edited.
  const images=Array.from(doc.querySelectorAll("img"));
- const printWhenReady=()=>{if(!preview.closed)try{preview.print();}catch{/* Use the visible Print / Save as PDF button. */}};
- if(autoPrint){
-  // Some older/mobile engines have no decode() and a damaged image can
-  // otherwise block printing indefinitely. A bounded wait keeps the preview useful.
-  let timer:ReturnType<typeof setTimeout>|undefined;
-  const pending=Promise.all([...(doc.fonts?.ready?[doc.fonts.ready.catch(()=>{})]:[]),...images.map(img=>typeof img.decode==="function"?Promise.resolve().then(()=>img.decode()).catch(()=>{}):Promise.resolve())]);
-  const timeout=new Promise<void>(resolve=>{timer=setTimeout(resolve,2500);});
-  void Promise.race([pending,timeout]).then(()=>{if(timer!==undefined)clearTimeout(timer);if(!preview.closed)printWhenReady();});
- }
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ const pending=Promise.all([...(doc.fonts?.ready?[doc.fonts.ready.catch(()=>{})]:[]),...images.map(img=>typeof img.decode==="function"?Promise.resolve().then(()=>img.decode()).catch(()=>{}):Promise.resolve())]);
+ const timeout=new Promise<void>(resolve=>{timer=setTimeout(resolve,2500);});
+ void Promise.race([pending,timeout]).then(()=>{
+  if(timer!==undefined)clearTimeout(timer);
+  if(preview.closed)return;
+  try{
+   const result=makePaginatedPrint(sheet,page,page.header==="none"?"":runningHeader(source,page));
+   pageStyle.textContent="@page{size:"+geometry!.widthMm+"mm "+geometry!.heightMm+"mm;margin:0;@top-center{content:none}@bottom-center{content:none}}";
+   sheet.remove();result.setZoom(true);
+   status.textContent=page.paperSize+" · "+page.orientation+" · "+result.pages.length+" page"+(result.pages.length===1?"":"s");
+   const zoom=doc.createElement("button");zoom.type="button";zoom.textContent="Actual size";let fit=true;
+   zoom.onclick=()=>{fit=!fit;result.setZoom(fit);zoom.textContent=fit?"Actual size":"Fit width";};
+   const nav=doc.createElement("input");nav.type="number";nav.min="1";nav.max=String(result.pages.length);nav.value="1";nav.setAttribute("aria-label","Go to page");
+   const go=doc.createElement("button");go.type="button";go.textContent="Go";go.onclick=()=>{const n=Math.max(1,Math.min(result.pages.length,Math.trunc(Number(nav.value))||1));nav.value=String(n);result.goTo(n);};
+   nav.onkeydown=e=>{if(e.key==="Enter")go.click();};
+   toolbar.insertBefore(zoom,print);toolbar.insertBefore(nav,print);toolbar.insertBefore(go,print);
+   preview.addEventListener("pagehide",result.dispose,{once:true});
+  }catch{
+   // Oversized equations, unbreakable rows, missing fonts or browser
+   // geometry quirks use the unchanged native flow. No clipping or loss.
+   status.textContent="Continuous preview · use browser print preview for page layout";
+  }
+  print.disabled=false;
+  if(autoPrint)try{preview.print();}catch{/* Visible print button remains available. */}
+ });
 }

@@ -297,6 +297,7 @@ export default function LoginPage() {
     }
     const saved = resolveSavedLaunch({ accountId: restoredAccount.accountId,
       user: restoredAccount.user, account: restoredAccount.account, verifiedOffline: restoredAccount.offline });
+    if (saved) setStoredActiveMembership(saved.membership);
     window.location.replace(saved?.route || "/select-role");
   }, [restoredAccount.authenticated, restoredAccount.offline, restoredAccount.user,
       restoredAccount.accountId, restoredAccount.account]);

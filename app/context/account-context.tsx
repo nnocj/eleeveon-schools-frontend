@@ -30,6 +30,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -141,32 +142,20 @@ async function verifiedIndependentOfflineUser(user: AccountUser | null, accountI
       expectedUserId: user.id, expectedAccountId: accountId, trustedSigningKeys: keys,
     });
     if (!grant) return null;
-    const membership = collectUserMemberships(user).find(m =>
-      m.id === grant.membershipId && m.active !== false && m.isActive !== false &&
-      m.disabled !== true && m.isDeleted !== true &&
-      (!m.accountId || m.accountId === grant.accountId) &&
-      (m.role === grant.role || (grant.role === "owner" && ["owner", "super_admin"].includes(String(m.role)))) &&
-      (m.schoolId || null) === (grant.schoolId || null) &&
-      (m.branchId || m.schoolBranchId || null) === (grant.branchId || null) &&
-      (m.teacherId || null) === (grant.teacherId || null)
-    );
-    if (!membership) return null;
+    // The signed grant, rather than a possibly stale/missing cached membership,
+    // supplies the exact identity and scope. No unsigned membership can add access.
     const authorizedMembership: UserMembership = {
-      ...membership, id: grant.membershipId, accountId: grant.accountId,
-      role: grant.role === "owner" ? "super_admin" : grant.role, schoolId: grant.schoolId, branchId: grant.branchId,
+      id: grant.membershipId, accountId: grant.accountId,
+      role: grant.role === "owner" ? "super_admin" : grant.role,
+      schoolId: grant.schoolId, branchId: grant.branchId,
       schoolBranchId: grant.branchId, teacherId: grant.teacherId, active: true,
     };
-    // Replace all alternate cached membership aliases. Offline role switching is
-    // impossible without another separately verified grant.
     return {
-      ...user, role: authorizedMembership.role, offlineGrantEdition: "independent",
+      id: user.id, accountId, email: user.email, fullName: user.fullName, name: user.name,
+      role: authorizedMembership.role, offlineGrantEdition: "independent",
+      offlineGrantLicenseId: grant.licenseId,
       offlineGrantExpiresAt: grant.expiresAt ? Date.parse(grant.expiresAt) : undefined,
       memberships: [authorizedMembership],
-      userMemberships: [authorizedMembership],
-      accountMemberships: [authorizedMembership],
-      schoolMemberships: [authorizedMembership],
-      roleMemberships: [authorizedMembership],
-      membership: authorizedMembership,
     };
   } catch { return null; }
 }
@@ -434,12 +423,15 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const [verifying, setVerifying] = useState(false);
   const [sessionVerified, setSessionVerified] = useState(false);
   const [offline, setOffline] = useState(false);
+  const refreshSequence = useRef(0);
 
   const refreshAccount = useCallback(async (
     options: RefreshAccountOptions = {},
   ) => {
     const background = options.background === true;
     const generation = getSessionGeneration();
+    const sequence = ++refreshSequence.current;
+    const current = () => sequence === refreshSequence.current && isSessionGenerationCurrent(generation);
     const controller = new AbortController();
     const unregister = registerSessionAbortController(controller);
 
@@ -447,7 +439,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     else setRestoring(true);
 
     try {
-      if (!isSessionGenerationCurrent(generation)) { setUser(null); setAccount(null); setFallbackAccountId(null); setRestoring(false); setVerifying(false); return; }
+      if (!current()) { setUser(null); setAccount(null); setFallbackAccountId(null); setRestoring(false); setVerifying(false); return; }
       let token = getAuthToken();
       let renewedProfile: { user: AccountUser; account: AccountInfo } | undefined;
       const storedAccountId = getAccountId();
@@ -457,10 +449,37 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         void performAtomicLogout();
         return;
       }
+      // Launch against a valid signed local lease first, even on a Wi-Fi
+      // connection with no internet or while Render is waking up. The online
+      // profile/renewal continues without keeping the portal behind a spinner.
+      const knownOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const explicitLoginIntent = typeof window !== "undefined" && window.location.pathname === "/login" &&
+        ["commercialCheckout", "renewableCheckout", "independentPlanId"].some(key => new URLSearchParams(window.location.search).has(key));
+      if ((options.reason === "startup" && !explicitLoginIntent) || knownOffline) {
+        const authorized = await verifiedOfflineUser(readStoredUserWithFallback(storedAccountId), storedAccountId);
+        if (!current()) return;
+        if (authorized) {
+          setUser(authorized);
+          setAccount(offlineAccountInfo(authorized.accountId));
+          setFallbackAccountId(authorized.accountId);
+          setSessionVerified(false);
+          setOffline(true);
+          setRestoring(false);
+          if (!knownOffline) setVerifying(true);
+        }
+        if (knownOffline) {
+          if (!authorized) {
+            setUser(null);
+            setSessionVerified(false);
+            setOffline(true);
+          }
+          return;
+        }
+      }
       if (typeof navigator !== "undefined" && navigator.onLine &&
           (token || readStoredUserWithFallback(storedAccountId)) && accessTokenNeedsRenewal(token)) {
         const renewed = await renewBrowserSession(getApiBaseUrl(), token);
-        if (!isSessionGenerationCurrent(generation)) return;
+        if (!current()) return;
         if (!renewed) throw Object.assign(new Error("Browser session expired or revoked"), { status: 401 });
         token = renewed.token;
         if (options.reason !== "membership-change") renewedProfile = renewed.profile;
@@ -477,32 +496,12 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Avoid unnecessary network calls on a known-offline device.
-      // An expired cached session must not be silently renewed offline.
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        const cached = readStoredUserWithFallback(storedAccountId);
-        const authorized = await verifiedOfflineUser(cached, storedAccountId);
-        if (!isSessionGenerationCurrent(generation)) return;
-        if (authorized) {
-          setUser(authorized);
-          setAccount(offlineAccountInfo(authorized.accountId));
-          setFallbackAccountId(authorized.accountId);
-          setSessionVerified(false);
-          setOffline(true);
-        } else {
-          setUser(null);
-          setSessionVerified(false);
-          setOffline(true);
-        }
-        return;
-      }
-
       const res = renewedProfile ?? await apiClient<{
         user: AccountUser;
         account?: AccountInfo | null;
       }>("/auth/me", { signal: controller.signal });
 
-      if (!isSessionGenerationCurrent(generation)) return;
+      if (!current()) return;
 
       const resolvedAccountId =
         res.user?.accountId || res.account?.id || storedAccountId || null;
@@ -544,7 +543,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch (error: any) {
-      if (!isSessionGenerationCurrent(generation)) return;
+      if (!current()) return;
 
       const status = Number(error?.status || error?.statusCode || 0);
       const message = String(error?.message || error || "");
@@ -573,7 +572,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         // Preserve only a recent, identity-bound cached session during outages.
         const cached = readStoredUserWithFallback(getAccountId());
         const authorized = await verifiedOfflineUser(cached, getAccountId());
-        if (!isSessionGenerationCurrent(generation)) return;
+        if (!current()) return;
         if (authorized) {
           setUser(authorized);
           setAccount(offlineAccountInfo(authorized.accountId));
@@ -592,29 +591,14 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       console.error("Failed to refresh account session:", error);
     } finally {
       unregister();
-      if (!isSessionGenerationCurrent(generation)) return;
-      if (background) setVerifying(false);
-      else setRestoring(false);
+      if (!current()) return;
+      setVerifying(false);
+      setRestoring(false);
     }
   }, []);
 
   useEffect(() => {
-    const storedAccountId = getAccountId();
-    const storedAccount = readStoredAccountInfo();
-    const restoredUser = readStoredUserWithFallback(storedAccountId);
-    const hasCachedSession = false; // Wait for online verification or signed offline authorization.
-
-    if (hasCachedSession) {
-      setUser(restoredUser);
-      setAccount(normalizeAccountInfo(storedAccount || null, restoredUser?.accountId || storedAccountId));
-      setFallbackAccountId(restoredUser?.accountId || storedAccountId || null);
-      setRestoring(false);
-    }
-
-    void refreshAccount({
-      background: hasCachedSession,
-      reason: "startup",
-    });
+    void refreshAccount({ reason: "startup" });
   }, [refreshAccount]);
 
   useEffect(() => {

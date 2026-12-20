@@ -1,7 +1,20 @@
 import {newDrawing,penDrawingObject,validateRichDocument,type DrawingObject,type DrawingPoint,type RichDrawingBlock} from "./rich-document";
-export const EDUCATIONAL_PRESETS=["coordinates","number_line","circuit","flowchart","right_triangle","bar_chart","line_chart"] as const;
+export const EDUCATIONAL_PRESETS=["coordinates","number_line","circuit","flowchart","right_triangle","bar_chart","line_chart","clock","angle","fraction_strip","venn","cuboid","grid","food_chain","water_cycle"] as const;
 export type EducationalPreset=typeof EDUCATIONAL_PRESETS[number];
-export const EDUCATIONAL_LABELS:Record<EducationalPreset,string>={coordinates:"Coordinate plane",number_line:"Number line (−5 to 5)",circuit:"Simple series circuit",flowchart:"Decision flowchart",right_triangle:"Right-angled triangle",bar_chart:"Bar chart",line_chart:"Line chart"};
+export const EDUCATIONAL_LABELS:Record<EducationalPreset,string>={coordinates:"Coordinate plane",number_line:"Number line (−5 to 5)",circuit:"Simple series circuit",flowchart:"Decision flowchart",right_triangle:"Right-angled triangle",bar_chart:"Bar chart",line_chart:"Line chart",clock:"Clock face",angle:"Angle diagram",fraction_strip:"Fraction strip",venn:"Venn diagram",cuboid:"Cuboid",grid:"Graph / drawing grid",food_chain:"Food chain",water_cycle:"Water cycle"};
+export const EDUCATIONAL_GROUPS=[
+ {label:"Mathematics",presets:["coordinates","number_line","right_triangle","clock","angle","fraction_strip","venn","cuboid","grid","bar_chart","line_chart"]},
+ {label:"Science",presets:["circuit","food_chain","water_cycle"]},
+ {label:"Computing",presets:["flowchart"]}
+] as const satisfies readonly {label:string;presets:readonly EducationalPreset[]}[];
+export type EducationalOptions={
+ chart?:readonly ChartValue[];points?:readonly DrawingPoint[];showValues?:boolean;
+ clock?:{hour:number;minute:number;hands:boolean;digital:boolean};
+ angle?:{degrees:number;showDegrees:boolean};
+ fraction?:{parts:number;shaded:number;showFraction:boolean};
+ venn?:{sets:2|3;labels:readonly string[]};
+ grid?:{columns:number;rows:number};
+};
 export type ChartValue={label:string;value:number};
 export const DEFAULT_CHART_DATA="Mon, 3\nTue, 5\nWed, 4\nThu, 7\nFri, 6";
 const finite=(v:number,min:number,max:number)=>Number.isFinite(v)&&v>=min&&v<=max;
@@ -33,7 +46,7 @@ export function chartScale(values:readonly number[]):{min:number;max:number;step
  return {min:ticks[0],max:ticks[ticks.length-1],step:round(step),ticks};
 }
 const INK="#283548",PURPLE="#6D28D9",BLUE="#2563EB",PALE="#DBEAFE",GRID="#D6DCE6";
-export function createEducationalDrawing(id:string,preset:EducationalPreset,options:{chart?:readonly ChartValue[];points?:readonly DrawingPoint[]}={}):RichDrawingBlock{
+export function createEducationalDrawing(id:string,preset:EducationalPreset,options:EducationalOptions={}):RichDrawingBlock{
  if(!EDUCATIONAL_PRESETS.includes(preset))throw Error("Unknown educational diagram.");
  const scene=newDrawing(id),objects:DrawingObject[]=[],next=()=>"obj-"+(objects.length+1);
  const shape=(kind:"rect"|"ellipse"|"triangle",x:number,y:number,width:number,height:number,fill="none",stroke=INK,rotation=0)=>{
@@ -94,6 +107,67 @@ export function createEducationalDrawing(id:string,preset:EducationalPreset,opti
   path([{x:210,y:324},{x:236,y:324},{x:236,y:350}],INK,2);
   label("A",181,57,40,32,20,true);label("B",178,357,40,32,20,true);label("C",598,349,40,32,20,true);
   label("a",390,358,55,30,19);label("b",403,185,55,30,19);label("c",177,205,45,30,19);
+ }else if(preset==="clock"){
+  const {hour=10,minute=10,hands=true,digital=false}=options.clock??{};
+  if(hands&&(!Number.isInteger(hour)||hour<1||hour>12||!Number.isInteger(minute)||minute<0||minute>59))throw Error("Choose an hour from 1 to 12 and minutes from 0 to 59.");
+  const cx=400,cy=210,r=180,polar=(a:number,d:number)=>({x:cx+Math.sin(a)*d,y:cy-Math.cos(a)*d});
+  shape("ellipse",cx-r,cy-r,r*2,r*2,"none");
+  // Two connected vector paths trace the outer rim and all minute ticks.
+  // Keeping the tiny ticks in two editable objects respects the scene limit.
+  for(let half=0;half<2;half++){
+   const ticks:DrawingPoint[]=[];
+   for(let i=half*30;i<=(half+1)*30;i++){const a=i*Math.PI/30;const outside=polar(a,r);ticks.push(outside);if(i%5!==0)ticks.push(polar(a,r-8),outside);}
+   path(ticks,INK,1);
+  }
+  for(let n=1;n<=12;n++){const a=n*Math.PI/6,p=polar(a,r-8),q=polar(a,r-22),t=polar(a,r-45);line(p.x,p.y,q.x,q.y,INK,2);centeredLabel(String(n),t.x,t.y-15,48,22,true);}
+  if(hands){
+   const h=polar((hour%12+minute/60)*Math.PI/6,94),m=polar(minute*Math.PI/30,132);
+   line(cx,cy,h.x,h.y,INK,5);line(cx,cy,m.x,m.y,INK,3);shape("ellipse",395,205,10,10,INK);
+  }
+  if(digital&&hands)centeredLabel(hour+":"+String(minute).padStart(2,"0"),cx,404,160,25,true);
+ }else if(preset==="angle"){
+  const {degrees=60,showDegrees=false}=options.angle??{};
+  if(!Number.isInteger(degrees)||degrees<5||degrees>175)throw Error("Enter an angle from 5 to 175 degrees.");
+  const cx=400,cy=344,r=260,a=degrees*Math.PI/180,tip={x:cx+r*Math.cos(a),y:cy-r*Math.sin(a)};
+  line(cx,cy,cx+r,cy,INK,3);line(cx,cy,tip.x,tip.y,INK,3);
+  // Polyline arc, measured about vertex. Its points are real editable vectors.
+  path(Array.from({length:Math.ceil(degrees/5)+1},(_,i)=>{const t=a*i/Math.ceil(degrees/5);return {x:cx+69*Math.cos(t),y:cy-69*Math.sin(t)};}),BLUE,2);
+  label("O",cx-22,cy+7,39,34,23,true);label("A",cx+r+8,cy-13,40,33,23,true);label("B",Math.max(4,Math.min(756,tip.x+(degrees<90?10:-36))),Math.max(4,tip.y-36),40,33,23,true);
+  if(showDegrees)centeredLabel(degrees+"°",cx+108*Math.cos(a/2),cy-108*Math.sin(a/2)-18,85,22,true,BLUE);
+ }else if(preset==="fraction_strip"){
+  const {parts=8,shaded=3,showFraction=false}=options.fraction??{};
+  if(!Number.isInteger(parts)||parts<2||parts>12||!Number.isInteger(shaded)||shaded<0||shaded>parts)throw Error("Choose 2–12 equal parts and a shaded count no larger than the total.");
+  const left=70,total=660,y=170,h=105;
+  for(let i=0;i<parts;i++){const start=Math.round(left+i*total/parts),end=Math.round(left+(i+1)*total/parts);shape("rect",start,y,end-start,h,i<shaded?PALE:"none",INK);}
+  if(showFraction)centeredLabel(shaded+" / "+parts,400,304,180,28,true);
+ }else if(preset==="venn"){
+  const {sets=2,labels=["A","B","C"]}=options.venn??{};
+  if(![2,3].includes(sets)||labels.length<sets||labels.slice(0,sets).some(v=>typeof v!=="string"||!v.trim()||v.length>18))throw Error("Use two or three set names of up to 18 characters.");
+  shape("rect",65,22,670,416,"none",INK);
+  const regions=sets===2?[{x:145,y:80,cx:244,ly:52},{x:355,y:80,cx:557,ly:52}]:[{x:175,y:60,cx:210,ly:34},{x:375,y:60,cx:590,ly:34},{x:275,y:177,cx:400,ly:399}];
+  regions.forEach((r,i)=>{const d=sets===2?300:230;shape("ellipse",r.x,r.y,d,d,"none",INK);centeredLabel(labels[i],r.cx,r.ly,170,18,true);});
+ }else if(preset==="cuboid"){
+  const front=[{x:205,y:145},{x:500,y:145},{x:500,y:353},{x:205,y:353},{x:205,y:145}];
+  const back=front.map(p=>({x:p.x+105,y:p.y-80}));
+  path(front,INK,3);path([back[0],back[1],back[2]],INK,3);
+  for(const i of [0,1,2])line(front[i].x,front[i].y,back[i].x,back[i].y,INK,3);
+  // Hidden edges are deliberately dashed with separate editable segments.
+  const dashed=(a:DrawingPoint,b:DrawingPoint)=>{const n=Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/30);for(let i=0;i<n;i++){const f=i/n,g=(i+.58)/n;line(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.x+(b.x-a.x)*g,a.y+(b.y-a.y)*g,INK,1);}};
+  dashed(back[0],back[3]);dashed(back[3],back[2]);dashed(front[3],back[3]);
+ }else if(preset==="grid"){
+  const {columns=12,rows=8}=options.grid??{};
+  if(!Number.isInteger(columns)||!Number.isInteger(rows)||columns<2||columns>20||rows<2||rows>16||columns+rows>36)throw Error("Use 2–20 columns and 2–16 rows, up to 36 combined.");
+  const unit=Math.min(700/columns,380/rows),w=unit*columns,h=unit*rows,left=(800-w)/2,top=(460-h)/2;
+  for(let i=0;i<=columns;i++)line(left+i*unit,top,left+i*unit,top+h,INK,i===0||i===columns?2:1);
+  for(let j=0;j<=rows;j++)line(left,top+j*unit,left+w,top+j*unit,INK,j===0||j===rows?2:1);
+ }else if(preset==="food_chain"){
+  const labels=["Grass","Grasshopper","Frog","Snake"],positions=[35,230,425,620];
+  for(let i=0;i<labels.length;i++){shape("rect",positions[i],181,145,76,"none",INK);centeredLabel(labels[i],positions[i]+72.5,206,137,17,true);if(i+1<labels.length)arrow(positions[i]+148,219,positions[i+1]-4,219);}
+ }else if(preset==="water_cycle"){
+  // Labels and arrows form a simple cyclic diagram, not a landscape picture.
+  const items=[{x:300,y:38,label:"Condensation"},{x:545,y:181,label:"Precipitation"},{x:300,y:339,label:"Collection"},{x:55,y:181,label:"Evaporation"}];
+  items.forEach(({x,y,label:v})=>{shape("rect",x,y,200,65,"none",INK);centeredLabel(v,x+100,y+20,190,18,true);});
+  arrow(500,91,560,179);arrow(560,249,502,350);arrow(298,351,240,249);arrow(240,179,298,91);
  }else{
   const values=options.chart??parseChartData(DEFAULT_CHART_DATA);
   if(values.length<2||values.length>6||values.some(v=>typeof v.label!=="string"||!v.label.trim()||v.label.length>14))throw Error("Use two to six short chart labels.");
@@ -109,7 +183,7 @@ export function createEducationalDrawing(id:string,preset:EducationalPreset,opti
     if(v.value!==0){if(Math.abs(zero-py)>=4)shape("rect",cx-step*.27,Math.min(zero,py),step*.54,Math.abs(zero-py),PALE,BLUE);else line(cx-step*.27,py,cx+step*.27,py,BLUE,1);}
    }else shape("ellipse",cx-5,py-5,10,10,BLUE,BLUE);
    centeredLabel(v.label,cx,382,Math.floor(step*.94),16,true);
-   centeredLabel(String(v.value),cx,Math.max(4,v.value<0?(py+32<=bottom?py+6:py-24):py-23),Math.floor(step*.92),15,false,BLUE);
+   if(options.showValues!==false)centeredLabel(String(v.value),cx,Math.max(4,v.value<0?(py+32<=bottom?py+6:py-24):py-23),Math.floor(step*.92),15,false,BLUE);
   }
  }
  const checked=validateRichDocument({version:3,blocks:[{...scene,objects,caption:EDUCATIONAL_LABELS[preset]}]}).blocks[0];

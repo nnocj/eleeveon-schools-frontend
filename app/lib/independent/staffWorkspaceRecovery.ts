@@ -48,12 +48,12 @@ function rowEvidence(rows:unknown[]):string{
 type Marker={id:string;accountId:string;kind:'staff-refresh-baseline-v1';scope:string;createdAt:string;history:Evidence;tables:Record<string,string>;mutationRevisions?:MutationRevision[]};
 /** Conservative refresh: replace a complete academic projection only if every
  * locally stored row is unchanged since its last verified projection. */
-export async function recoverStaffWorkspace(database:IDBDatabase,identity:VerifiedIndependentIdentity,signal:AbortSignal):Promise<ManagedRecoveryResult>{
+export async function recoverStaffWorkspace(database:IDBDatabase,identity:VerifiedIndependentIdentity,signal:AbortSignal,forceRefresh=false):Promise<ManagedRecoveryResult>{
  const generation=getSessionGeneration(),scope=staffRecoveryScope(identity.membership);
  const guard=()=>{signal.throwIfAborted();const current=getStoredActiveMembership();if(!staffRecoveryEnabled(identity.accountId)||!isSessionGenerationCurrent(generation)||!current||staffRecoveryScope(current)!==scope||!staffDatabaseMatches(database.name,identity.membership))throw Error('Staff recovery session or database changed');};
  const verify=async()=>{guard();const verified=await restoreVerifiedIndependentIdentity();if(!verified||verified.userId!==identity.userId||staffRecoveryScope(verified.membership)!==scope||verified.grant.licenseId!==identity.grant.licenseId||verified.grant.installationId!==identity.grant.installationId)throw Error('Online verified staff authorization required');const validation=await revalidateIndependentIdentity(verified);guard();if(validation==='offline')throw Error('Online verification temporarily unavailable');if(validation!=='verified')throw Error('Online verified staff authorization required');};
  guard();const empty=await isEmptyRecoveryTarget(database),refresh=refreshEnabled(identity.accountId);
- if(!empty&&(!refresh||typeof navigator!=='undefined'&&navigator.onLine===false))return {state:'existing'};
+ if(!empty&&(!forceRefresh||!refresh||typeof navigator!=='undefined'&&navigator.onLine===false))return {state:'existing'};
  await verify();
  let acknowledgements:typeof import('./managedStaffAcknowledgements')|undefined;let proposalIds:string[]=[];
  if(process.env.NEXT_PUBLIC_ELEEVEON_STAFF_MANAGED_PROPOSAL_SYNC_TEST_ACCOUNT===identity.accountId&&staffProposalEnabled(identity.accountId)){

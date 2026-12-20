@@ -30,7 +30,7 @@ function Recovery({accountId,scope,installation,children,staffIdentity}:{account
  useEffect(()=>{if(ready)return;const c=new AbortController(),unregister=registerSessionAbortController(c);let active=true,waitingMessage='';const generation=getSessionGeneration();
   const guard=()=>{c.signal.throwIfAborted();if(!isSessionGenerationCurrent(generation))throw Error('Recovery session changed');};
   const stop=startWorkspaceSyncScheduler({storage:localStorage,key:retryKey,inspectOffline:true,cycle:async signal=>{
-   guard();const result=await runPortalRecoveryCycle(db,accountId,staffIdentity,signal,notice=>{if(active)setCoverage(notice);});guard();signal.throwIfAborted();
+   guard();const result=await runPortalRecoveryCycle(db,accountId,staffIdentity,signal,notice=>{if(active)setCoverage(notice);},attempt>0);guard();signal.throwIfAborted();
    if(result==='ready'){resetWorkspaceSyncRetry(localStorage,retryKey);if(active)setState('ready');return 'stop';}
    waitingMessage=result==='waiting-online'?'Connect to the internet to finish recovery. This screen retries automatically.':result==='drive-disconnected'?'Google Drive is not connected. The app will check again automatically.':staffIdentity?'No managed school backup was found. Ask the Owner to publish one; the app will check again automatically.':'No managed recovery backup was found. Older passphrase-protected backups require manual recovery. The app will check again automatically.';
    if(active){setState(result==='waiting-online'?'waiting':'missing');setMessage(waitingMessage);}return 'wait';

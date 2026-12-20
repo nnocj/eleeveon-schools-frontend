@@ -6,6 +6,7 @@
  * full cold-start verification is part of the release hardening phase.
  */
 import { isOfflineShellRoute } from "./offlineShellRoutes";
+import { getOfflineShellStatus } from "./offlineShellStatus";
 
 const IDENTITY_KEYS = [
   "eleeveon_open_workspace", "activeMembership", "activeMembershipId",
@@ -58,29 +59,8 @@ export async function assertSwitchTargetAvailable(targetPath: string): Promise<v
   if (!("serviceWorker" in navigator) || !navigator.serviceWorker.controller) {
     throw new Error("Offline application resources are not active in this browser. Connect once and reopen the app.");
   }
-  const url = destination.href;
-  try {
-    // Check only Workbox precache entries, not the older general runtime
-    // caches (which might hold stale RSC or another deployment's documents).
-    const names = await window.caches.keys();
-    let cached: Response | undefined;
-    for (const name of names.filter(n => n.startsWith("workbox-precache-"))) {
-      const cache = await window.caches.open(name);
-      const candidate = await cache.match(url, { ignoreSearch: true });
-      if (candidate?.ok && (candidate.headers.get("content-type") || "").includes("text/html")) {
-        cached = candidate;
-        break;
-      }
-    }
-    if (!cached || !cached.ok ||
-        !(cached.headers.get("content-type") || "").includes("text/html")) {
-      throw new Error(
-        "This role's portal has not been prepared for offline opening. " +
-        "Open it once while online, then try switching offline.",
-      );
-    }
-  } catch (error) {
-    if (error instanceof Error) throw error;
-    throw new Error("Could not verify the offline destination. Your current role is unchanged.");
+  const status = await getOfflineShellStatus();
+  if (!status.ready || !status.routes.includes(destination.pathname)) {
+    throw new Error("This portal has not completed offline preparation. Connect once and wait for the app to finish; your current role is unchanged.");
   }
 }

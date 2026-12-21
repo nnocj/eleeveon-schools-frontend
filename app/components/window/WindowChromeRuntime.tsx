@@ -1,30 +1,10 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-} from "react";
-
-import {
-  usePathname,
-  useRouter,
-} from "next/navigation";
-
-import {
-  useAccount,
-} from "../../context/account-context";
-
-import {
-  useActiveMembership,
-} from "../../context/active-membership-context";
+import { useEffect } from "react";
 
 import {
   useWindowChrome,
 } from "../../context/window-chrome-context";
-
-import {
-  getPortalPathByRole,
-} from "../../lib/auth/roleRedirect";
 
 import {
   getWindowControlsOverlay,
@@ -35,49 +15,6 @@ import {
   updateThemeColorMeta,
   windowThemeFor,
 } from "../../lib/window";
-
-const OPEN_WORKSPACE_KEY =
-  "eleeveon_open_workspace";
-
-function storedWorkspaceRole():
-  | string
-  | null {
-  if (
-    typeof window === "undefined"
-  ) {
-    return null;
-  }
-
-  try {
-    const raw =
-      window.localStorage.getItem(
-        OPEN_WORKSPACE_KEY,
-      ) ||
-      window.sessionStorage.getItem(
-        OPEN_WORKSPACE_KEY,
-      );
-
-    if (!raw) return null;
-
-    const parsed =
-      JSON.parse(raw) as {
-        role?: string | null;
-        membership?: {
-          role?: string | null;
-        } | null;
-      };
-
-    return (
-      String(
-        parsed.role ||
-          parsed.membership?.role ||
-          "",
-      ).trim() || null
-    );
-  } catch {
-    return null;
-  }
-}
 
 function resolvedAppearanceMode() {
   if (
@@ -144,19 +81,10 @@ function resolveWindowChromeColor(
 }
 
 export default function WindowChromeRuntime() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const account = useAccount();
-  const membership =
-    useActiveMembership();
-
   const {
     setOverlayState,
     appearance,
   } = useWindowChrome();
-
-  const redirectedRef =
-    useRef(false);
 
   useEffect(() => {
     if (
@@ -380,62 +308,8 @@ export default function WindowChromeRuntime() {
     };
   }, [appearance]);
 
-  useEffect(() => {
-    if (
-      redirectedRef.current
-    ) {
-      return;
-    }
-
-    if (pathname !== "/") return;
-
-    if (
-      !account.authenticated ||
-      !account.accountId
-    ) {
-      return;
-    }
-
-    if (
-      account.restoring ||
-      account.verifying
-    ) {
-      return;
-    }
-
-    if (!membership.restored) {
-      return;
-    }
-
-    const role = String(
-      membership.activeMembership
-        ?.role ||
-        membership.activeRole ||
-        storedWorkspaceRole() ||
-        "",
-    ).trim();
-
-    if (!role) return;
-
-    redirectedRef.current = true;
-
-    router.replace(
-      getPortalPathByRole(role),
-    );
-  }, [
-    account.accountId,
-    account.authenticated,
-    account.restoring,
-    account.verifying,
-    membership.activeMembership
-      ?.role,
-    membership.activeRole,
-    membership.restored,
-    pathname,
-    router,
-  ]);
-
-
+  // The root page owns workspace restoration. An extra router.replace here
+  // races the launcher and requests an unavailable RSC document offline.
   useEffect(() => {
     if (
       typeof window === "undefined"

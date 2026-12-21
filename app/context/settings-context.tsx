@@ -311,6 +311,10 @@ function writeJson(
     return;
   }
 
+  // A local read must not notify other tabs just to advance cachedAt.
+  const current = readJson<Record<string, unknown>>(key);
+  if (current && typeof value === "object" && value !== null &&
+      JSON.stringify({ ...current, cachedAt: 0 }) === JSON.stringify({ ...value, cachedAt: 0 })) return;
   const raw = JSON.stringify(value);
 
   try {
@@ -501,6 +505,7 @@ export function SettingsProvider({
     useState(true);
 
   const requestRef = useRef(0);
+  const hydratedKey = useRef<string | null>(null);
 
   const hydrateSettingsForMembership =
     useCallback(
@@ -509,6 +514,7 @@ export function SettingsProvider({
         preferredSettings?:
           | Record<string, unknown>
           | null,
+        publish = true,
       ): Promise<
         | SettingsValue
         | ScopedAppearanceSettings
@@ -556,7 +562,8 @@ export function SettingsProvider({
         // All appearance providers must publish the same canonical identity.
         const identityKey = rawIdentity.key;
 
-        setLoading(true);
+        // Retain the current snapshot during a same-workspace read.
+        setLoading(hydratedKey.current !== identityKey);
         setEffectiveScope(
           rawIdentity.scope,
         );
@@ -677,6 +684,7 @@ export function SettingsProvider({
             resolved,
           );
 
+          hydratedKey.current = identityKey;
           setLoadedFor({
             role,
             accountId:
@@ -691,6 +699,7 @@ export function SettingsProvider({
             key: identityKey,
           });
 
+          if (!publish) return resolved;
           if (
             rawIdentity.scope ===
               "branch" &&
@@ -760,6 +769,8 @@ export function SettingsProvider({
         getStoredActiveMembership();
 
       if (!membership) {
+        ++requestRef.current;
+        hydratedKey.current = null;
         setEffectiveScope("platform");
         setEffectiveSettings(
           platformSettings,
@@ -1027,18 +1038,23 @@ export function SettingsProvider({
       void refreshSettings();
     };
 
-    const handleStorage = (
-      event: StorageEvent,
-    ) => {
-      if (
-        event.key ===
-          CURRENT_SETTINGS_POINTER ||
-        event.key?.startsWith(
-          SCOPED_SETTINGS_PREFIX,
-        )
-      ) {
-        void refreshSettings();
-      }
+    // Listen only to this tab's branch. The current-settings pointer is a
+    // navigation hint shared by tabs, not a request to change this tab's role.
+    const handleStorage = (event: StorageEvent) => {
+      const { accountId, schoolId, branchId, role } = loadedFor || {};
+      if (!accountId || !schoolId || !branchId || !role ||
+          event.key !== scopedCacheKey(accountId, schoolId, branchId) ||
+          (event.storageArea && event.storageArea !== window.localStorage)) return;
+      try {
+        const oldValue = JSON.parse(event.oldValue || "null");
+        const newValue = JSON.parse(event.newValue || "null");
+        if (oldValue && newValue && JSON.stringify(oldValue.settings) === JSON.stringify(newValue.settings)) return;
+      } catch { /* Read the exact branch from Dexie even for a damaged cache. */ }
+      // Never echo this event into localStorage. ThemeProvider applies the
+      // updated in-memory settings only if its own active identity matches.
+      void hydrateSettingsForMembership({
+        accountId, schoolId, branchId, role: role as UserMembership["role"],
+      }, undefined, false).catch(error => console.warn("[settings] Branch refresh failed", error));
     };
 
     const handleSettingsUpdate = (
@@ -1160,6 +1176,7 @@ export function SettingsProvider({
     };
   }, [
     refreshSettings,
+    hydrateSettingsForMembership,
     loadedFor,
   ]);
 

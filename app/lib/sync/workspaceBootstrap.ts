@@ -637,6 +637,7 @@ async function applyCacheRecord(record: any, accountId: string) {
 async function actualWorkspaceReady(
   accountId: string,
   membership: WorkspaceBootstrapMembership,
+  identityOnly = false,
 ) {
   const scope = appearanceScopeForRole(normalizeRole(membership.role));
   if (scope === "platform" || scope === "account") return true;
@@ -646,39 +647,23 @@ async function actualWorkspaceReady(
   if (!schoolId) return false;
 
   const schools: any[] = (await (db as any).schools?.toArray?.()) || [];
-  const schoolFound = schools.some(
-    (row: any) =>
-      row.accountId === accountId &&
-      !row.isDeleted &&
-      String(row.id || row.entityId || "") === schoolId,
-  );
+  const schoolFound = schools.some(row =>
+    row.accountId === accountId && !row.isDeleted && row.active !== false &&
+    String(row.id || row.entityId || "") === schoolId);
   if (scope === "school") return schoolFound;
   if (!schoolFound || !branchId) return false;
 
-  const branchTable = (db as any).branches;
-  const settingsTable = (db as any).schoolBranchSettings;
-  if (!branchTable || !settingsTable) return false;
-
-  const [branches, settings] = await Promise.all([
-    branchTable.toArray(),
-    settingsTable.toArray(),
-  ]);
-  return (
-    branches.some(
-      (row: any) =>
-        row.accountId === accountId &&
-        !row.isDeleted &&
-        String(row.id || row.entityId || "") === branchId &&
-        String(row.schoolId || "") === schoolId,
-    ) &&
-    settings.some(
-      (row: any) =>
-        row.accountId === accountId &&
-        !row.isDeleted &&
-        String(row.schoolId || "") === schoolId &&
-        String(row.branchId || "") === branchId,
-    )
-  );
+  const branches: any[] = (await (db as any).branches?.toArray?.()) || [];
+  const branchFound = branches.some(row =>
+    row.accountId === accountId && !row.isDeleted && row.active !== false &&
+    String(row.id || row.entityId || "") === branchId &&
+    String(row.schoolId || "") === schoolId);
+  // A signed identity can use the existing default theme if the branch has
+  // no settings row. Certification of a full download remains separate.
+  if (!branchFound || identityOnly) return branchFound;
+  const settings: any[] = (await (db as any).schoolBranchSettings?.toArray?.()) || [];
+  return settings.some(row => row.accountId === accountId && !row.isDeleted &&
+    String(row.schoolId || "") === schoolId && String(row.branchId || "") === branchId);
 }
 
 async function readCommittedWorkspaceSummary(
@@ -769,7 +754,7 @@ export async function isWorkspaceIdentityLocallyAvailable(
 ): Promise<boolean> {
   const accountId = assertAccountId();
   if (membership.accountId && clean(membership.accountId) !== accountId) return false;
-  return actualWorkspaceReady(accountId, membership);
+  return actualWorkspaceReady(accountId, membership, true);
 }
 
 export async function isWorkspaceLocallyReady(

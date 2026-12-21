@@ -52,7 +52,7 @@ async function deployedWorkerVersion(): Promise<string> {
 }
 
 /** Shared between startup, reconnect and user-initiated Retry. Never unregister
- * an existing worker, clear IndexedDB, force a reload, or activate early. */
+ * an existing worker, clear IndexedDB, force a reload, or activate a partial release. */
 export function prepareOfflineShell(force = false): Promise<void> {
   if (!browserSupported() || !navigator.onLine || process.env.NODE_ENV === "development") return Promise.resolve();
   if (preparation) return preparation;
@@ -74,9 +74,16 @@ export function prepareOfflineShell(force = false): Promise<void> {
       }
       watch();
       registration.addEventListener("updatefound", watch, { once: true });
-      if (registration.active && !registration.installing && !registration.waiting) {
-        if (force && navigator.serviceWorker.controller) {
+      if (registration.active && !registration.installing) {
+        // A previous deployment may be parked in the waiting slot. Give the
+        // browser a chance to supersede it with the current self-activating build.
+        if (registration.waiting) {
+          await registration.update();
+          return;
+        }
+        if (navigator.serviceWorker.controller) {
           const installed = await getOfflineShellStatus();
+          if (installed.ready && installed.version === deployedVersion && !force) return;
           if (!installed.ready && installed.version === deployedVersion) {
             navigator.serviceWorker.controller.postMessage({type:"ELEEVEON_OFFLINE_REPAIR_V3"});
             return;
@@ -110,13 +117,15 @@ export async function getOfflinePreparation(): Promise<OfflinePreparation> {
   try { registration = await navigator.serviceWorker.getRegistration("/"); }
   catch (error) { return {phase:"failed",text:"Worker registration unavailable",detail:errorText(error),retryable:navigator.onLine}; }
   const progress = await readProgress();
-  if (registration?.waiting) return {phase:"waiting",text:"Download complete — close all app tabs to finish update",retryable:false};
   if (registration?.installing) {
     if (progress?.phase === "downloading" || progress?.phase === "downloaded") {
       const percent = Math.round(progress.downloaded / progress.total * 100);
       return {phase:"downloading",text:`Downloading app resources — ${progress.downloaded}/${progress.total} (${percent}%)`,retryable:false,progress:{downloaded:progress.downloaded,total:progress.total}};
     }
     return {phase:"checking",text:"Starting app resource download…",retryable:false};
+  }
+  if (registration?.waiting || registration?.active?.state === "activating") {
+    return {phase:"waiting",text:"Finishing the update in the background",retryable:false};
   }
   if (preparation) return {phase:"checking",text:"Checking deployed app resources…",retryable:false};
   if (progress && (progress.phase === "checking" || progress.phase === "downloading")) {
@@ -138,7 +147,7 @@ export async function getOfflineShellStatus(timeoutMs = 2500): Promise<OfflineSh
   const unavailable = { ready: false, routes: [] } as OfflineShellStatus;
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return unavailable;
   const controller = navigator.serviceWorker.controller;
-  if (!controller) return unavailable;
+  if (!controller || controller.state !== "activated") return unavailable;
   return new Promise(resolve => {
     const channel = new MessageChannel();
     const done = (status: OfflineShellStatus) => {

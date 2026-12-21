@@ -109,7 +109,6 @@ function appearanceSignature(settings: Record<string, any> | null | undefined) {
   if (!settings) return "none";
 
   return JSON.stringify({
-    id: settings.id ?? null,
     accountId: settings.accountId ?? null,
     schoolId: settings.schoolId ?? null,
     branchId: settings.branchId ?? null,
@@ -119,8 +118,15 @@ function appearanceSignature(settings: Record<string, any> | null | undefined) {
     fontSize: settings.fontSize ?? null,
     logo: settings.logo ?? null,
     logoMediaId: settings.logoMediaId ?? null,
-    updatedAt: settings.updatedAt ?? null,
-    version: settings.version ?? null,
+    appearanceMode: settings.appearanceMode ?? null,
+    secondaryColor: settings.secondaryColor ?? null,
+    accentColor: settings.accentColor ?? null,
+    backgroundColor: settings.backgroundColor ?? null,
+    surfaceColor: settings.surfaceColor ?? null,
+    cardBackgroundColor: settings.cardBackgroundColor ?? null,
+    textColor: settings.textColor ?? null,
+    mutedColor: settings.mutedColor ?? null,
+    borderColor: settings.borderColor ?? null,
   });
 }
 
@@ -135,6 +141,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const requestRef = useRef(0);
   const appearanceFlight = useRef<{ key: string; promise: Promise<AppliedAppearance | null> } | null>(null);
   const liveApplicationRef = useRef<string | null>(null);
+  const visible = useRef<AppliedAppearance | null>(null);
 
   const effective =
     (settingsContext.effectiveSettings as Record<string, any> | null) || null;
@@ -143,6 +150,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     requestRef.current += 1;
     appearanceFlight.current = null;
     liveApplicationRef.current = null;
+    visible.current = null;
     clearScopedAppearance();
     setAppliedFor(null);
     setLoading(false);
@@ -153,14 +161,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const key = appearanceIdentityFor(membership).key;
       if (appearanceFlight.current?.key === key) return appearanceFlight.current.promise;
       const request = ++requestRef.current;
-      setLoading(true);
-
-      /*
-       * This explicit refresh is used for first entry, role switching and manual
-       * refreshes. Clearing here is safe because PortalAppearanceRuntime gates
-       * the first portal render for the new appearance identity.
-       */
-      clearScopedAppearance();
+      const refreshing = visible.current?.key === key;
+      if (!refreshing) {
+        setLoading(true);
+        visible.current = null;
+        liveApplicationRef.current = null;
+        clearScopedAppearance();
+      }
 
       const promise = (async () => {
       try {
@@ -169,6 +176,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
         if (request !== requestRef.current) return null;
 
+        const signature = key + "::" + appearanceSignature(resolved);
+        if (visible.current?.key === key && liveApplicationRef.current === signature) {
+          setLoading(false);
+          return visible.current;
+        }
         const applied = applyAppearanceForRole({
           role: String(membership.role || ""),
           accountId: optionalId(membership.accountId),
@@ -178,7 +190,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         });
 
         if (request === requestRef.current) {
-          liveApplicationRef.current = null;
+          visible.current = applied;
+          liveApplicationRef.current = signature;
           setAppliedFor(applied);
           setLoading(false);
           announceSharedThemeApplied(
@@ -303,6 +316,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       settings: effective as ScopedAppearanceSettings,
     });
 
+    visible.current = applied;
     liveApplicationRef.current = liveKey;
     setAppliedFor(applied);
     setLoading(false);
@@ -327,6 +341,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     requestRef.current += 1;
     appearanceFlight.current = null;
     liveApplicationRef.current = null;
+    visible.current = null;
     clearScopedAppearance();
     setAppliedFor(null);
     setLoading(false);

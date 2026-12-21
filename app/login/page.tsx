@@ -267,6 +267,7 @@ function openPath(router: ReturnType<typeof useRouter>, path: string) {
 // PAGE
 // ======================================================
 
+import QuietOpening from "../components/offline/QuietOpening";
 import { useAccount } from "../context/account-context";
 import { resolveSavedLaunch } from "../lib/offline/launchResolver";
 
@@ -495,9 +496,7 @@ export default function LoginPage() {
     if (event.key === "Enter" && !loading) submit();
   };
 
-  if (restoredAccount.restoring) return (
-    <main className="login-page"><style>{css}</style><section className="login-card" role="status"><h1>Opening your workspace…</h1><p>Checking for a saved sign-in…</p></section></main>
-  );
+  if (restoredAccount.restoring || restoredAccount.authenticated) return <QuietOpening />;
 
   return (
     <main className="login-page">

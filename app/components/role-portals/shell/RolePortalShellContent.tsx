@@ -64,6 +64,7 @@ import { isSyncTable } from "../../../lib/sync/syncTables";
 import { useWindowChrome } from "../../../context/window-chrome-context";
 import { readLastWorkspaceModule, rememberLastWorkspaceModule } from "../../../lib/offline/workspaceMemory";
 import { useOfflineTableReadiness } from "../../../hooks/useOfflineTableReadiness";
+import QuietOpening from "../../offline/QuietOpening";
 import OfflineDataStatus from "../../offline/OfflineDataStatus";
 import { assertSwitchTargetAvailable, captureWorkspaceStorage, restoreWorkspaceStorage } from "../../../lib/offline/roleSwitchCoordinator";
 
@@ -650,25 +651,6 @@ function RolePortalShellContent({
     root.style.setProperty("--font-family", resolvedFontFamily);
     root.style.setProperty("--font-size", `${resolvedFontSize}px`);
   }, [appearanceMatchesRole, resolvedPrimaryColor, resolvedPrimaryText, resolvedFontFamily, resolvedFontSize]);
-
-  const currentAppearanceWasRendered = Boolean(
-    expectedAppearance &&
-      renderedWorkspaceRef.current ===
-        expectedAppearance.key,
-  );
-
-  useEffect(() => {
-    if (
-      appearanceMatchesRole &&
-      expectedAppearance
-    ) {
-      renderedWorkspaceRef.current =
-        expectedAppearance.key;
-    }
-  }, [
-    appearanceMatchesRole,
-    expectedAppearance,
-  ]);
 
   useEffect(() => {
     if (
@@ -1484,8 +1466,10 @@ function RolePortalShellContent({
   // successfully downloaded (genuinely empty) table.
   // The exact group is marked complete only by the validated backend bootstrap.
   const entryIdentity = selectedMembership && accountId
-    ? [accountId, membershipKey(selectedMembership),
-        effectiveSchoolId || "", effectiveBranchId || ""].join("|")
+    ? JSON.stringify([accountId, user?.id, membershipKey(selectedMembership),
+        selectedMembership.role, effectiveSchoolId, effectiveBranchId,
+        selectedMembership.teacherId ?? null, selectedMembership.studentId ?? null,
+        selectedMembership.parentId ?? null])
     : "";
   const appearanceFoundationTables = useMemo(() => {
     if (!selectedMembership) return [];
@@ -1679,10 +1663,22 @@ function RolePortalShellContent({
     ) &&
     !hasUsableWorkspace;
 
+  // Only a successful first paint for this exact session, membership and
+  // scope allows a later same-identity refresh to stay in the background.
+  // Losing authority, changing role, or losing the applied theme still gates.
+  const displayKey = authenticated && user?.id && entryIdentity && canAccess &&
+    membershipRestored && firstDownloadReady && databaseContext.ready &&
+    !membershipContext.transition.switching && !switchingMembershipId &&
+    activeMembership?.id === selectedMembership?.id && expectedAppearance &&
+    appearanceIdentityMatches(themeContext.appliedFor, expectedAppearance) &&
+    appearanceIdentityMatches(appearanceContext.appliedFor, expectedAppearance)
+    ? JSON.stringify([entryIdentity, expectedAppearance.key]) : null;
+  const keepingAppearance = Boolean(displayKey && renderedWorkspaceRef.current === displayKey);
+  useEffect(() => {
+    if (!displayKey || appearanceMatchesRole) renderedWorkspaceRef.current = displayKey;
+  }, [displayKey, appearanceMatchesRole]);
   const firstAppearanceChecking = Boolean(
-    hasUsableWorkspace &&
-    expectedAppearance &&
-    !appearanceMatchesRole,
+    hasUsableWorkspace && expectedAppearance && !appearanceMatchesRole && !keepingAppearance,
   );
 
   const checking = accountOrWorkspaceChecking || firstAppearanceChecking;
@@ -2100,6 +2096,7 @@ function RolePortalShellContent({
   // membership-scoped bootstrap has finished. On failure keep Retry visible;
   // do not open blank modules or silently use the wrong branding.
   if (hasUsableWorkspace && entryIdentity && !firstDownloadReady) {
+    if (!firstDownloadFailed && (!entryProgress || entryProgress.stage === "checking-cache")) return <QuietOpening />;
     return (
       <WorkspaceBootstrapScreen
         progress={entryProgress || {
@@ -2143,28 +2140,7 @@ function RolePortalShellContent({
       onCancel={() => { if (!navigator.onLine || accountOffline) window.location.replace("/login"); else router.replace("/login"); }}
     />;
   }
-  if (checking) {
-    const preparingAppearance =
-      firstAppearanceChecking;
-
-    return (
-      <CenterCard
-        title={
-          preparingAppearance
-            ? "Preparing your workspace"
-            : `Opening ${portalTitle}...`
-        }
-        text={
-          preparingAppearance
-            ? appearanceContext.error || (platformPortal
-              ? "Applying the platform appearance and display settings."
-              : "Applying the correct role, school, branch, colour, branding, and display settings.")
-            : "Checking your account and selected workspace."
-        }
-        spin={!appearanceContext.error}
-      />
-    );
-  }
+  if (checking) return <QuietOpening />;
 
   if (!authenticated || !accountId) {
     return <WorkspaceBootstrapScreen

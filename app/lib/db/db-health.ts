@@ -239,36 +239,31 @@ function addIssue(
   issues.push(issue);
 }
 
-async function countSyncState(
-  table: Dexie.Table,
-  status: unknown,
-): Promise<number> {
-  return table
-    .filter((row: Record<string, unknown>) => row.synced === status)
-    .count();
-}
-
-async function findDuplicateIds(
-  table: Dexie.Table,
-  limit = 25,
-): Promise<Array<string | number>> {
-  const rows = (await table.toArray()) as Record<string, unknown>[];
+/** Review each table once. Keep the original identity and duplicate limits.
+ * Streaming avoids keeping a second copy of school records or photos in RAM. */
+async function inspectSyncRows(table: Dexie.Table, checkDuplicates: boolean) {
   const seen = new Set<string>();
   const duplicates: Array<string | number> = [];
-
-  for (const row of rows) {
+  const invalid: Array<{ id: string | number | undefined }> = [];
+  let recordCount = 0, tablePending = 0, tableFailed = 0;
+  await table.toCollection().each((row: Record<string, unknown>) => {
+    recordCount++;
+    if (row.synced === SyncStatus.PENDING) tablePending++;
+    if (row.synced === SyncStatus.FAILED) tableFailed++;
     const id = recordId(row);
-    if (id === undefined) continue;
-    const key = String(id);
-    if (seen.has(key)) {
-      duplicates.push(id);
-      if (duplicates.length >= limit) break;
-    } else {
-      seen.add(key);
+    if (invalid.length < 50 && row.isDeleted !== true && (
+      !permanentId(row.id) || !permanentId(row.accountId) ||
+      typeof row.updatedAt !== "number" || row.updatedAt <= 0 ||
+      typeof row.version !== "number" || row.version <= 0 ||
+      !permanentId(row.deviceId)
+    )) invalid.push({ id });
+    if (checkDuplicates && duplicates.length < 25 && id !== undefined) {
+      const key = String(id);
+      if (seen.has(key)) duplicates.push(id);
+      else seen.add(key);
     }
-  }
-
-  return duplicates;
+  });
+  return { recordCount, tablePending, tableFailed, invalid, duplicates };
 }
 
 async function checkAssessmentHierarchy(
@@ -590,41 +585,13 @@ export async function checkDatabaseHealth(
 
     const table = database.table(tableName);
     const checkedAt = Date.now();
-    const recordCount = await table.count();
-
-    const tablePending = await countSyncState(
-      table,
-      SyncStatus.PENDING,
-    );
-
-    const tableFailed = await countSyncState(
-      table,
-      SyncStatus.FAILED,
-    );
-
+    const { recordCount, tablePending, tableFailed, invalid, duplicates } =
+      await inspectSyncRows(table, options?.duplicateScan !== false);
     pendingRecords += tablePending;
     failedRecords += tableFailed;
-
-    const invalid = await table
-      .filter((row: Record<string, unknown>) => {
-        if (row.isDeleted === true) return false;
-
-        return (
-          !permanentId(row.id) ||
-          !permanentId(row.accountId) ||
-          typeof row.updatedAt !== "number" ||
-          row.updatedAt <= 0 ||
-          typeof row.version !== "number" ||
-          row.version <= 0 ||
-          !permanentId(row.deviceId)
-        );
-      })
-      .limit(50)
-      .toArray();
-
     invalidRecords += invalid.length;
 
-    for (const row of invalid as Record<string, unknown>[]) {
+    for (const row of invalid) {
       addIssue(issues, {
         code: "INVALID_SYNC_IDENTITY",
         severity: "warning",
@@ -637,7 +604,6 @@ export async function checkDatabaseHealth(
     }
 
     if (options?.duplicateScan !== false) {
-      const duplicates = await findDuplicateIds(table);
       duplicateIds += duplicates.length;
 
       for (const duplicateId of duplicates) {

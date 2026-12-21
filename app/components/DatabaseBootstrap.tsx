@@ -16,6 +16,7 @@
  * after this component has completed successfully.
  */
 
+import QuietOpening from "./offline/QuietOpening";
 import ManagedRecoveryGate from "./independent/ManagedRecoveryGate";
 import React, {
   useCallback,
@@ -171,7 +172,7 @@ export default function DatabaseBootstrap({
 
         setError(
           isBlocked
-            ? "Another Eleeveon tab is still using an older database connection. That tab has been asked to close and reload."
+            ? "Waiting for the older database connection to be released."
             : message,
         );
         updateStatus(isBlocked ? "blocked" : "error");
@@ -206,7 +207,7 @@ export default function DatabaseBootstrap({
     if (Date.now() - blockedSince >= BLOCKED_MAX_WAIT_MS) {
       updateStatus("blocked");
       setError(
-        "The database upgrade is still blocked. Close any other Eleeveon tabs or installed-app windows, then choose Retry safely.",
+        "The database upgrade is waiting for an older connection. Bring any suspended Eleeveon windows to the foreground so they can release it, then retry.",
       );
       return;
     }
@@ -229,6 +230,9 @@ export default function DatabaseBootstrap({
         if (!message?.type) return;
 
         if (message.type === "PLEASE_CLOSE_DATABASE") {
+          // Only a newer schema can need this connection. Same-version tabs
+          // must never reload one another on an ordinary application update.
+          if (!Number.isFinite(message.targetVersion) || message.targetVersion <= APP_DB_VERSION) return;
           closeAppDatabase();
 
           channel.postMessage({
@@ -344,6 +348,7 @@ export default function DatabaseBootstrap({
 
 function DatabaseStartupScreen({ state }: { state: DatabaseState }) {
   const waiting = !["blocked", "error"].includes(state.status);
+  if (waiting && !state.upgrading) return <QuietOpening />;
 
   const title =
     state.status === "backing-up"

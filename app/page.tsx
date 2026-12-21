@@ -6,7 +6,7 @@ import { beginAuthenticatedSession } from "./lib/auth/sessionGeneration";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useAccount } from "./context/account-context";
-import { resolveSavedLaunch } from "./lib/offline/launchResolver";
+import LaunchPage from "./launch/page";
 import { getStoredActiveMembership } from "./lib/auth/activeMembership";
 
 
@@ -298,30 +298,11 @@ function ThemeToggle({
 
 export default function Home() {
   const session = useAccount();
-  const [resume, setResume] = useState(false);
-  useEffect(() => {
-    if (!navigator.onLine) {
-      setResume(true);
-      return;
-    }
-    // A normal bare-origin bookmark or browser tab should resume the workspace.
-    // Explicit public/pricing query links retain their original behavior.
-    if (!window.location.search && getStoredActiveMembership()) setResume(true);
-  }, []);
-  useEffect(() => {
-    if (!resume || session.restoring) return;
-    if (!session.authenticated || !session.user) {
-      if (!navigator.onLine) window.location.replace("/launch");
-      return;
-    }
-    const choice = resolveSavedLaunch({
-      accountId: session.accountId, user: session.user, account: session.account,
-      verifiedOffline: session.offline,
-    });
-    if (choice) setStoredActiveMembership(choice.membership);
-    window.location.replace(choice?.route || "/select-role");
-  }, [resume, session.authenticated, session.restoring, session.user, session.accountId, session.account, session.offline]);
-  if (resume && (session.restoring || session.authenticated)) return <main role="status" style={{minHeight:"100dvh",display:"grid",placeItems:"center"}}>Opening Eleeveon Schools…</main>;
+  // DatabaseBootstrap mounts this page on the client. A saved selection can
+  // choose the launcher but cannot authorize it. Public pricing links stay public.
+  const [resume] = useState(() => typeof window !== "undefined" &&
+    (!navigator.onLine || (!window.location.search && Boolean(getStoredActiveMembership()))));
+  if (resume && (session.restoring || session.authenticated || session.offline)) return <LaunchPage />;
   return <PublicHome />;
 }
 function PublicHome() {

@@ -150,8 +150,13 @@ export default function PortalAppearanceRuntime({
       branchId: activeMembership.branchId,
     });
 
-    setLoading(true);
-    setReady(false);
+    // Refresh in place once this exact role and branch have been applied.
+    // The first application, logout and role transitions still gate entry.
+    const refreshing = lastReadyKeyRef.current === expected.key;
+    if (!refreshing) {
+      setLoading(true);
+      setReady(false);
+    }
     setError(undefined);
 
     const promise = (async () => {
@@ -184,6 +189,13 @@ export default function PortalAppearanceRuntime({
       return applied;
     } catch (cause) {
       if (request !== requestRef.current) return null;
+      if (refreshing && lastReadyKeyRef.current === expected.key) {
+        setError(readableError(cause));
+        setLoading(false);
+        setReady(true);
+        console.warn("[appearance] Keeping the current workspace theme", cause);
+        return null;
+      }
 
       clearScopedAppearance();
       theme.resetAppearance();
@@ -265,6 +277,7 @@ export default function PortalAppearanceRuntime({
 
     requestRef.current += 1;
     appearanceFlight.current = null;
+    lastReadyKeyRef.current = null;
     // beginMembershipTransition already cleared the previous document theme.
     // Do not cancel the target theme application started by the role selector.
     setLoading(true);
@@ -316,27 +329,30 @@ export default function PortalAppearanceRuntime({
         return;
       }
 
-      void refreshAppearance();
+      // SettingsProvider already accepted an exact in-memory update.
+      // Sync notifications without a payload still need a local read.
+      if (!(detail.settings && detail.accountId && detail.schoolId && detail.branchId)) {
+        void synchronizeAppearance();
+      }
     };
 
-    const onStorage = () => {
-      void synchronizeAppearance();
-    };
+    // SettingsProvider owns scoped cross-tab changes. Storage also carries
+    // sync cursors, session timestamps and unrelated browser activity.
 
     window.addEventListener(
       "school-branch-settings-updated",
       onSettingsUpdated,
     );
-    window.addEventListener("storage", onStorage);
+
 
     return () => {
       window.removeEventListener(
         "school-branch-settings-updated",
         onSettingsUpdated,
       );
-      window.removeEventListener("storage", onStorage);
+
     };
-  }, [activeMembership, synchronizeAppearance, refreshAppearance]);
+  }, [activeMembership, synchronizeAppearance]);
 
   // A SettingsContext refresh may complete after Dexie is populated by a
   // workspace bootstrap. Re-run only when its loaded identity changes.

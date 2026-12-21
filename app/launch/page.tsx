@@ -1,69 +1,85 @@
 "use client";
 
-/** Offline browser and installed PWA: restore the authorized portal. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useAccount } from "../context/account-context";
 import { useActiveMembership } from "../context/active-membership-context";
 import { setStoredActiveMembership } from "../lib/auth/activeMembership";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../lib/auth/sessionGeneration";
 import { resolveSavedLaunch } from "../lib/offline/launchResolver";
 import OfflineLaunchScreen from "../components/offline/OfflineLaunchScreen";
+import QuietOpening from "../components/offline/QuietOpening";
 
-function isStandalone(): boolean {
-  if (typeof window === "undefined") return false;
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return matchMedia("(display-mode: standalone)").matches ||
-    matchMedia("(display-mode: window-controls-overlay)").matches ||
-    Boolean(nav.standalone);
+// Use the same role components as direct navigation, including the branch
+// layout. The installed release already contains their compiled chunks.
+async function loadPortal(path: string): Promise<ComponentType | null> {
+  if (path === "/branch-admin") {
+    const [{ default: Branch }, { default: BranchLayout }] = await Promise.all([
+      import("../branch-admin/page"), import("../branch-admin/layout"),
+    ]);
+    return function BranchPortal() { return <BranchLayout><Branch /></BranchLayout>; };
+  }
+  if (path === "/teacher") return (await import("../teacher/page")).default;
+  if (path === "/owner") return (await import("../owner/page")).default;
+  return null;
 }
 
 export default function LaunchPage() {
-  const { accountId, user, account, loading, restoring, authenticated, offline } = useAccount();
-  const { restored: membershipRestored } = useActiveMembership();
-  const launched = useRef(false);
-  const [detail, setDetail] = useState("Restoring your saved workspace…");
-  const [ready, setReady] = useState(false);
-  const [destination, setDestination] = useState("/login");
-  const [standalone, setStandalone] = useState<boolean | null>(null);
-
-  useEffect(() => { setStandalone(isStandalone()); }, []);
+  const { accountId, user, account, restoring, authenticated, offline } = useAccount();
+  const { restored } = useActiveMembership();
+  const [opened, setOpened] = useState<{ key: string; Portal: ComponentType } | null>(null);
+  const navigating = useRef(false);
+  const choice = useMemo(() => {
+    if (restoring || !restored || !authenticated || !user || !accountId) return null;
+    return resolveSavedLaunch({ accountId, user, account, verifiedOffline: offline });
+  }, [restoring, restored, authenticated, user, accountId, account, offline]);
+  const route = choice?.route;
+  const key = JSON.stringify([accountId, user?.id, route, choice?.membership.id,
+    choice?.membership.role, choice?.membership.schoolId, choice?.membership.branchId,
+    choice?.membership.teacherId]);
 
   useEffect(() => {
-    if (loading || restoring || !membershipRestored || standalone === null) return;
-    let next = "/login";
-    if (authenticated && user && accountId) {
-      const choice = resolveSavedLaunch({ accountId, user, account, verifiedOffline: offline });
-      if (choice) setStoredActiveMembership(choice.membership);
-      next = choice?.route || "/select-role";
+    if (restoring || !restored || navigating.current || opened?.key === key) return;
+    const navigate = (path: string) => {
+      navigating.current = true;
+      window.location.replace(path);
+    };
+    if (!authenticated || !user || !accountId) {
+      if (!offline && navigator.onLine) navigate("/login");
+      return;
     }
-    setDestination(next);
-    setReady(true);
-    setDetail(next === "/login" ? (offline ? "No valid offline session is available. Connect to the internet to sign in." : "No saved authorized workspace. Sign in to continue.") : "Your previous workspace is available.");
-    // A document navigation needs only the precached HTML/JS/CSS. Next router
-    // transitions can otherwise request an uncached React Server Component.
-    if (!launched.current && next !== "/login") {
-      launched.current = true;
-      window.location.replace(next);
-    } else if (standalone && !offline && navigator.onLine && !launched.current) {
-      launched.current = true;
-      window.location.replace(next);
+    if (!choice || !route) { navigate("/select-role"); return; }
+    setStoredActiveMembership(choice.membership);
+    // Dedicated Independent routes must select their own database at startup.
+    if (user.offlineGrantEdition === "independent" || !["/owner","/branch-admin","/teacher"].includes(route)) {
+      navigate(route);
+      return;
     }
-  }, [loading, restoring, membershipRestored, authenticated, accountId, user, account, standalone, offline]);
+    const generation = getSessionGeneration();
+    let active = true;
+    void loadPortal(route).then(Portal => {
+      if (!active || !isSessionGenerationCurrent(generation)) return;
+      if (!Portal) { navigate(route); return; }
+      // Update the address without an RSC request or a second initialization
+      // of the database, membership providers and server verification.
+      window.history.replaceState(null, "", route);
+      setOpened({ key, Portal });
+    }).catch(() => {
+      if (active && isSessionGenerationCurrent(generation)) navigate(route);
+    });
+    return () => { active = false; };
+  }, [restoring, restored, authenticated, accountId, user, offline, choice, route, key, opened]);
 
-  return (
-    <OfflineLaunchScreen
-      loading={!ready || launched.current}
-      title={ready && !launched.current ? "Welcome to Eleeveon Schools" : "Opening your workspace…"}
-      detail={detail}
-    >
-      {ready && !launched.current && (
-        <button
-          type="button"
-          onClick={() => window.location.replace(destination)}
-          style={{ border: "1px solid #cbd5e1", background: "var(--surface,#fff)", color: "var(--text,#0f172a)", borderRadius: 12, padding: "12px 18px", minHeight: 44, font: "inherit", fontWeight: 700, cursor: "pointer", width: "100%", maxWidth: 320 }}
-        >
-          {destination === "/login" ? "Continue to sign in" : destination === "/select-role" ? "Choose workspace" : "Open saved workspace"}
-        </button>
-      )}
-    </OfflineLaunchScreen>
-  );
+  if (opened?.key === key && authenticated && choice) {
+    const Portal = opened.Portal;
+    return <Portal key={key} />;
+  }
+  if (!restoring && restored && !authenticated && offline) {
+    return (
+      <OfflineLaunchScreen loading={false} title="Connect to sign in"
+        detail="This device has no valid offline session. Your saved data is still on this device.">
+        <button type="button" onClick={() => window.location.replace("/login")}>Continue to sign in</button>
+      </OfflineLaunchScreen>
+    );
+  }
+  return <QuietOpening />;
 }

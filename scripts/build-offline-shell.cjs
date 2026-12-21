@@ -28,7 +28,8 @@ for (const route of routes) {
   }
 }
 const staticDir = path.join(output, 'static');
-const chunks = walk(staticDir).filter(file => !file.endsWith('.map'));
+const releaseDir = path.join(staticDir, 'eleeveon-offline-release');
+const chunks = walk(staticDir).filter(file => !file.endsWith('.map') && !file.startsWith(releaseDir + path.sep));
 if (!chunks.some(file => file.endsWith('.js'))) throw Error('No compiled Next.js JavaScript found.');
 const assets = chunks.map(file => '/_next/static/' + urlPart(path.relative(staticDir, file)));
 fs.mkdirSync(publicDir, { recursive: true });
@@ -56,7 +57,14 @@ const build = fs.readFileSync(path.join(output, 'BUILD_ID'), 'utf8').trim();
 const version = crypto.createHash('sha256').update(JSON.stringify({ build, routes, assets: ordered, template, trailingSlash })).digest('hex').slice(0, 24);
 const plan = { version, routes, assets: ordered, trailingSlash };
 const worker = template.replace('/*__OFFLINE_PLAN__*/ null', JSON.stringify(plan));
-const target = path.join(publicDir, 'sw.js');
+const loader = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
+const releaseMatch = loader.match(/importScripts\("\/_next\/static\/eleeveon-offline-release\/([a-f0-9]{24})\.js"\);/);
+if (!loader.includes('ELEEVEON_OFFLINE_LOADER_V1') || !releaseMatch) {
+  throw Error('Missing Eleeveon prebuild loader: Workbox must not generate public/sw.js. Run npm run build.');
+}
+fs.mkdirSync(releaseDir, { recursive: true });
+const target = path.join(releaseDir, releaseMatch[1] + '.js');
 fs.writeFileSync(target + '.tmp', worker);
 fs.renameSync(target + '.tmp', target);
+console.log('[eleeveon] Offline release URL /_next/static/eleeveon-offline-release/' + releaseMatch[1] + '.js');
 console.log('[eleeveon] Offline release ' + version + ': ' + routes.length + ' static portals, ' + ordered.length + ' build/branding assets.');

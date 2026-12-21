@@ -22,7 +22,7 @@ import {
 import SyncStatusStrip from "./SyncStatusStrip";
 import { useAccount } from "../context/account-context";
 import { useActiveMembership } from "../context/active-membership-context";
-import { getOfflineShellStatus } from "../lib/offline/offlineShellStatus";
+import { getOfflineShellStatus, getOfflinePreparation, prepareOfflineShell } from "../lib/offline/offlineShellStatus";
 import { restoreCloudOfflineSession } from "../lib/auth/cloudOfflineSession";
 import { restoreIndependentStartupAuthorization } from "../lib/auth/restoreIndependentStartupAuthorization";
 import { trustedOfflineGrantKeys } from "../lib/auth/trustedOfflineGrantKeys";
@@ -77,20 +77,30 @@ function OfflineReopenStatus() {
   const { user, accountId, authenticated } = useAccount();
   const { activeMembership } = useActiveMembership();
   const [value, setValue] = useState("Checking…");
+  const [detail, setDetail] = useState<string | undefined>();
+  const [retryable, setRetryable] = useState(false);
+  const [progress, setProgress] = useState<{downloaded:number;total:number} | undefined>();
   useEffect(() => {
     let alive = true, busy = false;
     const generation = getSessionGeneration();
     const update = async () => {
       if (busy || !alive) return;
       busy = true;
-      const report = (next: string) => { if (alive && isSessionGenerationCurrent(generation)) setValue(next); };
+      const report = (next: string, details?: string, canRetry = false, count?: {downloaded:number;total:number}) => {
+        if (alive && isSessionGenerationCurrent(generation)) { setValue(next); setDetail(details); setRetryable(canRetry); setProgress(count); }
+      };
       try {
         if (!authenticated || !user || !accountId || !activeMembership?.id) { report("Sign-in required"); return; }
         const path = window.location.pathname.startsWith("/independent/workspace") ? "/independent/workspace" : getPortalPathByRole(activeMembership.role);
+        const preparation = await getOfflinePreparation();
+        if (preparation.phase === "checking" || preparation.phase === "downloading" || preparation.phase === "waiting") {
+          report(preparation.text, preparation.detail, preparation.retryable, preparation.progress);
+          return;
+        }
         const shell = await getOfflineShellStatus();
         if (!shell.ready || !shell.routes.includes(path)) {
-          const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration("/") : undefined;
-          report(registration?.waiting ? "Close all app tabs to finish update" : registration?.installing ? "Downloading app resources" : "App resources not yet prepared");
+          report(preparation.phase === "installed" ? "Installed worker cannot confirm offline resources" : preparation.text,
+            preparation.detail, preparation.retryable, preparation.progress);
           return;
         }
         const same = (m: UserMembership) => m.id === activeMembership.id && m.accountId === accountId &&
@@ -109,11 +119,21 @@ function OfflineReopenStatus() {
       finally { busy = false; }
     };
     void update();
-    const timer = window.setInterval(() => { void update(); }, 5000);
+    const timer = window.setInterval(() => { void update(); }, 1500);
     navigator.serviceWorker?.addEventListener("controllerchange", update);
     return () => { alive = false; window.clearInterval(timer); navigator.serviceWorker?.removeEventListener("controllerchange", update); };
   }, [user, accountId, authenticated, activeMembership]);
-  return <StatusRow label="Offline opening" value={value} tone={value === "Ready to reopen" ? "good" : "warning"} />;
+  return <>
+    <StatusRow label="Offline opening" value={value} tone={value === "Ready to reopen" ? "good" : "warning"} />
+    {progress && <progress aria-label="Offline app resources downloaded" max={progress.total} value={progress.downloaded} style={{width:"100%",height:8,accentColor:"var(--workspace-primary, currentColor)"}} />}
+    {(detail || retryable) && <div className="system-status-row" style={{alignItems:"flex-start",flexWrap:"wrap",gap:8}}>
+      {detail && <span role="status" style={{overflowWrap:"anywhere",flex:"1 1 180px"}}>{detail}</span>}
+      {retryable && <button type="button" className="system-status-offline-retry" onClick={() => {
+        setValue("Checking deployed app resources…"); setDetail(undefined); setRetryable(false); setProgress(undefined);
+        void prepareOfflineShell(true);
+      }}>Retry offline preparation</button>}
+    </div>}
+  </>;
 }
 
 export default function SyncStatusSheet() {
@@ -822,6 +842,11 @@ span {
   overflow-wrap: anywhere;
 }
 
+.system-status-offline-retry {
+  font: inherit; font-size: .75rem; cursor: pointer; color: inherit;
+  background: transparent; border: 1px solid currentColor;
+  border-radius: 6px; padding: 5px 8px;
+}
 .system-status-row strong[data-tone="good"] {
   color: #15803d;
 }

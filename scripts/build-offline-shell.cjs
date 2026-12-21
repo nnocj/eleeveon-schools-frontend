@@ -1,10 +1,11 @@
-/** Run after next build, from the frontend repository root. */
+/** Generate during Next.js runAfterProductionCompile; verify only after next build. */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '..');
-const output = path.join(root, '.next');
+const generating = process.argv[2] === '--generate';
+const output = generating ? path.resolve(root, process.argv[3] || '.next') : path.join(root, '.next');
 const publicDir = path.join(root, 'public');
 const routes = ['/', '/launch', '/login', '/select-role', '/owner', '/branch-admin', '/teacher', '/independent/workspace'];
 function walk(dir) {
@@ -14,25 +15,12 @@ function walk(dir) {
   });
 }
 function urlPart(relative) { return relative.split(path.sep).map(encodeURIComponent).join('/'); }
-const manifest = JSON.parse(fs.readFileSync(path.join(output, 'prerender-manifest.json'), 'utf8'));
-const requiredServerFiles = path.join(output, 'required-server-files.json');
-const config = fs.existsSync(requiredServerFiles) ? JSON.parse(fs.readFileSync(requiredServerFiles, 'utf8')).config || {} : {};
-if (config.basePath || (config.assetPrefix && config.assetPrefix !== '/')) {
-  throw Error('Offline opening requires the existing root-origin Next.js deployment without an external asset prefix.');
-}
-const trailingSlash = config.trailingSlash === true;
-for (const route of routes) {
-  const entry = manifest.routes?.[route];
-  if (!entry || entry.initialRevalidateSeconds !== false) {
-    throw Error('Offline shell must be a fully static public prerender: ' + route);
-  }
-}
 const staticDir = path.join(output, 'static');
 const releaseDir = path.join(staticDir, 'eleeveon-offline-release');
 const chunks = walk(staticDir).filter(file => !file.endsWith('.map') && !file.startsWith(releaseDir + path.sep));
 if (!chunks.some(file => file.endsWith('.js'))) throw Error('No compiled Next.js JavaScript found.');
 const assets = chunks.map(file => '/_next/static/' + urlPart(path.relative(staticDir, file)));
-fs.mkdirSync(publicDir, { recursive: true });
+if (!fs.existsSync(publicDir)) throw Error('Missing public directory; run the offline prebuild loader first.');
 // Include public branding and fonts. Never include server files, scripts,
 // manifests with user data, uploads, generated SW files or media downloads.
 for (const file of walk(publicDir)) {
@@ -43,28 +31,66 @@ for (const file of walk(publicDir)) {
   else if (/^(?:favicon\.ico|apple-touch-icon\.png|manifest\.json|browserconfig\.xml)$/i.test(relative)) assets.push('/' + urlPart(relative));
 }
 const ordered = [...new Set(assets)].sort();
-const knownAssets = new Set(ordered);
-// Fail the build, not a user's next offline launch, if a prerender refers to
-// an asset outside this exact release. The same check runs at installation.
-for (const route of routes) {
-  const htmlPath = path.join(output, 'server', 'app', (route === '/' ? 'index' : route.slice(1)) + '.html');
-  const html = fs.readFileSync(htmlPath, 'utf8');
-  const refs = [...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"?#]+)(?:[?#][^"]*)?"/g)].map(match => match[1]);
-  if (!refs.length || refs.some(ref => !knownAssets.has(ref))) throw Error('Portal document refers to missing build assets: ' + route);
-}
 const template = fs.readFileSync(path.join(__dirname, 'offline-worker-template.cjs'), 'utf8');
-const build = fs.readFileSync(path.join(output, 'BUILD_ID'), 'utf8').trim();
-const version = crypto.createHash('sha256').update(JSON.stringify({ build, routes, assets: ordered, template, trailingSlash })).digest('hex').slice(0, 24);
-const plan = { version, routes, assets: ordered, trailingSlash };
-const worker = template.replace('/*__OFFLINE_PLAN__*/ null', JSON.stringify(plan));
 const loader = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
 const releaseMatch = loader.match(/importScripts\("\/_next\/static\/eleeveon-offline-release\/([a-f0-9]{24})\.js"\);/);
 if (!loader.includes('ELEEVEON_OFFLINE_LOADER_V1') || !releaseMatch) {
-  throw Error('Missing Eleeveon prebuild loader: Workbox must not generate public/sw.js. Run npm run build.');
+  throw Error('Missing Eleeveon prebuild loader: run npm run build.');
 }
-fs.mkdirSync(releaseDir, { recursive: true });
-const target = path.join(releaseDir, releaseMatch[1] + '.js');
-fs.writeFileSync(target + '.tmp', worker);
-fs.renameSync(target + '.tmp', target);
-console.log('[eleeveon] Offline release URL /_next/static/eleeveon-offline-release/' + releaseMatch[1] + '.js');
-console.log('[eleeveon] Offline release ' + version + ': ' + routes.length + ' static portals, ' + ordered.length + ' build/branding assets.');
+const release = releaseMatch[1];
+const target = path.join(releaseDir, release + '.js');
+const url = '/_next/static/eleeveon-offline-release/' + release + '.js';
+if (generating) {
+  // BUILD_ID and prerender-manifest.json are not yet guaranteed to exist.
+  // The prebuild loader's unique release ID binds the plan to this build.
+  const trailingSlash = false; // verified against the final Next config below.
+  const version = crypto.createHash('sha256').update(JSON.stringify({ release, routes, assets: ordered, template, trailingSlash })).digest('hex').slice(0, 24);
+  const plan = { version, routes, assets: ordered, trailingSlash };
+  const worker = template.replace('/*__OFFLINE_PLAN__*/ null', JSON.stringify(plan));
+  if (worker === template) throw Error('Offline worker template has no plan placeholder.');
+  fs.mkdirSync(releaseDir, { recursive: true });
+  fs.writeFileSync(target + '.tmp', worker);
+  fs.renameSync(target + '.tmp', target);
+  console.log('[eleeveon] Offline release emitted BEFORE adapter collection: ' + url);
+  console.log('[eleeveon] Offline release ' + version + ': ' + routes.length + ' portal documents, ' + ordered.length + ' compiled assets.');
+} else {
+  // Read only. No writes to deployment assets after Next's adapter runs.
+  if (!fs.existsSync(target)) throw Error('Offline release missing; compilation hook did not run.');
+  const worker = fs.readFileSync(target, 'utf8');
+  const match = worker.match(/const PLAN = (\{[^\r\n]*\});/);
+  if (!match) throw Error('Offline release plan missing.');
+  const plan = JSON.parse(match[1]);
+  const manifest = JSON.parse(fs.readFileSync(path.join(output, 'prerender-manifest.json'), 'utf8'));
+  const requiredServerFiles = path.join(output, 'required-server-files.json');
+  const config = fs.existsSync(requiredServerFiles) ? JSON.parse(fs.readFileSync(requiredServerFiles, 'utf8')).config || {} : {};
+  if (config.basePath || (config.assetPrefix && config.assetPrefix !== '/') || Boolean(config.trailingSlash) !== plan.trailingSlash) {
+    throw Error('Offline opening requires the existing root-origin deployment and unchanged URL format.');
+  }
+  if (JSON.stringify(plan.routes) !== JSON.stringify(routes)) throw Error('Offline route plan mismatch.');
+  const knownAssets = new Set(plan.assets);
+  const finalAssets = new Set(ordered);
+  const extra = ordered.filter(asset => !knownAssets.has(asset));
+  const missing = plan.assets.filter(asset => !finalAssets.has(asset));
+  if (missing.length) throw Error('Compiled offline resources disappeared: ' + missing.join(', '));
+  if (extra.length) throw Error('Static resources generated too late for the offline plan: ' + extra.join(', '));
+  for (const route of routes) {
+    const entry = manifest.routes?.[route];
+    if (!entry || entry.initialRevalidateSeconds !== false) throw Error('Offline shell must be a fully static public prerender: ' + route);
+    const htmlPath = path.join(output, 'server', 'app', (route === '/' ? 'index' : route.slice(1)) + '.html');
+    const html = fs.readFileSync(htmlPath, 'utf8');
+    const refs = [...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"?#]+)(?:[?#][^"]*)?"/g)].map(match => match[1]);
+    if (!refs.length || refs.some(ref => !knownAssets.has(ref))) throw Error('Portal document refers to missing build assets: ' + route);
+  }
+  // Next 16.2 Vercel adapter may expose a Build Output API directory.
+  // Where available, check actual deployment bytes rather than merely .next/static.
+  const adapterOutput = path.join(output, 'output');
+  if (process.env.VERCEL === '1' && fs.existsSync(path.join(adapterOutput, 'config.json'))) {
+    const deployed = path.join(adapterOutput, 'static', url.slice(1));
+    // Vercel can copy public/ separately, so inspect the imported static asset here.
+    if (!fs.existsSync(deployed) || fs.readFileSync(deployed, 'utf8') !== worker) {
+      throw Error('Vercel adapter output is missing or mismatches the offline worker. Deployment stopped to avoid another HTTP 404.');
+    }
+    console.log('[eleeveon] Vercel adapter output contains the generated release worker.');
+  }
+  console.log('[eleeveon] Offline release verified (no postbuild writes): ' + url);
+}

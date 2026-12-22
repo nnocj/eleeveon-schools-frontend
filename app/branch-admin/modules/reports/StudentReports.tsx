@@ -1,4 +1,5 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 
 import { useContextReportWorkspace } from "../../../components/role-portals/assessments/ContextReportWorkspace";
 import type { ReportData as ContextReportData } from "../../../lib/assessments/contextReportResults";
@@ -947,7 +948,7 @@ export default function StudentReports() {
       ...prev, branchId: branchId || undefined,
       academicStructureId: preferred.academicStructureId,
       academicPeriodId: preferred.academicPeriodId,
-      classId: preferred.classId,
+      classId: undefined,
       classSubjectId: undefined,
       studentId: undefined,
     }));
@@ -1249,7 +1250,7 @@ export default function StudentReports() {
         : 0;
   const warningCount = output.warnings.length;
   const canPrint =
-    hasCompleteReportScope && hasCoreSetup &&
+    hasCompleteReportScope && hasCoreSetup && (mode!=="student-report" || Boolean(filters.studentId)) &&
     (mode === "class-reports"
       ? output.classReports.length > 0
       : Boolean(output.studentReport));
@@ -1629,7 +1630,11 @@ export default function StudentReports() {
           </label>
         </section>
       )}
-      {hasCompleteReportScope && (
+      {!filters.classId && <WorkspacePickerGrid label="Report classes">{visibleClasses.map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} onOpen={()=>{setSearch("");setFilters(prev=>({...prev,classId:row.id,classSubjectId:undefined,studentId:undefined}));}}/>)}</WorkspacePickerGrid>}
+      {filters.classId && <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{setSearch("");setFilters(prev=>({...prev,classId:undefined,classSubjectId:undefined,studentId:undefined}));}}} context={selectedClassName}/>}
+      {hasCompleteReportScope && mode==="student-report" && !filters.studentId && <WorkspacePickerGrid label="Students">{visibleStudents.map(row=><WorkspacePickerCard key={row.id} kind="subject" title={row.fullName} detail={row.admissionNumber} onOpen={()=>setFilters(prev=>({...prev,studentId:row.id}))}/>)}</WorkspacePickerGrid>}
+      {hasCompleteReportScope && mode==="student-report" && filters.studentId && <WorkspacePickerTrail back={{label:"Students",onClick:()=>setFilters(prev=>({...prev,studentId:undefined}))}}/>}
+      {hasCompleteReportScope && (mode!=="student-report" || Boolean(filters.studentId)) && (
         <section className="ba-print-card">
           <BranchReportPreview printZoneId={STUDENT_REPORT_PRINT_ZONE_ID} naturalWidth={794}>
           {renderActiveReport()}

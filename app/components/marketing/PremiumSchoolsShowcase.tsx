@@ -4,6 +4,8 @@ import {useEffect, useRef, useState} from "react";
 import SchoolsBrandMark from "../branding/SchoolsBrandMark";
 import IdentityCredentialCard from "../../branch-admin/modules/identity/IdentityCredentialCard";
 import "./premium-schools.css";
+import { STUDENT_REPORT_TEMPLATE_REGISTRY } from "../../branch-admin/modules/reports/student-report-templates";
+import type { StudentReportCardDataset } from "../../branch-admin/modules/reports/engine/report-types";
 
 const reportPreviews = [
   {id:"student-classic", label:"Classic Formal", alt:"Eleeveon Classic Formal student report", width:794, height:1123},
@@ -11,7 +13,19 @@ const reportPreviews = [
   {id:"class-broadsheet", label:"Class broadsheet", alt:"Eleeveon Classic class broadsheet", width:1123, height:794},
   {id:"subject-broadsheet", label:"Subject broadsheet", alt:"Eleeveon Classic subject broadsheet", width:1123, height:794},
 ] as const;
+const livePreviews = STUDENT_REPORT_TEMPLATE_REGISTRY.map(t=>({id:t.code,label:t.name}));
+const showcasePreviews = [...livePreviews, ...reportPreviews.slice(2)];
 type DocumentType = typeof reportPreviews[number]["id"];
+function LiveStudentReport({code,color,rotation}:{code:string;color:string;rotation:number}) {
+ const ref=useRef<HTMLDivElement>(null); const [scale,setScale]=useState(.5);
+ const sideways=rotation%180!==0; const w=sideways?1123:794; const h=sideways?794:1123;
+ useEffect(()=>{const node=ref.current;if(!node)return;const update=()=>setScale(node.clientWidth/w);update();const observer=new ResizeObserver(update);observer.observe(node);return()=>observer.disconnect();},[w]);
+ const item=STUDENT_REPORT_TEMPLATE_REGISTRY.find(t=>t.code===code)||STUDENT_REPORT_TEMPLATE_REGISTRY[0]; const Template=item.component;
+ const logo="/marketing/report-previews/sample-school-crest.png", photo="/marketing/report-previews/sample-student.jpg";
+ const results=["English Language","Mathematics","Science","Social Studies","Computing","Creative Arts"].map((name,i)=>{const score=88-i*3;return {classSubjectId:`cs${i}`,subjectId:`s${i}`,subjectName:name,teacherName:"Sample Teacher",breakdown:["Class Score","Exams"].map((name,j)=>({assessmentStructureItemId:`a${j}`,name,pathLabels:[name],depth:0,order:j,weight:50,effectiveWeight:50,maxScore:100,isParent:false,isLeaf:true,calculatedFromChildren:false,complete:true,score,rawScore:score,weightedScore:score/2,normalizedPercentage:score,enteredDirectly:true})),rawTotal:score*2,rawMaxTotal:200,weightedTotal:score,totalWeight:100,percentage:score,grade:score>=80?"A":"B",remark:score>=80?"Excellent":"Very good",gpa:score>=80?4:3,subjectPosition:i+1};});
+ const dataset:StudentReportCardDataset={header:{branding:{schoolName:"Eleeveon Example School",motto:"Arise and shine",logo,resolvedLogoUrl:logo,primaryColor:color,reportPrimaryColor:color,branchName:"Main Campus",address:"Accra, Ghana"},primaryColor:color,reportPrimaryColor:color,resolvedLogoUrl:logo,academicStructure:{name:"2026/2027 Academic Year"} as NonNullable<StudentReportCardDataset["header"]["academicStructure"]>,academicPeriod:{name:"Term 1"} as NonNullable<StudentReportCardDataset["header"]["academicPeriod"]>},resolvedLogoUrl:logo,primaryColor:color,reportPrimaryColor:color,report:{studentId:"demo",studentName:"Ama Example",admissionNumber:"DEMO-001",gender:"Female",studentPhoto:photo,resolvedStudentPhotoUrl:photo,classId:"demo-class",className:"Basic 8",subjectResults:results,total:results.reduce((n,r)=>n+r.percentage,0),average:results.reduce((n,r)=>n+r.percentage,0)/results.length,overallPosition:3,overallGPA:3.7,attendance:{totalDays:73,presentDays:69,absentDays:4,lateDays:0,attendancePercent:94.5},classTeacherRemark:"Keep up the good work.",headTeacherRemark:"Very good progress."}};
+ return <div ref={ref} className="ps-live-report" style={{width:"100%",maxWidth:sideways?"100%":450,height:h*scale,position:"relative",overflow:"hidden",background:"white"}}><div style={{position:"absolute",left:"50%",top:"50%",width:794,height:1123,transform:`translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})`,transformOrigin:"center",color:"#142238","--primary-color":color} as React.CSSProperties}><Template dataset={dataset} template={item} settings={{templateCode:item.code}} mobilePreview={false} pageBreakAfter={false}/></div></div>;
+}
 // Public preview assets are rendered from the actual report templates with
 // fictional data at build preparation time. Loading them cannot access school data.
 function SampleReport({kind="student-classic", eager=false, rotation=0}:{kind?:DocumentType; eager?:boolean; rotation?:number}) {
@@ -204,11 +218,12 @@ export function PremiumHero(){
  </section>;
 }
 export default function PremiumSchoolsShowcase(){
- const [kind,setKind]=useState<DocumentType>("student-classic");
+ const [kind,setKind]=useState<string>("classic_formal");
+ const [color,setColor]=useState("#245b9b");
  const [rotation,setRotation]=useState(0);
- const selectPreview=(next:DocumentType)=>{setKind(next);setRotation(0);};
- const currentPreviewIndex=reportPreviews.findIndex(item=>item.id===kind);
- const cyclePreview=(step:number)=>selectPreview(reportPreviews[(currentPreviewIndex+step+reportPreviews.length)%reportPreviews.length].id);
+ const selectPreview=(next:string)=>{setKind(next);setRotation(0);};
+ const currentPreviewIndex=showcasePreviews.findIndex(item=>item.id===kind);
+ const cyclePreview=(step:number)=>selectPreview(showcasePreviews[(currentPreviewIndex+step+showcasePreviews.length)%showcasePreviews.length].id);
  return <div className="ps-showcase">
   <GrowthStory/>
   <InstitutionStory/>
@@ -220,18 +235,19 @@ export default function PremiumSchoolsShowcase(){
      <ul className="ps-benefits"><li>Continuous assessment, speed tests, entrance exams, midterms, mocks and other school-defined assessments.</li><li>More than 10 student report templates, including school-issued BECE- and WASSCE-inspired results layouts.</li><li>Separate class and subject broadsheets with multiple templates.</li><li>School colours, logo, student photos, grading, remarks, positions, totals and other configurable document options.</li><li>Daily and term-based attendance and teacher remarks.</li></ul>
      <div className="ps-preview-controls" aria-label="Report sample">
       <span className="ps-control-label">Explore sample designs</span>
-      <div className="ps-segments">{reportPreviews.map(d=><button key={d.id} type="button" aria-pressed={kind===d.id} onClick={()=>selectPreview(d.id)}>{d.label}</button>)}</div>
+      <div className="ps-segments">{showcasePreviews.map(d=><button key={d.id} type="button" aria-pressed={kind===d.id} onClick={()=>selectPreview(d.id)}>{d.label}</button>)}</div>
+      {livePreviews.some(t=>t.id===kind)&&<label className="ps-control-label">School colour <input type="color" value={color} onChange={e=>setColor(e.target.value)}/> {color}</label>}
      </div>
     </div>
     <figure className="ps-report-figure">
-     <div className="ps-preview-stage"><SampleReport kind={kind} rotation={rotation}/></div>
+     <div className="ps-preview-stage">{livePreviews.some(t=>t.id===kind)?<LiveStudentReport code={kind} color={color} rotation={rotation}/>:<SampleReport kind={kind as DocumentType} rotation={rotation}/>}</div>
      <div className="ps-report-navigation" aria-label="Report preview controls">
        <button type="button" onClick={()=>cyclePreview(-1)} aria-label="Previous report template">←</button>
-       <span aria-live="polite">{reportPreviews[currentPreviewIndex].label}</span>
+       <span aria-live="polite">{showcasePreviews[currentPreviewIndex].label}</span>
        <button type="button" onClick={()=>cyclePreview(1)} aria-label="Next report template">→</button>
        <button type="button" onClick={()=>setRotation(value=>(value+90)%360)} aria-label="Rotate preview clockwise">↻ Rotate</button>
      </div>
-     <figcaption>Actual Eleeveon templates · Fictional student data. Select the image to view the full-size report.</figcaption>
+     <figcaption>Actual Eleeveon templates · Fictional student data. Choose a template and school colour.</figcaption>
     </figure>
    </div>
   </section>

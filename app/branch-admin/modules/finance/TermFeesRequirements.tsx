@@ -201,6 +201,9 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     rows: students,
     fields: [{ fieldKey: "photo", mediaIdKey: "photoMediaId" }],
   });
+  const branchMedia = useEntityMediaUrls({accountId,ownerTable:"branches",rows:activeBranch?[activeBranch]:[],fields:[{fieldKey:"logo",mediaIdKey:"logoMediaId"}]});
+  const schoolMedia = useEntityMediaUrls({accountId,ownerTable:"schools",rows:activeSchool?[activeSchool]:[],fields:[{fieldKey:"logo",mediaIdKey:"logoMediaId"}]});
+  const resolvedSchoolLogo=branchMedia[id(activeBranch?.id)]?.logo || schoolMedia[id(activeSchool?.id)]?.logo || "";
   const studentPhoto = (student: Student) =>
     resolvedMediaById[id(student.id)]?.photo ||
     (!student.photoMediaId && student.photo && !student.photo.startsWith("blob:") ? student.photo : "");
@@ -1149,7 +1152,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       key={key}
       schoolName={id(activeSchool?.name) || "School"}
       branchName={id(activeBranch?.name)}
-      schoolLogo={id((activeBranch as any)?.logo || (activeSchool as any)?.logo)}
+      schoolLogo={resolvedSchoolLogo}
       schoolMotto={id((activeSchool as any)?.motto)}
       schoolAddress={id((activeBranch as any)?.address || (activeSchool as any)?.address)}
       schoolPhone={id((activeBranch as any)?.phone || (activeSchool as any)?.phone)}
@@ -1266,7 +1269,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
           <section className="ef-table-card ef-notices-desktop" aria-label="Student term notices">
             <div className="ef-table-wrap">
               <table className="ef-table ef-notice-register">
-                <thead><tr><th>Students ({noticeRegisterRows.length})</th><th>Admission No.</th><th>Class</th><th>Notice</th><th>Issued record</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Students ({noticeRegisterRows.length})</th><th>Admission No.</th><th>Class</th><th>Notice</th><th>Issued record (current term)</th><th>Actions</th></tr></thead>
                 <tbody>{noticeRegisterRows.map(row => <tr key={row.student.id}>
                   <td><div className="ef-table-person">{studentAvatar(row.student)}<strong>{titleCase(row.student.fullName)}</strong></div></td>
                   <td>{row.student.admissionNumber || "—"}</td><td>{row.className}</td>
@@ -1439,7 +1442,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
             ? `${batchMode === "student" ? Number(Boolean(selectedNoticeStudentId)) : selectedNoticeStudentIds.length} selected. A class notice is optional.`
             : `${editTargetClassIds.length} selected ${editTargetClassIds.length === 1 ? "class" : "classes"}${editTargetClassIds.length ? `: ${editTargetClassIds.map(classLabel).join(", ")}` : ". Select a class or organization."}. Each class gets its own term notice, and existing invoices are never silently repriced.`}</p>
         </fieldset>
-        <h3>Fees Payable</h3>{feeLines.map((line, i) => <div key={line.key} className="ef-edit-row"><input aria-label="Fee name" placeholder="Tuition, ICT, Examination…" value={line.name} onChange={e => setFeeLines(rows => rows.map(r => r.key === line.key ? { ...r, name: e.target.value } : r))}/><input aria-label="Amount" type="number" min="0" step="0.01" placeholder="Amount" value={line.amount} onChange={e => setFeeLines(rows => rows.map(r => r.key === line.key ? { ...r, amount: Number(e.target.value) } : r))}/><button aria-label={`Remove fee ${i + 1}`} onClick={() => setFeeLines(rows => rows.filter(r => r.key !== line.key))}>×</button></div>)}{button("+ Fee", () => setFeeLines(rows => [...rows, { key: makeKey(), kind: "fee", name: "", amount: 0 }]))}<h3>Items to Bring / Purchase</h3>{requirementLines.map((line, i) => <div key={line.key} className="ef-item-edit"><div className="ef-edit-row"><input aria-label="Item name" placeholder="Exercise books, toiletries…" value={line.name} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, name: e.target.value } : r))}/><input aria-label="Quantity" type="number" min="1" step="1" value={line.quantity || 1} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, quantity: Number(e.target.value) } : r))}/><button aria-label={`Remove item ${i + 1}`} onClick={() => setRequirementLines(rows => rows.filter(r => r.key !== line.key))}>×</button></div><div className="ef-edit-row"><input aria-label="Unit" placeholder="Unit (pcs, rolls…)" value={line.unit || ""} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, unit: e.target.value } : r))}/><input aria-label="Instructions" placeholder="Textbook title or purchase instructions" value={line.instructions || ""} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, instructions: e.target.value } : r))}/></div><label className="ef-option"><input type="checkbox" checked={line.required !== false} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, required: e.target.checked } : r))} /> Required item</label></div>)}{button("+ Item", () => setRequirementLines(rows => [...rows, { key: makeKey(), kind: "requirement", name: "", amount: 0, quantity: 1, unit: "pcs", required: true }]))}
+        <h3>Fees Payable — {periods.find(row=>row.id===periodId)?.name || "selected period"}</h3>{feeLines.map((line, i) => <div key={line.key} className="ef-edit-row"><input aria-label="Fee name" placeholder="Tuition, ICT, Examination…" value={line.name} onChange={e => setFeeLines(rows => rows.map(r => r.key === line.key ? { ...r, name: e.target.value } : r))}/><input aria-label="Amount" type="number" min="0" step="0.01" placeholder="Amount" value={line.amount} onChange={e => setFeeLines(rows => rows.map(r => r.key === line.key ? { ...r, amount: Number(e.target.value) } : r))}/><button aria-label={`Remove fee ${i + 1}`} onClick={() => setFeeLines(rows => rows.filter(r => r.key !== line.key))}>×</button></div>)}{button("+ Fee", () => setFeeLines(rows => [...rows, { key: makeKey(), kind: "fee", name: "", amount: 0 }]))}<h3>Items to Bring / Purchase</h3>{requirementLines.map((line, i) => <div key={line.key} className="ef-item-edit"><div className="ef-edit-row"><input aria-label="Item name" placeholder="Exercise books, toiletries…" value={line.name} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, name: e.target.value } : r))}/><input aria-label="Quantity" type="number" min="1" step="1" value={line.quantity || 1} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, quantity: Number(e.target.value) } : r))}/><button aria-label={`Remove item ${i + 1}`} onClick={() => setRequirementLines(rows => rows.filter(r => r.key !== line.key))}>×</button></div><div className="ef-edit-row"><input aria-label="Unit" placeholder="Unit (pcs, rolls…)" value={line.unit || ""} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, unit: e.target.value } : r))}/><input aria-label="Instructions" placeholder="Textbook title or purchase instructions" value={line.instructions || ""} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, instructions: e.target.value } : r))}/></div><label className="ef-option"><input type="checkbox" checked={line.required !== false} onChange={e => setRequirementLines(rows => rows.map(r => r.key === line.key ? { ...r, required: e.target.checked } : r))} /> Required item</label></div>)}{button("+ Item", () => setRequirementLines(rows => [...rows, { key: makeKey(), kind: "requirement", name: "", amount: 0, quantity: 1, unit: "pcs", required: true }]))}
         {button(templatePanelOpen ? "Hide Templates" : "Templates", () => { templateReadSequence.current++; setTemplatePanelOpen(value => !value); setTemplateError(""); })}
         {templatePanelOpen && <fieldset className="ef-target-scope"><legend>Requirements Templates</legend>
           {field("Copy from saved notice", <select value={templateSourceId} onChange={event => setTemplateSourceId(event.target.value)}><option value="">Select notice</option>{reusableNotices.map(row => <option key={row.id} value={row.id}>{classLabel(id(row.classId))} · {periods.find(period => period.id === row.academicPeriodId)?.name || row.academicPeriodId} · {structures.find(structure => structure.id === row.academicStructureId)?.name || row.academicStructureId}</option>)}</select>)}
@@ -1635,7 +1638,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
             <BranchReportPreview printZoneId="finance-student-tracking-preview" naturalWidth={794}>
               <StudentTrackingPrintTemplate
                 schoolName={schoolName} branchName={branchName}
-                schoolLogo={id((activeBranch as any)?.logo || (activeSchool as any)?.logo)}
+                schoolLogo={resolvedSchoolLogo}
                 academicStructure={academicTitle} academicPeriod={periodTitle}
                 className={classTitle} rows={trackingPreviewRows} issuedOn={today()}
               />
@@ -1649,7 +1652,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     <div id="eleeveon-finance-print-root" className="ef-print" aria-hidden="true">
       {trackingPrintRows && <StudentTrackingPrintTemplate
         schoolName={schoolName} branchName={branchName}
-        schoolLogo={id((activeBranch as any)?.logo || (activeSchool as any)?.logo)}
+        schoolLogo={resolvedSchoolLogo}
         academicStructure={academicTitle} academicPeriod={periodTitle}
         className={classTitle} currencyCode={noticeCurrency}
         rows={trackingPrintRows} issuedOn={today()}
@@ -1723,7 +1726,11 @@ const styles = `
 
 /* Student notice register: desktop table, compact mobile cards. */
 .ef-page .ef-notices-mobile{display:none}
-.ef-page .ef-notice-register{min-width:660px}
+.ef-page .ef-notice-register{display:table!important;width:100%!important;max-width:none!important;min-width:660px;table-layout:auto;}
+.ef-page .ef-notice-register tbody{display:table-row-group!important;}
+.ef-page .ef-notice-register thead{display:table-header-group!important;}
+.ef-page .ef-notice-register tr{display:table-row!important;}
+.ef-page .ef-notice-register td,.ef-page .ef-notice-register th{display:table-cell!important;}
 @media(max-width:759px), (max-width:1100px) and (any-pointer:coarse) and (max-height:600px), (max-width:900px) and (any-pointer:coarse) {
   .ef-page .ef-notices-desktop{display:none}
   .ef-page .ef-notices-mobile{display:grid}

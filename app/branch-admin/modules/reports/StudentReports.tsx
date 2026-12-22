@@ -285,7 +285,7 @@ export default function StudentReports() {
     useBackgroundLoader();
   const initialScopeAppliedRef = useRef<string>("");
   const [loadedScopeWorkspace, setLoadedScopeWorkspace] = useState("");
-  const [mode, setMode] = useState<ReportMode>("student-report");
+  const [mode, setMode] = useState<ReportMode>("class-reports");
   const [search, setSearch] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -1593,47 +1593,8 @@ export default function StudentReports() {
 
 
       {assessmentView.active ? assessmentView.preview : <>
-      {!hasCompleteReportScope && (
-        <section className="ba-v6-scope-picker report-no-print" aria-label="Select reporting context">
-          <label>
-            <span>Academic structure</span>
-            <select value={filters.academicStructureId || ""} onChange={(event) =>
-              setFilters((prev) => ({ ...prev,
-                academicStructureId: event.target.value || undefined,
-                academicPeriodId: undefined, classId: undefined,
-                classSubjectId: undefined, studentId: undefined }))}>
-              <option value="">Structure</option>
-              {academicStructures.map((row: any) =>
-                <option key={String(row.id)} value={String(row.id)}>{row.name}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>Academic period</span>
-            <select value={filters.academicPeriodId || ""} onChange={(event) =>
-              setFilters((prev) => ({ ...prev,
-                academicPeriodId: event.target.value || undefined,
-                classId: undefined, classSubjectId: undefined, studentId: undefined }))}>
-              <option value="">Period</option>
-              {selectablePeriods.map((row: any) =>
-                <option key={String(row.id)} value={String(row.id)}>{row.name}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>Class</span>
-            <select value={filters.classId || ""} onChange={(event) =>
-              setFilters((prev) => ({ ...prev, classId: event.target.value || undefined,
-                classSubjectId: undefined, studentId: undefined }))}>
-              <option value="">Class</option>
-              {filteredClasses.map((row: any) =>
-                <option key={String(row.id)} value={String(row.id)}>{row.name}</option>)}
-            </select>
-          </label>
-        </section>
-      )}
-      {!filters.classId && <WorkspacePickerGrid label="Report classes">{visibleClasses.map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} onOpen={()=>{setSearch("");setFilters(prev=>({...prev,classId:row.id,classSubjectId:undefined,studentId:undefined}));}}/>)}</WorkspacePickerGrid>}
+      {!filters.classId && <WorkspacePickerGrid label="Report classes">{visibleClasses.map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} onOpen={()=>{setMode("class-reports");setSearch("");setFilters(prev=>({...prev,classId:row.id,classSubjectId:undefined,studentId:undefined}));}}/>)}</WorkspacePickerGrid>}
       {filters.classId && <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{setSearch("");setFilters(prev=>({...prev,classId:undefined,classSubjectId:undefined,studentId:undefined}));}}} context={selectedClassName}/>}
-      {hasCompleteReportScope && mode==="student-report" && !filters.studentId && <WorkspacePickerGrid label="Students">{visibleStudents.map(row=><WorkspacePickerCard key={row.id} kind="subject" title={row.fullName} detail={row.admissionNumber} onOpen={()=>setFilters(prev=>({...prev,studentId:row.id}))}/>)}</WorkspacePickerGrid>}
-      {hasCompleteReportScope && mode==="student-report" && filters.studentId && <WorkspacePickerTrail back={{label:"Students",onClick:()=>setFilters(prev=>({...prev,studentId:undefined}))}}/>}
       {hasCompleteReportScope && (mode!=="student-report" || Boolean(filters.studentId)) && (
         <section className="ba-print-card">
           <BranchReportPreview printZoneId={STUDENT_REPORT_PRINT_ZONE_ID} naturalWidth={794}>

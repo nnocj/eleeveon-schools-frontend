@@ -36,6 +36,7 @@ export type TermNoticePrintTemplateProps = {
   nextPeriodConfigured?: boolean;
   nextClassName?: string;
   nextFeesPrepared?: boolean;
+  nextConfigurationEmpty?: boolean;
   nextInvoiceNumber?: string;
   nextInvoiceTotal?: number;
   nextInvoicePaid?: number;
@@ -116,6 +117,7 @@ function OriginalTermNotice({
   nextPeriodConfigured = false,
   nextClassName,
   nextFeesPrepared,
+  nextConfigurationEmpty = false,
   nextInvoiceNumber,
   nextInvoiceTotal,
   nextInvoicePaid,
@@ -454,7 +456,7 @@ function OriginalTermNotice({
           <section className="ef-doc-section">
             <h3>A. Next Term Fees</h3>
             {nextReviewReason ? <p className="ef-doc-muted">Needs review: {cleanNoticeText(nextReviewReason)}</p> :
-              issued ? <p className="ef-doc-muted">Issued invoice {cleanNoticeText(nextInvoiceNumber)}</p> :
+              issued ? <p className="ef-doc-muted">{nextConfigurationEmpty ? "Configured fees and requirements have been cleared. Existing issued invoice remains payable: " : "Issued invoice "}{cleanNoticeText(nextInvoiceNumber)}</p> :
               nextKnown ? <p className="ef-doc-muted">Planned fees — not an issued invoice.</p> : null}
             <table className="ef-doc-table" aria-label="Next term fees and amount payable">
               <thead>
@@ -476,7 +478,7 @@ function OriginalTermNotice({
                     </tr>
                   ))
                 ) : (
-                  <tr><td colSpan={2}>{issued ? "No itemized fee lines are available." : "No next-term fee items have been entered."}</td></tr>
+                  <tr><td colSpan={2}>{nextConfigurationEmpty ? "No configured next-term fees." : issued ? "No itemized fee lines are available." : "No next-term fee items have been entered."}</td></tr>
                 )}
                 <tr className="ef-doc-total">
                   <td>{issued ? "Issued invoice total" : "Planned next-term fees"}</td>

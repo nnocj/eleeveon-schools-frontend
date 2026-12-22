@@ -41,7 +41,7 @@ import { createProspectusTemplate, parseProspectusTemplate, serializeProspectusT
 import { appendRequirementReceipt, readRequirementReceiptHistory } from "../../../lib/finance/requirementReceiptHistory";
 import { deleteFeePayment } from "../../../lib/finance/deleteFeePayment";
 import { feeCents, findNextFeePeriod, isIssuedFeeInvoice, normalizeFeeCurrency, projectFeeLedger, resolveFeePeriodClass, selectStudentTermInvoice } from "../../../lib/finance/feeLedgerProjection";
-import { invoiceCancellationReason, isCancelledInvoice, isTermNoticeInvoice } from "../../../lib/finance/issuedNoticeCancellation";
+import { isCancelledInvoice } from "../../../lib/finance/issuedNoticeCancellation";
 type StudentNoticeOverride = {
   currencyCode: string; notice: string; dueDate: string;
   fees: FeeStructureItem[]; requirements: FeeStructureItem[];
@@ -650,9 +650,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     finally { writeLockRef.current = false; setBusy(false); }
   };
 
-  // Explicit cancellation is separate from deleting/editing the source notice.
-  // It is allowed even after the source notice was deleted. Cancel rather than
-  // removing historical invoice lines, and retain every record with receipts.
+  // Explicit deletion uses the existing cancellation status and payment deletion path.
   const cancelIssuedRecords = async (studentIds?: readonly string[]) => {
     if (!scope || !authenticated || !ready || busy || writeLockRef.current || !requireScope()) return;
     const selected = studentIds ? new Set(studentIds) : null;
@@ -660,35 +658,30 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     const matches = (r: StudentFeeInvoice) => isTenant(r, scope) &&
       id(r.classId) === classId && id(r.academicStructureId) === structureId &&
       id(r.academicPeriodId) === periodId && (!selected || selected.has(r.studentId)) &&
-      !isCancelledInvoice(r) && isTermNoticeInvoice(r);
+      isIssuedFeeInvoice(r);
     writeLockRef.current = true; loadSequenceRef.current++; setBusy(true);
-    let cancelled = 0, retained = 0;
+    let cancelled = 0, removedPayments = 0, retained = 0;
     try {
-      const [bills, lines, paymentRows] = await Promise.all([
-        readRows<StudentFeeInvoice>("studentFeeInvoices"),
-        readRows<StudentFeeInvoiceItem>("studentFeeInvoiceItems"),
-        readRows<StudentFeePayment>("studentFeePayments"),
-      ]);
+      const bills = await readRows<StudentFeeInvoice>("studentFeeInvoices");
       const candidates = bills.filter(matches);
-      const eligible = candidates.filter(r => !invoiceCancellationReason(r, lines, paymentRows, true));
-      retained = candidates.length - eligible.length;
-      if (!eligible.length) {
-        setMessage(retained ? "No unpaid issued records can be deleted. Payments and received items are kept." : "No issued term notice records to delete.");
-        return;
-      }
-      if (!window.confirm(`Delete ${eligible.length} unpaid issued record(s)? ${retained ? retained + " record(s) with protected history will remain. " : ""}The notice can be corrected and issued again.`)) return;
-      for (const invoice of eligible) {
-        // Re-read before each mutation to pick up payments/receipts saved since
-        // the initial selection. The normal CRUD path guards the invoice version.
-        const [freshBills, freshLines, freshPayments] = await Promise.all([
-          readRows<StudentFeeInvoice>("studentFeeInvoices"),
-          readRows<StudentFeeInvoiceItem>("studentFeeInvoiceItems"),
-          readRows<StudentFeePayment>("studentFeePayments"),
-        ]);
-        const current = freshBills.find(r => r.id === invoice.id && matches(r));
-        if (!current || invoiceCancellationReason(current, freshLines, freshPayments, true)) { retained++; continue; }
+      if (!candidates.length) { setMessage("No issued records to delete."); return; }
+      if (!window.confirm(`Delete ${candidates.length} issued record(s) for ${classLabel(classId)} in the selected academic period? Linked payment records will also be deleted. This does not refund money. Locked records will be kept.`)) return;
+      for (const invoice of candidates) {
+        const fresh = await readRows<StudentFeeInvoice>("studentFeeInvoices");
+        let current = fresh.find(r => r.id === invoice.id && matches(r));
+        if (!current || current.locked) { retained++; continue; }
+        const linked = (await readRows<StudentFeePayment>("studentFeePayments")).filter(r => isTenant(r, scope) && r.invoiceId === invoice.id);
+        if (linked.some(r => r.studentId !== current!.studentId)) { retained++; continue; }
+        for (const payment of linked) {
+          await deleteFeePayment(scope, payment.id);
+          removedPayments++;
+        }
+        current = (await readRows<StudentFeeInvoice>("studentFeeInvoices")).find(r => r.id === invoice.id && matches(r));
+        if (!current || current.locked) { retained++; continue; }
+        const remaining = (await readRows<StudentFeePayment>("studentFeePayments")).some(r => isTenant(r, scope) && r.invoiceId === invoice.id);
+        if (remaining) { retained++; continue; }
         const saved = await updateLocal("studentFeeInvoices", current.id,
-          { status: "cancelled", balance: 0 }, {
+          { status: "cancelled", balance: 0, amountPaid: 0, paidAt: null }, {
             ...scope, classId, academicStructureId: structureId, academicPeriodId: periodId,
             studentId: current.studentId, version: current.version, updatedAt: current.updatedAt,
             status: current.status, amountPaid: current.amountPaid, isDeleted: current.isDeleted,
@@ -697,10 +690,10 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
         cancelled++;
       }
       await load(true);
-      setMessage(`${cancelled} issued record(s) deleted.${retained ? ` ${retained} protected record(s) kept.` : ""}`);
+      setMessage(`${cancelled} issued record(s) deleted. ${removedPayments} payment record(s) deleted.${retained ? ` ${retained} protected record(s) kept.` : ""}`);
     } catch (error) {
       await load(true);
-      setMessage(`${cancelled ? cancelled + " record(s) deleted. " : ""}${financeActionMessage(error)}`);
+      setMessage(`${cancelled} issued record(s) and ${removedPayments} payment record(s) deleted. ${financeActionMessage(error)}`);
     } finally { writeLockRef.current = false; setBusy(false); }
   };
   const saveNotice = async () => {
@@ -712,7 +705,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     if (!targetIds.length) { setMessage("Choose at least one class or an organization with classes."); return; }
     const validFees = feeLines.filter(item => id(item.name)).map(({ key: _key, ...r }) => ({ ...r, kind: "fee" as const, amount: money(r.amount) }));
     const validReqs = requirementLines.filter(item => id(item.name)).map(({ key: _key, ...r }) => ({ ...r, kind: "requirement" as const, amount: 0, quantity: Math.max(1, Math.floor(Number(r.quantity) || 1)) }));
-    if (!validFees.length && !validReqs.length) { setMessage("Add a fee or required item."); return; }
+    const clearingNotice = !validFees.length && !validReqs.length;
     if (validFees.some(row => row.amount <= 0)) { setMessage("Fees must have positive amounts."); return; }
     const nextTotal = money(validFees.reduce((sum, line) => sum + line.amount, 0));
     const freshInvoices = (await readRows<StudentFeeInvoice>("studentFeeInvoices")).filter(row => isTenant(row, scope));
@@ -726,11 +719,14 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       // Do not change a selected student's already-issued checklist or fee notice.
       // This avoids preview/ledger disagreement and preserves receipt history.
       const wanted = new Set(recipients);
-      if (freshInvoices.some(row => wanted.has(row.studentId) &&
+      const hasIssuedRecords = freshInvoices.some(row => wanted.has(row.studentId) &&
+        id(row.classId) === classId &&
         id(row.academicStructureId) === structureId && id(row.academicPeriodId) === periodId &&
-        row.status !== "void" && row.status !== "cancelled")) {
+        row.status !== "void" && row.status !== "cancelled");
+      if (hasIssuedRecords && !clearingNotice) {
         setMessage("One or more selected students already have issued records. Select unissued students; existing invoices and receipts are protected."); return;
       }
+      if (clearingNotice && hasIssuedRecords && !window.confirm("Clear configured fees and requirements? Existing issued invoices and payments will remain in Fee Tracking.")) return;
       if (recipients.length > 1 && !window.confirm(`Apply these fees and requirements to ${recipients.length} selected students? Their existing notice overrides will be replaced.`)) return;
       try {
         writeLockRef.current = true; loadSequenceRef.current++; setBusy(true);
@@ -766,7 +762,8 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       !readStudentNotice(getNoticeForPeriod(cid,periodId,structureId),inv.studentId) && inv.status !== "void" && inv.status !== "cancelled" &&
       (Math.abs(money(inv.total) - nextTotal) > 0.005 || Boolean(inv.currencyCode && inv.currencyCode !== currencyCode))
     ));
-    if (blocked.length) {
+    if (blocked.length && clearingNotice && !window.confirm("Clear configured fees and requirements? Existing issued invoices and payments will remain in Fee Tracking.")) return;
+    if (blocked.length && !clearingNotice) {
       setMessage(`Cannot overwrite billed amounts or currencies for ${blocked.map(classLabel).join(", ")}. Existing invoices and payments are protected. Select unaffected classes or review those invoices first.`);
       return;
     }
@@ -1134,17 +1131,19 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       nextSelection?.state==="review"?nextSelection.reason:nextLedger?.state==="review"?nextLedger.reason:undefined;
     const issuedItems=nextInvoice?invoiceItems.filter(item=>item.invoiceId===nextInvoice.id):[];
     const plannedFees=nextPrepared?(nextPersonalNotice?.fees||nextItems.filter(item=>!isRequirement(item)&&!isNoticeMeta(item))):[];
+    const plannedRequirements=nextPrepared?(nextPersonalNotice?.requirements||nextItems.filter(isRequirement)):[];
+    const explicitlyEmpty=nextPrepared && plannedFees.length===0 && plannedRequirements.length===0;
     const feeLines=nextInvoice?issuedItems.filter(item=>!parseRequirement(item.description)):plannedFees;
     if(!nextReviewReason && feeLines.some(item=>feeCents(item.amount)===undefined))
       nextReviewReason="A next-term fee has an invalid amount.";
     if(!nextReviewReason && nextLedger?.state==="ready" && issuedItems.some(item=>item.currencyCode&&normalizeFeeCurrency(item.currencyCode)!==nextLedger.currencyCode))
       nextReviewReason="An invoice item has a different currency.";
     // Issued invoice lines and total supersede mutable fee plans.
-    const nextFees=nextInvoice?issuedItems.filter(item=>!parseRequirement(item.description)).flatMap(item=>{
+    const nextFees=explicitlyEmpty?[]:nextInvoice?issuedItems.filter(item=>!parseRequirement(item.description)).flatMap(item=>{
       const amount=feeCents(item.amount);
       return amount===undefined?[]:[{name:item.name,amount:amount/100,itemKey:item.id,kind:"fee" as const}];
     }):plannedFees;
-    const nextRequirements=job.dedicated?.lines??(nextInvoice?
+    const nextRequirements=job.dedicated?.lines??(explicitlyEmpty?[]:nextInvoice?
       issuedItems.flatMap(item=>{const state=parseRequirement(item.description);return state?[{name:item.name,quantity:item.quantity,unit:state.unit,
         instructions:state.instructions,required:state.required,amount:0,kind:"requirement" as const}]:[];}):
       nextPrepared?(nextPersonalNotice?.requirements||nextItems.filter(isRequirement)):[]);
@@ -1164,6 +1163,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       nextPeriodConfigured={Boolean(nextPrepared||nextInvoice||nextReviewReason)}
       nextClassName={nextCid?classLabel(nextCid):undefined}
       nextFeesPrepared={nextPrepared}
+      nextConfigurationEmpty={explicitlyEmpty}
       nextInvoiceNumber={nextInvoice?.invoiceNumber}
       nextInvoiceTotal={nextLedger?.state==="ready"?nextLedger.billed:undefined}
       nextInvoicePaid={nextLedger?.state==="ready"?nextLedger.paid:undefined}
@@ -1351,7 +1351,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
                       {button("Items", () => setTrackingForStudent(row.student.id), !row.invoice)}
                       {button("Preview", () => openPreview("student", row.student.id), !canPreviewNotice(classId,row.student.id))}
                       {row.invoice && button("Payment History", () => setPaymentHistoryStudentId(row.student.id))}
-                      {row.invoice && isTermNoticeInvoice(row.invoice) && button("Delete Issued Record", () => void cancelIssuedRecords([row.student.id]))}
+                      {row.invoice && button("Delete Issued Record", () => void cancelIssuedRecords([row.student.id]))}
                     </div></td>
                   </tr>
                 ))}</tbody>
@@ -1380,7 +1380,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
                 {button("Receive Items", () => setTrackingForStudent(row.student.id), !row.invoice)}
                 {button("Preview", () => openPreview("student", row.student.id), !canPreviewNotice(classId,row.student.id))}
                       {row.invoice && button("Payment History", () => setPaymentHistoryStudentId(row.student.id))}
-                      {row.invoice && isTermNoticeInvoice(row.invoice) && button("Delete Issued Record", () => void cancelIssuedRecords([row.student.id]))}
+                      {row.invoice && button("Delete Issued Record", () => void cancelIssuedRecords([row.student.id]))}
               </div>
             </article>
           ))}</div>
@@ -1501,8 +1501,8 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
             {openedNoticeClass && <>
             {button("Delete Class Notice", () => { setMoreOpen(false); void deleteNotice(); }, !hasClassNotice(notice))}
             {button("Delete Student Notice Overrides…", () => { setMoreOpen(false); openGroupAction("delete-overrides"); }, !preparedStudents.length)}
-            {button("Delete Issued Records — Class", () => { setMoreOpen(false); void cancelIssuedRecords(); }, !openedNoticeClass || !scopedInvoices.some(isTermNoticeInvoice))}
-            {button("Delete Selected Issued Records…", () => { setMoreOpen(false); openGroupAction("cancel"); }, !openedNoticeClass || !scopedInvoices.some(isTermNoticeInvoice))}
+            {button("Delete Issued Records — Class", () => { setMoreOpen(false); void cancelIssuedRecords(); }, !openedNoticeClass || !scopedInvoices.length)}
+            {button("Delete Selected Issued Records…", () => { setMoreOpen(false); openGroupAction("cancel"); }, !openedNoticeClass || !scopedInvoices.length)}
             {button("Issue Student Records", () => { setMoreOpen(false); void issueInvoices(); }, !notice)}
             {button("Issue Selected Student Records…", () => { setMoreOpen(false); openGroupAction("issue"); }, !preparedStudents.length)}
             {button("Preview Selected Student Notices…", () => { setMoreOpen(false); openGroupAction("preview"); }, !previewableStudents.length)}
@@ -1517,8 +1517,8 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
             {appliedClassIds.length > 1 && button("Print Student Batch — All Selected Classes", () => { setMoreOpen(false); printNotice(appliedClassIds.flatMap(cid => studentsForClass(cid).filter(student=>canPreviewNotice(cid,student.id)).map(student => ({ classId: cid, studentId: student.id })))); })}
             </>}
           </> : <>
-            {button("Delete Issued Records — Class", () => { setMoreOpen(false); void cancelIssuedRecords(); }, !openedTrackingClass || !scopedInvoices.some(isTermNoticeInvoice))}
-            {button("Delete Selected Issued Records…", () => { setMoreOpen(false); openGroupAction("cancel"); }, !openedTrackingClass || !scopedInvoices.some(isTermNoticeInvoice))}
+            {button("Delete Issued Records — Class", () => { setMoreOpen(false); void cancelIssuedRecords(); }, !openedTrackingClass || !scopedInvoices.length)}
+            {button("Delete Selected Issued Records…", () => { setMoreOpen(false); openGroupAction("cancel"); }, !openedTrackingClass || !scopedInvoices.length)}
             {button("Issue Student Records", () => { setMoreOpen(false); void issueInvoices(); }, !openedTrackingClass || !notice)}
             {button("Issue Selected Student Records…", () => { setMoreOpen(false); openGroupAction("issue"); }, !openedTrackingClass || !preparedStudents.length)}
             {button("Preview Selected Student Notices…", () => { setMoreOpen(false); openGroupAction("preview"); }, !openedTrackingClass || !previewableStudents.length)}
@@ -1536,7 +1536,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       <section className="ef-sheet" role="dialog" aria-modal="true" aria-label="Select students">
         <header><strong>{groupAction === "issue" ? "Issue Student Records" : groupAction === "cancel" ? "Delete Issued Records" : groupAction === "delete-overrides" ? "Delete Student Notice Overrides" : "Preview Notices"}</strong><button aria-label="Close" onClick={() => setGroupAction(null)}>×</button></header>
         <div className="ef-batch-class-grid" role="group" aria-label="Select students in class">
-          {targetStudents.filter(student => groupAction === "cancel" ? scopedInvoices.some(inv => inv.studentId === student.id && isTermNoticeInvoice(inv)) : groupAction === "delete-overrides" ? Boolean(readStudentNotice(notice, student.id)) : groupAction==="preview"?canPreviewNotice(classId,student.id):hasStudentNotice(notice,student.id)).map(student => <label key={student.id}>
+          {targetStudents.filter(student => groupAction === "cancel" ? scopedInvoices.some(inv => inv.studentId === student.id) : groupAction === "delete-overrides" ? Boolean(readStudentNotice(notice, student.id)) : groupAction==="preview"?canPreviewNotice(classId,student.id):hasStudentNotice(notice,student.id)).map(student => <label key={student.id}>
             <input type="checkbox" checked={groupActionIds.includes(student.id)} onChange={event => setGroupActionIds(previous => event.target.checked ? [...new Set([...previous, student.id])] : previous.filter(value => value !== student.id))}/>
             {titleCase(student.fullName)} · {student.admissionNumber || "—"}
           </label>)}

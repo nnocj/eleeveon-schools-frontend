@@ -4,6 +4,9 @@ import {useEffect, useRef, useState} from "react";
 import SchoolsBrandMark from "../branding/SchoolsBrandMark";
 import IdentityCredentialCard from "../../branch-admin/modules/identity/IdentityCredentialCard";
 import "./premium-schools.css";
+import ShowcaseColourPicker from "./ShowcaseColourPicker";
+import {CertificatePreview} from "../templates/CertificateIssuance";
+import type {Design} from "../templates/TemplateDesigner";
 import { STUDENT_REPORT_TEMPLATE_REGISTRY } from "../../branch-admin/modules/reports/student-report-templates";
 import type { StudentReportCardDataset } from "../../branch-admin/modules/reports/engine/report-types";
 
@@ -77,6 +80,16 @@ function SampleIdentity({allowFlip=false}:{allowFlip?:boolean}){
    </div>
    {allowFlip && <button type="button" className="ps-identity-flip" onClick={()=>setSide(value=>value==="front"?"back":"front")}>{side==="front"?"View back":"View front"}</button>}
  </div>;
+}
+function SampleCertificate(){
+ const [testimonial,setTestimonial]=useState(true);
+ const [color,setColor]=useState("#245b9b");
+ const line=(id:string,text:string,y:number,size:number,field="",bold=false):Design["elements"][number]=>({id,text,field,x:10,y,w:80,h:12,size,color,bold,align:"center",font:"Georgia"});
+ const design:Design={id:"demo",name:"Sample certificate",kind:"Certificate",width:297,height:210,background:"",elements:[
+ {id:"frame",text:"",field:"",x:3,y:4,w:94,h:90,size:12,color,bold:false,border:3,borderColor:color},
+ {id:"crest",text:"",field:"",x:44,y:7,w:12,h:15,size:12,color,bold:false,image:"/marketing/report-previews/sample-school-crest.png"},
+ line("school","",24,24,"School name",true),line("title",testimonial?"SCHOOL TESTIMONIAL":"CERTIFICATE OF ACHIEVEMENT",36,27,"",true),line("intro","This is to certify that",48,16),line("name","",57,32,"Recipient name",true),line("award","",70,16,"Award"),line("date","",84,14,"Date") ]};
+ return <div style={{width:"100%",minWidth:0}}><CertificatePreview sample record={{id:"DEMO",name:"Ama Example",school:"Eleeveon Example School",award:testimonial?"Completed the programme with diligence and good conduct.":"In recognition of outstanding academic achievement.",date:"22 December 2026",design,revoked:false}}/><div className="ps-report-navigation"><button type="button" onClick={()=>setTestimonial(v=>!v)}>{testimonial?"View achievement certificate":"View testimonial"}</button><ShowcaseColourPicker value={color} onChange={setColor}/></div></div>;
 }
 function SampleWorkspace(){
  const [appearance,setAppearance]=useState<"dark"|"light">("dark");
@@ -218,7 +231,7 @@ export function PremiumHero(){
  </section>;
 }
 export default function PremiumSchoolsShowcase(){
- const [kind,setKind]=useState<string>("classic_formal");
+ const [kind,setKind]=useState<string>(showcasePreviews[0].id);
  const [color,setColor]=useState("#245b9b");
  const [rotation,setRotation]=useState(0);
  const selectPreview=(next:string)=>{setKind(next);setRotation(0);};
@@ -234,9 +247,9 @@ export default function PremiumSchoolsShowcase(){
      <p>What impression do your school’s reports leave on parents? Present student progress in beautifully designed documents that reflect the standards your school stands for.</p>
      <ul className="ps-benefits"><li>Continuous assessment, speed tests, entrance exams, midterms, mocks and other school-defined assessments.</li><li>More than 10 student report templates, including school-issued BECE- and WASSCE-inspired results layouts.</li><li>Separate class and subject broadsheets with multiple templates.</li><li>School colours, logo, student photos, grading, remarks, positions, totals and other configurable document options.</li><li>Daily and term-based attendance and teacher remarks.</li></ul>
      <div className="ps-preview-controls" aria-label="Report sample">
-      <span className="ps-control-label">Explore sample designs</span>
-      <div className="ps-segments">{showcasePreviews.map(d=><button key={d.id} type="button" aria-pressed={kind===d.id} onClick={()=>selectPreview(d.id)}>{d.label}</button>)}</div>
-      {livePreviews.some(t=>t.id===kind)&&<label className="ps-control-label">School colour <input type="color" value={color} onChange={e=>setColor(e.target.value)}/> {color}</label>}
+      <p>Your school, your design. Import a compatible template or create your own document layout in the integrated designer.</p><span className="ps-control-label">Explore sample designs</span>
+      <div className="ps-report-navigation"><select aria-label="Choose report template" value={kind} onChange={e=>selectPreview(e.target.value)} style={{maxWidth:"100%",minWidth:0,font:"inherit",padding:"8px",borderRadius:8}}>{showcasePreviews.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select><button type="button" onClick={()=>cyclePreview(1+Math.floor(Math.random()*(showcasePreviews.length-1)))} aria-label="Shuffle report template">Shuffle</button></div>
+      {livePreviews.some(t=>t.id===kind)&&<ShowcaseColourPicker value={color} onChange={setColor}/>}
      </div>
     </div>
     <figure className="ps-report-figure">
@@ -266,6 +279,7 @@ export default function PremiumSchoolsShowcase(){
      <article className="ps-essential-card"><div className="ps-essential-art ps-identity-art"><SampleIdentity allowFlip/></div><div className="ps-essential-copy"><h3>An identity that belongs to your school</h3><p>Give students premium school-branded identity cards with QR-code verification for issued credentials. Configure automatic admission numbering to keep identity records consistent.</p><p className="ps-quiet">Actual card template with a demonstration QR code; it is not an issued identity credential.</p></div></article>
      <article className="ps-essential-card"><div className="ps-essential-art ps-notice-art"><SampleNotice/></div><div className="ps-essential-copy"><h3>Keep the financial essentials organised</h3><p>Prepare professional class-wide or individual term notices, list fees and items required, record payments and review payment history in one focused finance workspace.</p></div></article>
     </div>
+    <article className="ps-essential-card" style={{marginTop:20}}><div className="ps-essential-art"><SampleCertificate/></div><div className="ps-essential-copy"><h3>Certificates and testimonials</h3><p>Create school-branded testimonials, completion certificates and achievement awards using the document designer. Personalise recipients and print individual or batch certificates.</p><p className="ps-quiet">Live sample using the certificate renderer. Issuance history is stored locally; public certificate verification is not enabled.</p></div></article>
    </div>
   </section>
   <FutureWorkspaces/>

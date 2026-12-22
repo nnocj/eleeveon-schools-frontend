@@ -1,4 +1,6 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../components/role-portals/assessments/WorkspacePickerCards";
+
 
 import { useContextReportWorkspace } from "../../components/role-portals/assessments/ContextReportWorkspace";
 import type { ReportData as ContextReportData } from "../../lib/assessments/contextReportResults";
@@ -1379,8 +1381,8 @@ export default function Teacherbroadsheets() {
             branchId: candidate.filters.branchId,
             academicStructureId: candidate.filters.academicStructureId,
             academicPeriodId: candidate.filters.academicPeriodId,
-            classId: candidate.filters.classId,
-            classSubjectId: candidate.filters.classSubjectId,
+            classId: undefined,
+            classSubjectId: undefined,
             studentId: undefined,
           }));
           return;
@@ -1824,18 +1826,15 @@ export default function Teacherbroadsheets() {
     >
       <style>{css}</style>
 
-      {assessmentView.active ? assessmentView.preview : <>
-      {hasCoreSetup && sheetHasContent ? (
-        <section className="ba-print-card">
-          <BranchReportPreview printZoneId={BROADSHEET_PRINT_ZONE_ID} naturalWidth={1122}>
-            {renderActiveReport()}
-          </BranchReportPreview>
-        </section>
-      ) : (
-        <ReportNotice primary={primary} icon="📊" title="No broadsheet for this selection"
-          text="Choose another assigned class, subject or reporting period with available assessment results using Filter." />
-      )}
-      </>}
+      {!filters.classId ? <WorkspacePickerGrid label="Broadsheet classes">{visibleClasses.map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} onOpen={()=>{setSearch("");setFiltersFromUser(prev=>({...prev,classId:row.id,classSubjectId:undefined,studentId:undefined}));}}/>)}</WorkspacePickerGrid> : <>
+      <WorkspacePickerTrail back={{label:mode==="subject-broadsheet"&&filters.classSubjectId?"Subjects":"Classes",onClick:()=>{setSearch("");setFiltersFromUser(prev=>({...prev,classId:mode==="subject-broadsheet"&&prev.classSubjectId?prev.classId:undefined,classSubjectId:undefined,studentId:undefined}));}}} context={selectedClassName}/>
+      {mode==="subject-broadsheet"&&!filters.classSubjectId ? <WorkspacePickerGrid label="Class subjects">{visibleClassSubjects.filter(row=>row.classId===filters.classId).map(row=><WorkspacePickerCard key={row.id} kind="subject" title={subjects.find(item=>item.id===row.subjectId)?.name||"Subject"} onOpen={()=>{setSearch("");setFiltersFromUser(prev=>({...prev,classSubjectId:row.id}));}}/>)}{!visibleClassSubjects.length&&<WorkspacePickerEmpty>No subjects found.</WorkspacePickerEmpty>}</WorkspacePickerGrid> : assessmentView.active ? assessmentView.preview : <>
+      <section className="ba-print-card">
+        <BranchReportPreview printZoneId={BROADSHEET_PRINT_ZONE_ID} naturalWidth={1122}>
+          {renderActiveReport()}
+        </BranchReportPreview>
+      </section>
+      </>}</>}
 
       {filterOpen && (
         <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setFilterOpen(false)}>

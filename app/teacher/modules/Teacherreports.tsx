@@ -1,4 +1,6 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../components/role-portals/assessments/WorkspacePickerCards";
+
 
 import { useContextReportWorkspace } from "../../components/role-portals/assessments/ContextReportWorkspace";
 import type { ReportData as ContextReportData } from "../../lib/assessments/contextReportResults";
@@ -290,7 +292,7 @@ export default function Teacherreports() {
   const teacherId = teacherAccess.teacherId;
   const teacherWorkspaceKey = [accountId, schoolId, branchId, teacherId].join(":");
   const expectedDataKey = [teacherWorkspaceKey, String(dataRevision)].join("::");
-  const [mode, setMode] = useState<ReportMode>("student-report");
+  const [mode, setMode] = useState<ReportMode>("class-reports");
   const [search, setSearch] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -1001,7 +1003,7 @@ export default function Teacherreports() {
       ...prev, branchId: branchId || undefined,
       academicStructureId: preferred.academicStructureId,
       academicPeriodId: preferred.academicPeriodId,
-      classId: preferred.classId,
+      classId: undefined,
       classSubjectId: undefined,
       studentId: undefined,
     }));
@@ -1672,51 +1674,9 @@ export default function Teacherreports() {
     >
       <style>{css}</style>
 
+      {!filters.classId ? <WorkspacePickerGrid label="Report classes">{visibleClasses.map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} onOpen={()=>{setSearch("");setMode("class-reports");setFilters(prev=>({...prev,classId:row.id,classSubjectId:undefined,studentId:undefined}));}}/>)}</WorkspacePickerGrid> : <>
+      <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{setSearch("");setFilters(prev=>({...prev,classId:undefined,classSubjectId:undefined,studentId:undefined}));}}} context={selectedClassName}/>
       {assessmentView.active ? assessmentView.preview : <>
-      {!classes.length ? (
-        <ReportNotice primary={primary} icon="📚" title="No assigned classes"
-          text="No Report Cards are available for your teacher assignments in this branch. Ask a school administrator to assign a class or subject." inline />
-      ) : !hasCompleteReportScope && (
-        <section className="ba-v6-scope-picker teacher-report-picker report-no-print" aria-label="Select reporting context">
-          <div className="teacher-report-picker-intro">
-            <strong>Select a reporting class and term</strong>
-            <span>Choose an academic structure, term and an assigned class to open its report cards.</span>
-          </div>
-          <label>
-            <span>Academic structure</span>
-            <select value={filters.academicStructureId || ""} onChange={(event) =>
-              setFilters((prev) => ({ ...prev,
-                academicStructureId: event.target.value || undefined,
-                academicPeriodId: undefined, classId: undefined,
-                classSubjectId: undefined, studentId: undefined }))}>
-              <option value="">Structure</option>
-              {academicStructures.map((row: any) =>
-                <option key={String(row.id)} value={String(row.id)}>{row.name}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>Academic period</span>
-            <select value={filters.academicPeriodId || ""} onChange={(event) =>
-              setFilters((prev) => ({ ...prev,
-                academicPeriodId: event.target.value || undefined,
-                classId: undefined, classSubjectId: undefined, studentId: undefined }))}>
-              <option value="">Period</option>
-              {selectablePeriods.map((row: any) =>
-                <option key={String(row.id)} value={String(row.id)}>{row.name}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>Class</span>
-            <select value={filters.classId || ""} onChange={(event) =>
-              setFilters((prev) => ({ ...prev, classId: event.target.value || undefined,
-                classSubjectId: undefined, studentId: undefined }))}>
-              <option value="">Class</option>
-              {filteredClasses.map((row: any) =>
-                <option key={String(row.id)} value={String(row.id)}>{row.name}</option>)}
-            </select>
-          </label>
-        </section>
-      )}
        {hasCompleteReportScope && (
          hasCoreSetup && reportHasContent ? (
            <section className="ba-print-card">
@@ -1731,6 +1691,7 @@ export default function Teacherreports() {
        )}
       </>}
 
+      </>}
       {filterOpen && (
         <BranchViewportPortal themeSourceClass=".student-reports-page" onEscape={() => setFilterOpen(false)}>
         <FilterSheet

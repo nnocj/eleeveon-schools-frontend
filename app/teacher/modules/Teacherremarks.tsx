@@ -1,4 +1,6 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../components/role-portals/assessments/WorkspacePickerCards";
+
 
 /**
  * app/teacher/modules/Teacherremarks.tsx
@@ -1021,14 +1023,14 @@ export default function ReportRemarks() {
     if (winner) {
       setAcademicStructureId(winner.year);
       setAcademicPeriodId(winner.term);
-      setClassId(winner.cls);
+      setClassId(undefined);
     } else {
       const validYear = academicStructures.find(y=>sameId(y.id,settingsYear)) || academicStructures[0];
       const validTerm = academicPeriods.find(t=>sameId(t.id,settingsTerm) && sameId(t.academicStructureId,validYear.id)) ||
         academicPeriods.find(t=>sameId(t.academicStructureId,validYear.id));
       setAcademicStructureId(idOf(validYear.id)||undefined);
       setAcademicPeriodId(idOf(validTerm?.id)||undefined);
-      setClassId(idOf(classes[0]?.id)||undefined);
+      setClassId(undefined);
     }
     defaultScopeRef.current=scopeKey;
   }, [scopeKey, teacherAccess.ready, classes, academicPeriods, academicStructures, enrollments, reportCards, settings?.currentAcademicStructureId, settings?.currentAcademicPeriodId]);
@@ -2276,6 +2278,8 @@ export default function ReportRemarks() {
     <main className={`ba-page report-remarks-page ${viewMode === "cards" ? "rr-force-cards" : viewMode === "table" ? "rr-force-table" : ""}`} style={{"--ba-primary":primary,"--primary-color":primary} as React.CSSProperties}>
       <style>{css}</style>
       {notice && <div className="rr-teacher-notice" role="status">{notice}<button type="button" aria-label="Dismiss" onClick={() => setNotice("")}>×</button></div>}
+      {!classId && scopeMode!=="group" ? <WorkspacePickerGrid label="Remark classes">{availableClasses.filter(row=>!search||String(row.name||"").toLowerCase().includes(search.toLowerCase())).map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} onOpen={()=>{setSearch("");setStudentId(undefined);setClassId(idOf(row.id));setScopeMode("class");}}/>)}</WorkspacePickerGrid> : <>
+      <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{if(dirtyCount&&!window.confirm("Discard unsaved remark changes?"))return;setEditing(false);setSearch("");setStudentId(undefined);setScopeMode("class");setClassId(undefined);}}} context={scopeMode==="group"?"All classes":selectedClassName}/>
       <header className="rr-command-row report-no-print">
         <button type="button" className="rr-context" onClick={openFilters} aria-label="Choose group, class and term">
           <strong>{scopeMode === "group" ? "All classes" : selectedClassName}</strong>
@@ -2354,6 +2358,7 @@ export default function ReportRemarks() {
       {!studentRows.length && <Empty text="There are no enrolled students for this class or term. Use Filter to choose another class/group."/>}
       {studentRows.length > 0 && !visibleRows.length && <Empty text="No students match the current search and status filters."/>}
 
+      </>}
       {filterOpen && <BranchViewportPortal themeSourceClass=".report-remarks-page" onEscape={()=>setFilterOpen(false)}>
         <FilterSheet
           viewMode={viewMode} setViewMode={setViewMode}

@@ -1,4 +1,6 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../components/role-portals/assessments/WorkspacePickerCards";
+
 
 /**
  * app/teacher/modules/Attendance.tsx
@@ -733,7 +735,7 @@ export default function StudentAttendance() {
         if (opening) {
           setStructureId(opening.structureId);
           setPeriodId(opening.periodId);
-          setClassId(opening.classId);
+          setClassId("");
           autoSelectedWorkspaceRef.current = openingKey;
         }
       }
@@ -2077,6 +2079,8 @@ export default function StudentAttendance() {
           </section>
         ) : null}
 
+        {!classId ? <WorkspacePickerGrid label="Attendance classes">{classes.filter(row=>!search||String(row.name||"").toLowerCase().includes(search.toLowerCase())).map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} onOpen={()=>{markScopeManuallySelected();setSearch("");setClassId(idOf(row.id));}}/>)}</WorkspacePickerGrid> : <>
+        <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{if(saving||!window.confirm("Return to classes? Save any attendance changes before leaving."))return;markScopeManuallySelected();setSearch("");setClassId("");}}} context={selectedClassName}/>
         <div className="attendance-work-row" aria-label="Attendance context and saving">
           <button
             type="button"
@@ -2308,6 +2312,7 @@ export default function StudentAttendance() {
           </section>
         ) : null}
 
+        </>}
         {filterOpen ? (
           <FilterSheet
             search={search}

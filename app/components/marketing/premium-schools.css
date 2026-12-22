@@ -291,3 +291,28 @@
  .ps-confidence-plan .ps-secondary{width:100%}
 }
 
+
+/* Actual template images retain the report proportions in the public showcase. */
+.ps-real-report {display:block;position:relative;min-width:0;width:100%;background:#fff;border-radius:3px;overflow:hidden;box-shadow:0 12px 26px #142b3b1a;}
+.ps-real-report img {display:block;position:absolute;left:50%;top:50%;height:auto;transform-origin:center;object-fit:contain}
+.ps-real-report:focus-visible {outline:3px solid var(--ps-brand);outline-offset:4px}
+.ps-preview-stage .ps-real-report {width:min(100%,450px)}
+.ps-preview-stage .ps-real-report-landscape {width:100%}
+.ps-hero-paper .ps-real-report {max-width:100%;box-shadow:none}
+
+.ps-report-navigation{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:12px 0 0}
+.ps-report-navigation button{background:var(--ps-bg);color:var(--ps-ink);border:1px solid var(--ps-line);border-radius:7px;min-height:36px;padding:7px 12px;font-size:12px;font-weight:650;cursor:pointer}
+.ps-report-navigation button:focus-visible{outline:2px solid var(--ps-brand);outline-offset:2px}
+.ps-report-navigation span{color:var(--ps-muted);min-width:115px;text-align:center;font-size:12px;font-weight:650}
+
+.ps-id-mark,.ps-id-avatar,.ps-school-monogram{overflow:hidden}
+.ps-id-mark img,.ps-school-monogram img{width:100%;height:100%;object-fit:contain;background:#fff}
+.ps-id-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* Responsive preview of the actual portal identity template. */
+.ps-actual-identity{width:100%;min-width:0;display:grid;justify-items:center;gap:10px}
+.ps-actual-identity-frame{width:100%;aspect-ratio:380 / 240;position:relative;overflow:hidden;border-radius:10px;background:#fff}
+.ps-actual-identity-frame .eleeveon-identity-card{position:absolute!important;left:0;top:0;font-family:Arial,sans-serif;text-align:left;line-height:normal}
+.ps-identity-art .ps-actual-identity{width:min(100%,380px)}
+.ps-identity-flip{background:var(--ps-surface);color:var(--ps-ink);border:1px solid var(--ps-line);border-radius:7px;padding:8px 14px;font-size:12px;font-weight:650;cursor:pointer}
+.ps-identity-flip:focus-visible{outline:2px solid var(--ps-brand);outline-offset:2px}

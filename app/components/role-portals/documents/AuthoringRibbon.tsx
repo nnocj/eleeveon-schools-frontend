@@ -33,7 +33,7 @@ export function AuthoringRibbon({kind,disabled=false,reviewing=false}:{kind:Docu
    <nav aria-label="Document ribbon" className="author-ribbon-tabs">
     {tabs.map(tab=><button type="button" key={tab} aria-pressed={context.active===tab} aria-controls={"author-panel-"+tab} className={context.active===tab?"is-active":""} onClick={()=>{context.setActive(tab);setCollapsed(false);}}>{labels[tab]}</button>)}
    </nav>
-   <fieldset className="author-quick-tools" disabled={disabled}><div ref={context.refs.quick}/></fieldset>
+   <fieldset className="author-quick-tools" hidden={collapsed} style={collapsed?{display:"none"}:undefined} disabled={disabled}><div ref={context.refs.quick}/></fieldset>
    <button type="button" className="author-ribbon-collapse" aria-label={collapsed?"Expand ribbon":"Collapse ribbon"} aria-expanded={!collapsed} onClick={()=>setCollapsed(v=>!v)}>{collapsed?"⌄":"⌃"}</button>
   </div>
   {reviewing&&<small className="author-review-status" role="status">Question selection is open. Finish or close the review before saving.</small>}

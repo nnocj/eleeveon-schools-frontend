@@ -13,6 +13,7 @@
  */
 
 import React from "react";
+import AcademicDesignPreview from "../../../components/templates/AcademicDesignPreview";
 import type { FeeStructureItem } from "../../../lib/db/db";
 import { formatFinanceMoney, getFinanceCurrency } from "./financeCurrency";
 
@@ -33,6 +34,15 @@ export type TermNoticePrintTemplateProps = {
   nextAcademicStructure?: string;
   nextAcademicPeriod?: string;
   nextPeriodConfigured?: boolean;
+  nextClassName?: string;
+  nextFeesPrepared?: boolean;
+  nextInvoiceNumber?: string;
+  nextInvoiceTotal?: number;
+  nextInvoicePaid?: number;
+  nextInvoiceBalance?: number;
+  nextReviewReason?: string;
+  currentInvoiceNumber?: string;
+  currentBalanceReason?: string;
 
   className: string;
   studentName?: string;
@@ -91,7 +101,7 @@ function formatQuantity(item: FeeStructureItem): string {
   return `${quantity.toLocaleString("en-GH")} ${cleanNoticeText(item.unit) || "pcs"}`;
 }
 
-export default function TermNoticePrintTemplate({
+function OriginalTermNotice({
   schoolName,
   branchName,
   schoolLogo,
@@ -104,6 +114,15 @@ export default function TermNoticePrintTemplate({
   nextAcademicStructure,
   nextAcademicPeriod,
   nextPeriodConfigured = false,
+  nextClassName,
+  nextFeesPrepared,
+  nextInvoiceNumber,
+  nextInvoiceTotal,
+  nextInvoicePaid,
+  nextInvoiceBalance,
+  nextReviewReason,
+  currentInvoiceNumber,
+  currentBalanceReason,
   className,
   studentName,
   admissionNumber,
@@ -130,6 +149,12 @@ export default function TermNoticePrintTemplate({
     0,
   );
   const hasNextFees = nextFees.length > 0;
+  const issued = nextInvoiceTotal !== undefined || Boolean(nextInvoiceNumber);
+  const nextKnown = !nextReviewReason && (issued
+    ? nextInvoiceTotal !== undefined && nextInvoicePaid !== undefined && nextInvoiceBalance !== undefined
+    : (nextFeesPrepared ?? hasNextFees));
+  const nextAmount = issued ? nonNegativeAmount(nextInvoiceTotal) : nextFeeTotal;
+  const nextDue = issued ? nonNegativeAmount(nextInvoiceBalance) : nextFeeTotal;
   const nextCurrency = getFinanceCurrency(nextCurrencyCode).code;
   const currentCurrency = getFinanceCurrency(currencyCode).code;
   const moneyNext = (amount: number) =>
@@ -147,7 +172,7 @@ export default function TermNoticePrintTemplate({
     : 0;
   const currenciesMatch = nextCurrency === currentCurrency;
   const canShowCombinedTotal =
-    hasNextFees && hasRecordedBalance && currenciesMatch;
+    Boolean(studentName && nextKnown && hasRecordedBalance && currenciesMatch);
   const hasNextNoticeDetails = Boolean(
     nextPeriodConfigured ||
       nextFees.length ||
@@ -413,6 +438,7 @@ export default function TermNoticePrintTemplate({
         <div><small>Admission No.</small><b>{cleanNoticeText(admissionNumber) || "Not assigned"}</b></div>
       </div>
 
+      {nextClassName && nextClassName !== className && <p className="ef-doc-muted">Upcoming class: {cleanNoticeText(nextClassName)}</p>}
       {!hasUpcomingPeriod ? (
         <div className="ef-doc-status">
           The next academic period has not been configured in the school calendar.
@@ -427,6 +453,9 @@ export default function TermNoticePrintTemplate({
         <>
           <section className="ef-doc-section">
             <h3>A. Next Term Fees</h3>
+            {nextReviewReason ? <p className="ef-doc-muted">Needs review: {cleanNoticeText(nextReviewReason)}</p> :
+              issued ? <p className="ef-doc-muted">Issued invoice {cleanNoticeText(nextInvoiceNumber)}</p> :
+              nextKnown ? <p className="ef-doc-muted">Planned fees — not an issued invoice.</p> : null}
             <table className="ef-doc-table" aria-label="Next term fees and amount payable">
               <thead>
                 <tr>
@@ -435,7 +464,9 @@ export default function TermNoticePrintTemplate({
                 </tr>
               </thead>
               <tbody>
-                {hasNextFees ? (
+                {nextReviewReason ? (
+                  <tr><td colSpan={2}>Fee amounts require review.</td></tr>
+                ) : hasNextFees ? (
                   nextFees.map((item, index) => (
                     <tr key={`${item.itemKey || item.name}-${index}`}>
                       <td>{cleanNoticeText(item.name) || "Unnamed fee"}</td>
@@ -445,37 +476,34 @@ export default function TermNoticePrintTemplate({
                     </tr>
                   ))
                 ) : (
-                  <tr><td colSpan={2}>No next-term fees have been entered.</td></tr>
+                  <tr><td colSpan={2}>{issued ? "No itemized fee lines are available." : "No next-term fee items have been entered."}</td></tr>
                 )}
                 <tr className="ef-doc-total">
-                  <td>Next Term Fees</td>
-                  <td className="ef-doc-number">
-                    {hasNextFees ? moneyNext(nextFeeTotal) : "Not entered"}
-                  </td>
+                  <td>{issued ? "Issued invoice total" : "Planned next-term fees"}</td>
+                  <td className="ef-doc-number">{nextKnown ? moneyNext(nextAmount) : "Not available"}</td>
                 </tr>
-                <tr className="ef-doc-arrears">
-                  <td>Outstanding Balance from Current Term (Arrears)</td>
-                  <td className="ef-doc-number">
-                    {hasRecordedBalance ? moneyCurrent(currentArrears) : "Not provided"}
-                  </td>
-                </tr>
+                {issued && nextKnown && <>
+                  <tr><td>Already paid for next term</td><td className="ef-doc-number">{moneyNext(nonNegativeAmount(nextInvoicePaid))}</td></tr>
+                  <tr><td>Next-term outstanding balance</td><td className="ef-doc-number">{moneyNext(nextDue)}</td></tr>
+                </>}
+                {studentName && <tr className="ef-doc-arrears">
+                  <td>Outstanding Balance from Current Term (Arrears){currentInvoiceNumber && <> · {cleanNoticeText(currentInvoiceNumber)}</>}</td>
+                  <td className="ef-doc-number">{hasRecordedBalance ? moneyCurrent(currentArrears) : "Not available"}</td>
+                </tr>}
                 {canShowCombinedTotal && (
                   <tr className="ef-doc-payable">
-                    <td>Total Amount Payable</td>
-                    <td className="ef-doc-number">
-                      {moneyNext(nextFeeTotal + currentArrears)}
-                    </td>
+                    <td>{issued ? "Total Amount Payable" : "Estimated Total (planned fees + arrears)"}</td>
+                    <td className="ef-doc-number">{moneyNext(nextDue + currentArrears)}</td>
                   </tr>
                 )}
               </tbody>
             </table>
-            {!hasRecordedBalance && (
+            {studentName && !hasRecordedBalance && (
               <p className="ef-doc-muted">
-                The student's current-term outstanding balance was not supplied.
-                A combined amount payable cannot be calculated.
+                {cleanNoticeText(currentBalanceReason) || "Current-term balance is unavailable."} A combined amount payable cannot be calculated.
               </p>
             )}
-            {hasRecordedBalance && !currenciesMatch && (
+            {nextKnown && hasRecordedBalance && !currenciesMatch && (
               <p className="ef-doc-muted">
                 Current-term arrears are recorded in {currentCurrency}, while
                 next-term fees are in {nextCurrency}. The amounts are shown
@@ -531,10 +559,25 @@ export default function TermNoticePrintTemplate({
         </>
       )}
 
+      {studentName && !showNextNotice && <section className="ef-doc-section">
+        <h3>Current Term Outstanding Balance</h3>
+        <table className="ef-doc-table"><tbody><tr className="ef-doc-arrears">
+          <td>Arrears{currentInvoiceNumber && <> · {cleanNoticeText(currentInvoiceNumber)}</>}</td>
+          <td className="ef-doc-number">{hasRecordedBalance ? moneyCurrent(currentArrears) : "Not available"}</td>
+        </tr></tbody></table>
+        {!hasRecordedBalance && <p className="ef-doc-muted">{cleanNoticeText(currentBalanceReason) || "Current-term balance is unavailable."}</p>}
+      </section>}
       <footer className="ef-doc-footer">
         <span>Issued by School Administration on {cleanNoticeText(issuedOn)}</span>
         <span>Keep this notice for your records</span>
       </footer>
     </article>
   );
+}
+
+export default function TermNoticePrintTemplate(props: TermNoticePrintTemplateProps) {
+ const original = <OriginalTermNotice {...props}/>;
+ if (!props.studentName) return original;
+ const money = (amount: number | undefined, currency?: string) => amount === undefined || !Number.isFinite(amount) ? undefined : formatFinanceMoney(amount, currency || "GHS");
+ return <AcademicDesignPreview kind="Fee notice" data={{fields:{'Recipient name':props.studentName,'Admission number':props.admissionNumber,'School name':props.schoolName,'Branch name':props.branchName,'School address':props.schoolAddress,'School phone':props.schoolPhone,'School motto':props.schoolMotto,'Class':props.className,'Current period':props.academicPeriod,'Next period':props.nextAcademicPeriod,'Current balance':props.currentBalanceReason ? undefined : money(props.studentBalance,props.currencyCode),'Next balance':props.nextReviewReason ? undefined : money(props.nextInvoiceBalance,props.nextCurrencyCode),'Next invoice':props.nextInvoiceNumber,'Due date':props.nextDueDate,'Instructions':props.nextNotice,'Date':props.issuedOn},images:{'School logo':props.schoolLogo},rows:props.nextReviewReason?[]:(props.nextFees || []).map(item=>({name:item.name,amount:money(item.amount,props.nextCurrencyCode)}))}}>{original}</AcademicDesignPreview>;
 }

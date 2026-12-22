@@ -12,6 +12,7 @@
  */
 
 import React from "react";
+import AcademicDesignPreview from "../../../../components/templates/AcademicDesignPreview";
 
 import BroadsheetCard from "./BroadsheetCard";
 
@@ -60,7 +61,7 @@ export default function ClassBroadSheet({
   className,
   emptyMessage,
 }: ClassBroadSheetProps) {
-  return (
+  const original = (
     <BroadsheetCard
       kind="class"
       dataset={broadsheet}
@@ -78,4 +79,6 @@ export default function ClassBroadSheet({
       emptyMessage={emptyMessage}
     />
   );
+  if (!broadsheet) return original;
+  return <AcademicDesignPreview kind="Class broadsheet" data={{fields:{"School name":header.branding.schoolName,Class:broadsheet.className,Average:broadsheet.classAverage},images:{"School logo":header.branding.resolvedLogoUrl},rows:broadsheet.students.map(x=>({student:x.studentName,"admission number":x.admissionNumber,total:x.total,average:x.average,position:x.position,...Object.fromEntries(x.subjects.map(s=>[s.subjectName.toLowerCase(),s.percentage]))}))}}>{original}</AcademicDesignPreview>;
 }

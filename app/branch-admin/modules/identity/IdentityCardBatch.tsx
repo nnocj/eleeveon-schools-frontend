@@ -1,4 +1,5 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
  * Eleeveon Schools: class-first batch ID browsing, preview and printing.
@@ -222,27 +223,25 @@ export default function IdentityCardBatch({
       .el-batch-preview-card{display:flex;flex-wrap:wrap;justify-content:center;gap:15px;align-items:flex-start;padding:15px;break-inside:avoid}
       .el-batch-check{accent-color:var(--primary-color,#2563eb);width:17px;height:17px;flex-shrink:0}
       .el-batch-backdrop button:disabled{opacity:.45;cursor:not-allowed!important}
-      .el-batch-class-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
       @media(max-width:550px){.el-batch-panel{max-height:100dvh;height:100dvh;border-radius:0}.el-batch-backdrop{padding:0}.el-batch-preview-card{padding:8px;overflow-x:auto}}
       @media print{.el-batch-backdrop{display:none!important}}
     `}</style>
     <section className="el-batch-panel">
-      <div className="el-batch-head"><div style={{display:"flex",alignItems:"center",gap:9,minWidth:0,flexWrap:"wrap"}}>
-        {step !== "classes" && student && <button type="button" style={buttonStyle} onClick={() => {
-          if (step === "preview") { setStep("people"); } else { setStep("classes"); setScope(null); setSelected([]); setSearch(""); }
-        }}>{step === "people" ? "← Classes" : "← Students"}</button>}
-        {step === "preview" && !student && <button type="button" style={buttonStyle} onClick={() => setStep("people")}>← Teachers</button>}
-        <strong style={{fontSize:14}}>{step === "classes" ? "Batch Student ID Cards" : scopeName}</strong>
-      </div><button type="button" style={buttonStyle} onClick={onClose}>✕ Close</button></div>
+      <div className="el-batch-head">
+        <div style={{flex:1,minWidth:0}}>
+          <WorkspacePickerTrail label="ID card navigation" back={step==="classes"||(!student&&step==="people")?undefined:{label:step==="people"?"Classes":student?"Students":"Teachers",onClick:()=>{
+            if(step==="preview")setStep("people");else{setStep("classes");setScope(null);setSelected([]);setSearch("");}
+          }}} context={step==="classes"?"Student ID Cards":scopeName}/>
+        </div>
+        <button type="button" style={buttonStyle} onClick={onClose}>✕ Close</button>
+      </div>
       <div className="el-batch-content">
-        {step === "classes" && <><p style={{fontSize:12,opacity:.75,marginTop:0}}>Choose a class to preview and print its ID cards.</p>
-          <div className="el-batch-class-grid"><button type="button" style={{...cardBox,cursor:"pointer"}} onClick={() => {setScope("__all__");setSelected([]);setStep("people");}}>
-            <strong style={{flex:1}}>All students</strong><small>{people.length}</small> <span>›</span>
-          </button>{groups.map(group => <button type="button" key={group.id} style={{...cardBox,cursor:"pointer"}} onClick={() => {setScope(group.id);setSelected([]);setStep("people");}}>
-            <strong style={{flex:1}}>{group.name}</strong><small>{group.count}</small> <span>›</span>
-          </button>)}</div></>}
+        {step==="classes"&&<WorkspacePickerGrid label="Student ID card classes">
+          <WorkspacePickerCard kind="class" title="All students" detail={`${people.length} student(s)`} onOpen={()=>{setScope("__all__");setSelected([]);setStep("people");}}/>
+          {groups.map(group=><WorkspacePickerCard key={group.id} kind="class" title={group.name} detail={`${group.count} student(s)`} onOpen={()=>{setScope(group.id);setSelected([]);setStep("people");}}/>)}
+        </WorkspacePickerGrid>}
         {step === "people" && <>
-          <p style={{fontSize:12,opacity:.75,marginTop:0}}>Select the people to preview or print. Only IDs with an active verification link can be printed.</p>
+          <p style={{fontSize:12,opacity:.75,marginTop:0}}>Only IDs with an active verification link can be printed.</p>
           <div style={{display:"flex",gap:9,flexWrap:"wrap",alignItems:"center",marginBottom:12}}>
             <input aria-label="Find a person" value={search} onChange={e => setSearch(e.target.value)} placeholder={`Search ${student ? "students" : "teachers"}`}
               style={{flex:"1 1 180px",padding:10,border:"1px solid var(--border,#cbd5e1)",borderRadius:10,background:"var(--surface,#fff)",color:"inherit"}}/>

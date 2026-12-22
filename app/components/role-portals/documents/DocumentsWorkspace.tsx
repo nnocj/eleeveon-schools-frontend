@@ -1,8 +1,8 @@
 "use client";
-import {WorkspacePickerGrid,WorkspacePickerCard} from "../assessments/WorkspacePickerCards";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../assessments/WorkspacePickerCards";
 import PageLayoutEditor from "./PageLayoutEditor";
 import {AuthoringRibbonProvider,AuthoringRibbon,RibbonSlot} from "./AuthoringRibbon";
-import {legacyPageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
+import {DEFAULT_PAGE_LAYOUT,legacyPageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {liveQuery} from "dexie";
 import {draftMatchesSource,draftNeedsWrite,documentEditSignature,rebaseSavedDocument} from "../../../lib/documents/document-integration";
@@ -17,7 +17,7 @@ import {type PaperVersion} from "../../../lib/documents/question-bank-tools";
 import LessonPlanEditor from "./LessonPlanEditor";
 import MaterialDetailsEditor from "./MaterialDetailsEditor";
 import {emptyMaterialInfo,MATERIAL_TYPES,materialSearchText,materialFileSize,sameMaterialFile,type MaterialType} from "../../../lib/documents/material-model";
-import {emptyLessonPlan,lessonHasWork,lessonMetadata,lessonPlanPlainText,organizeLesson,reuseLessonPlan} from "../../../lib/documents/lesson-plan";
+import {lessonHasWork,lessonMetadata,lessonPlanPlainText,organizeLesson,reuseLessonPlan} from "../../../lib/documents/lesson-plan";
 import {emptyQuestion,emptyQuestionSet,appendQuestion,questionCount,questionSetMarks,questionSetPlainText,validateQuestionSet,type QuestionAudience} from "../../../lib/documents/question-set";
 import {richFromPlain,richPlainText} from "../../../lib/documents/rich-document";
 import { useActiveBranch } from "../../../context/active-branch-context";
@@ -254,9 +254,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   if(group&&documentGroupDenied(scope,group)){setMessage("Access to this subject changed. Refresh after access is restored.");return;}
   const g={classId:pair.classId,subjectId:pair.subjectId,kind};
   const fields=emptyFields(kind,kind==="question_bank"?"":defaultPeriod);
-  if(isQuestionDocument){fields.questionSet={...emptyQuestionSet(crypto.randomUUID()),...(kind==="test"?{layout:{...DEFAULT_EXAM_LAYOUT}}:{})};fields.body=questionSetPlainText(fields.questionSet);}
+  if(kind!=="material")fields.pageLayout={...DEFAULT_PAGE_LAYOUT,showWatermark:false};
   if(kind==="material")fields.materialInfo=emptyMaterialInfo();
-  if(kind==="lesson_note"){fields.lessonPlan=emptyLessonPlan(()=>crypto.randomUUID());fields.body=lessonPlanPlainText(fields.lessonPlan);}
   beginEdit({group:g,fields},"new:"+groupKey(g));
  }
  function open(record:SchoolDocument){if(!canCreateDocument(scope,record,relations))return;beginEdit({group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:{...documentFields(record),...(record.kind==="material"&&!record.materialInfo?{materialInfo:emptyMaterialInfo()}:{})},existing:record},"edit:"+record.id);}
@@ -283,12 +282,12 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   setEdit({...edit,fields:{...edit.fields,lessonPlan:undefined,richContent:undefined,body:""}});setMessage("");
  }
  function useStructuredTest(){
-  if(!edit||edit.group.kind!=="test"||edit.fields.questionSet)return;
+  if(!edit||(edit.group.kind!=="test"&&edit.group.kind!=="question_bank")||edit.fields.questionSet)return;
   try{
    const old=edit.fields.richContent??richFromPlain(edit.fields.body);
    // Convert an older freeform test into a theory question without discarding
    // its existing text formatting, math, images or tables.
-   let set={...emptyQuestionSet(crypto.randomUUID()),layout:{...DEFAULT_EXAM_LAYOUT}} as ReturnType<typeof emptyQuestionSet>;
+   let set={...emptyQuestionSet(crypto.randomUUID()),...(edit.group.kind==="test"?{layout:{...DEFAULT_EXAM_LAYOUT}}:{})} as ReturnType<typeof emptyQuestionSet>;
    if(edit.fields.body.trim()||edit.fields.richContent)set=appendQuestion(set,set.sections[0].id,{...emptyQuestion(crypto.randomUUID(),"theory"),prompt:old});
    const questionSet=validateQuestionSet(set),fields={...edit.fields,richContent:undefined,questionSet,body:questionSetPlainText(questionSet)};
    setEdit({...edit,fields});setMessage("");
@@ -466,13 +465,18 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   {!pageOpen&&<>
   <nav className="docs-tabs report-no-print" aria-label="Document views"><div className="docs-subtab-list" role="group" aria-label="Select document view">{kinds.map(k=><button type="button" key={k.kind} aria-pressed={kind===k.kind} className={kind===k.kind?"is-active":""} onClick={()=>selectKind(k.kind)}>{k.label}</button>)}</div></nav>
   <div className="docs-browser">
-  <div className="docs-trail">{classId&&<button type="button" onClick={()=>{setClass("");setSubject("");}}>← Classes</button>}{classId&&<strong>{classes.find(c=>c[0]===classId)?.[1]}</strong>}{subjectId&&<><button type="button" onClick={()=>setSubject("")}>← Subjects</button><strong>{subjects.find(s=>s.subjectId===subjectId)?.subjectName}</strong></>}{!classId&&<strong>Classes</strong>}</div>
+  {classId&&<WorkspacePickerTrail label="Document navigation"
+    back={subjectId?{label:"Subjects",onClick:()=>setSubject("")}:{label:"Classes",onClick:()=>{setClass("");setSubject("");}}}
+    context={subjectId?`${classes.find(c=>c[0]===classId)?.[1]||"Class"} · ${subjects.find(s=>s.subjectId===subjectId)?.subjectName||"Subject"}`:`${classes.find(c=>c[0]===classId)?.[1]||"Class"} · ${subjects.length} class subject(s)`}
+    onContext={()=>setModal("filter")}>
+    {subjectId&&(documentStatus!=="active"||authorFilter!=="all"||period||week||materialType||search)&&<button type="button" className="workspace-picker-pill" onClick={()=>setModal("filter")}>{[documentStatus!=="active"?documentStatus==="archived"?"Archived":"All statuses":"",authorFilter==="mine"?"My documents":authorFilter==="others"?"Other staff":"",period?periodName(period):"",kind==="lesson_note"&&week?"Week "+week:"",kind==="material"?materialType:"",search].filter(Boolean).join(" · ")}</button>}
+  </WorkspacePickerTrail>}
   {!modal&&message&&<div className="docs-message" role="status">{message}<button type="button" onClick={()=>setMessage("")} aria-label="Dismiss message">×</button></div>}
-  {!classId?<WorkspacePickerGrid label="Classes">{classes.map(([id,name])=><WorkspacePickerCard key={id} kind="class" title={name} detail={`${pairs.filter(p=>p.classId===id).length} class subject(s)`} onOpen={()=>{setClass(id);setSubject("");}}/>)}{!classes.length&&<p className="docs-muted">No active classes available.</p>}</WorkspacePickerGrid>
-   :!subjectId?<WorkspacePickerGrid label="Class subjects">{subjects.map(s=><WorkspacePickerCard key={s.subjectId} kind="subject" title={s.subjectName} onOpen={()=>setSubject(s.subjectId)}/>)}{!subjects.length&&<p className="docs-muted">No subjects available.</p>}</WorkspacePickerGrid>
-   :group?<>{(documentStatus!=="active"||authorFilter!=="all"||period||week||materialType||search)?<div className="docs-filter-summary" aria-label="Active filters">{[documentStatus!=="active"?documentStatus==="archived"?"Archived":"All statuses":"",authorFilter==="mine"?"My documents":authorFilter==="others"?"Other staff":"",period?periodName(period):"",kind==="lesson_note"&&week?"Week "+week:"",kind==="material"?materialType:"",search].filter(Boolean).join(" · ")}</div>:null}
+  {!classId?<WorkspacePickerGrid label="Classes">{classes.map(([id,name])=><WorkspacePickerCard key={id} kind="class" title={name} detail={`${pairs.filter(p=>p.classId===id).length} class subject(s)`} onOpen={()=>{setClass(id);setSubject("");}}/>)}{!classes.length&&<WorkspacePickerEmpty>No active classes available.</WorkspacePickerEmpty>}</WorkspacePickerGrid>
+   :!subjectId?<WorkspacePickerGrid label="Class subjects">{subjects.map(s=><WorkspacePickerCard key={s.subjectId} kind="subject" title={s.subjectName} onOpen={()=>setSubject(s.subjectId)}/>)}{!subjects.length&&<WorkspacePickerEmpty>No subjects available.</WorkspacePickerEmpty>}</WorkspacePickerGrid>
+   :group?<>
    {visible.length>0&&(view==="table"?<section className="docs-record-table-wrap" aria-label={type.label}><div className="docs-record-table-scroll" tabIndex={0} role="region" aria-label={type.label+" table"}><table className="docs-record-table"><thead><tr><th>{type.label} ({visible.length})</th><th>Period</th><th>Created by</th><th>Created</th><th>Status</th><th>Actions</th></tr></thead><tbody>{visible.map(e=><tr key={e.key}><td>{recordIdentity(e)}</td><td>{periodName(e.record.academicPeriodId)}</td><td>{authorName(e.record)}</td><td>{dateLabel(e.record.createdAt)}</td><td>{recordStatus(e)}</td><td>{recordActions(e)}</td></tr>)}</tbody></table></div></section>:<div className="docs-grid docs-record-grid">{visible.map(e=><article className="docs-record-card" key={e.key}><div className="docs-record-head">{recordIdentity(e)}{recordStatus(e)}</div><dl className="docs-record-metrics"><div><dt>Period</dt><dd>{periodName(e.record.academicPeriodId)}</dd></div><div><dt>Created by</dt><dd>{authorName(e.record)}</dd></div><div><dt>Created</dt><dd>{dateLabel(e.record.createdAt)}</dd></div></dl>{recordActions(e)}</article>)}</div>)}
-   {!visible.length&&<p className="docs-empty">{documentGroupDenied(scope,group)?"Access to this subject changed. Refresh after access is restored.":handover?"No documents from other staff.":documentStatus==="archived"?"No archived documents.":`No ${type.label.toLowerCase()} found.`}</p>}</>:<p className="docs-muted">Choose a class subject.</p>}
+   {!visible.length&&<WorkspacePickerEmpty>{documentGroupDenied(scope,group)?"Access to this subject changed. Refresh after access is restored.":handover?"No documents from other staff.":documentStatus==="archived"?"No archived documents.":`No ${type.label.toLowerCase()} found.`}</WorkspacePickerEmpty>}</>:<WorkspacePickerEmpty>Choose a class subject.</WorkspacePickerEmpty>}
   </div>
   </>}
   {pageOpen&&edit&&!editAllowed&&<section className="docs-editor-page"><p className="docs-message" role="status">This class subject is no longer available. Local drafts are retained, but access is required to open them.</p><button type="button" onClick={finishClose}>← Documents</button></section>}
@@ -508,7 +512,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
     <label>Academic period<select value={edit.fields.academicPeriodId} onChange={e=>setEdit({...edit,fields:{...edit.fields,academicPeriodId:e.target.value}})}><option value="">Any period</option>{edit.fields.academicPeriodId&&!periods.some(p=>p.id===edit.fields.academicPeriodId)&&<option value={edit.fields.academicPeriodId}>Previous period (retained)</option>}{periods.map(p=><option key={String(p.id)} value={String(p.id)}>{periodName(String(p.id))}</option>)}</select></label>
     {edit.group.kind==="test"&&<label>Test type<select value={edit.fields.category} onChange={e=>setEdit({...edit,fields:{...edit.fields,category:e.target.value}})}>{TEST_TYPES.map(t=><option key={t}>{t}</option>)}</select></label>}</div>
     {edit.existing&&<div className="docs-authorship"><span>Created by <strong>{authorName(edit.existing)}</strong> · {dateLabel(edit.existing.createdAt)}</span><span>Last edited by <strong>{editorName(edit.existing)}</strong> · {dateLabel(edit.existing.updatedAt)}</span></div>}
-    {edit.group.kind==="test"&&!edit.fields.questionSet&&<div className="docs-actions docs-mode"><button type="button" onClick={useStructuredTest}>Organize as questions</button></div>}
+    {(edit.group.kind==="test"||edit.group.kind==="question_bank")&&!edit.fields.questionSet&&<div className="docs-actions docs-mode"><button type="button" onClick={useStructuredTest}>Organize as questions</button></div>}
     {edit.group.kind==="test"&&edit.fields.questionSet&&!edit.existing&&questionCount(edit.fields.questionSet)===0&&<div className="docs-actions docs-mode"><button type="button" onClick={useFreeformTest}>Use freeform editor</button></div>}
     {edit.group.kind==="lesson_note"&&!edit.fields.lessonPlan&&<div className="docs-actions docs-mode"><button type="button" onClick={useStructuredLesson}>Organize as lesson plan</button></div>}
     {edit.group.kind==="lesson_note"&&edit.fields.lessonPlan&&!edit.existing&&!lessonHasWork(edit.fields.lessonPlan)&&<div className="docs-actions docs-mode"><button type="button" onClick={useFreeformLesson}>Use freeform editor</button></div>}
@@ -607,7 +611,7 @@ const css=`
 .docs-workspace button:disabled,.docs-modal button:disabled{opacity:.55;cursor:default}
 /* Match Branch Admin + Teacher Reports/Finance contextual subtabs. Their
    workspace-local CSS isn't mounted here, so keep geometry and tokens scoped. */
-.docs-browser{padding:6px;min-width:0}
+.docs-browser{padding:5px;min-width:0}
 .docs-tabs{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;width:100%;margin:0;padding:4px 0 5px;position:sticky;top:0;z-index:22;background:var(--eds-shell-bg,var(--bg,var(--surface,#fff)));border-bottom:1px solid var(--border,rgba(15,23,42,.10));backdrop-filter:blur(12px)}
 .docs-subtab-list{display:flex;flex:1 1 auto;min-width:0;gap:4px;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;white-space:nowrap}
 .docs-workspace .docs-subtab-list button{box-sizing:border-box;flex:0 0 auto;min-height:31px;border-radius:7px;padding:4px 9px;border:1px solid var(--border,rgba(0,0,0,.14));background:var(--surface,#fff);color:var(--text,#111827);font:inherit;font-size:11px;font-weight:700;white-space:nowrap}
@@ -618,8 +622,6 @@ const css=`
 @media print{.docs-tabs{display:none!important}}
 .docs-mode{margin-bottom:8px;justify-content:flex-start}
 .docs-answer-exports{display:flex;flex-wrap:wrap;gap:5px;align-items:center;width:100%;padding-top:7px;margin-top:5px;border-top:1px solid var(--border,#d4dae3);font-size:12px}
-.docs-trail{display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:8px 0;font-size:13px}
-.docs-filter-summary{color:var(--muted,#64748b);font-size:11px;padding:0 0 7px;overflow-wrap:anywhere}
 /* Documents catalogue: Students V5/V9 table and Fee Tracking mixed-surface
    record cards. Keep these scoped because the sibling modules are unmounted. */
 .docs-browser{--docs-record-accent:var(--ba-primary,var(--primary-color,#2563eb))}
@@ -666,7 +668,6 @@ const css=`
 .docs-workspace .docs-record-actions .docs-record-more{font-size:18px;line-height:1;min-width:35px;padding:4px 8px}
 .docs-record-actions button:not(:disabled):hover{filter:brightness(.96)}
 @media(prefers-reduced-motion:reduce){.docs-record-actions button{transition:none}}
-.docs-empty{padding:22px 12px;text-align:center;color:var(--muted,#64748b);font-size:12px}
 .docs-menu-list{display:grid;gap:7px;min-width:0}.docs-menu-list button,.docs-menu-list a{text-align:left;width:100%;box-sizing:border-box}.docs-menu-title{overflow-wrap:anywhere;font-size:13px}
 .docs-modal :is(input,select,textarea){background:var(--surface,#fff);color:var(--text,#172033)}
 @media(max-width:1050px){.docs-grid.docs-record-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

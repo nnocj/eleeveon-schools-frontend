@@ -298,10 +298,17 @@ function ThemeToggle({
 
 export default function Home() {
   const session = useAccount();
-  // DatabaseBootstrap mounts this page on the client. A saved selection can
-  // choose the launcher but cannot authorize it. Public pricing links stay public.
-  const [resume] = useState(() => typeof window !== "undefined" &&
-    (!navigator.onLine || (!window.location.search && Boolean(getStoredActiveMembership()))));
+  // The public website stays public in an ordinary online browser tab.
+  // Installed app launches still resume an authorized saved workspace; keep
+  // the existing offline browser fallback unchanged.
+  const [resume] = useState(() => {
+    if (typeof window === "undefined") return false;
+    if (!navigator.onLine) return true;
+    const installed = window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: window-controls-overlay)").matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    return installed && !window.location.search && Boolean(getStoredActiveMembership());
+  });
   if (resume && (session.restoring || session.authenticated || session.offline)) return <LaunchPage />;
   return <PublicHome />;
 }
@@ -713,7 +720,7 @@ function PublicHome() {
       <footer className="ps-footer">
         <div className="ps-wrap flex flex-col gap-6 py-9 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3"><GridMark/><div><strong className="text-sm">Eleeveon Schools</strong><p className="text-xs">A product of Eleeveon Systems</p></div></div>
-          <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm"><a href="#growth">For school owners</a><a href="#capabilities">Reports</a><a href="#confidence">Confidence &amp; support</a><a href="#pricing">Cloud pricing</a><Link href="/login">Sign in</Link><a href="https://eleeveon.com/#about">About Eleeveon</a><span>© {currentYear} Eleeveon Systems</span></nav>
+          <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm"><a href="#growth">For school owners</a><a href="#capabilities">Reports</a><a href="#confidence">Confidence &amp; support</a><a href="#pricing">Cloud pricing</a><Link href="/login">Sign in</Link><a href="https://eleeveon.com/about">About Eleeveon</a><span>© {currentYear} Eleeveon Systems</span></nav>
         </div>
       </footer>
 

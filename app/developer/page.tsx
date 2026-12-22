@@ -18,6 +18,8 @@
  * Self-contained: does not require installing a WorkspaceSubtabs helper.
  */
 import React from "react";
+import HelpTutorials from "../components/role-portals/HelpTutorials";
+const DeveloperHelp = () => <HelpTutorials manage />;
 import RolePortalShell, { type RoleNavSection } from "../components/role-portals/RolePortalShell";
 import type { AppRole } from "../lib/auth/roleRedirect";
 
@@ -114,7 +116,7 @@ const developerSubtabStyles = `
 type SaasView = "plans" | "subscriptions" | "accounts" | "featureFlags";
 type BillingView = "invoices" | "payments";
 type HealthView = "systemHealth" | "errorReports" | "databaseTools";
-type ToolsView = "databaseStudio" | "databaseDesigner" | "sqlConsole" | "backups" | "integrations" | "releases";
+type ToolsView = "databaseStudio" | "databaseDesigner" | "sqlConsole" | "backups" | "integrations" | "releases" | "help";
 
 function SaasWorkspace(props: RouteProps) {
   const [view, setView] = React.useState<SaasView>("plans");
@@ -172,7 +174,7 @@ function DeveloperToolsWorkspace(props: RouteProps) {
     view === "sqlConsole" ? DeveloperSqlConsole :
     view === "backups" ? DeveloperBackups :
     view === "integrations" ? DeveloperIntegrations :
-    view === "releases" ? DeveloperReleases : DeveloperDatabaseStudio;
+    view === "help" ? DeveloperHelp : view === "releases" ? DeveloperReleases : DeveloperDatabaseStudio;
   return (
     <div className="eds-platform-workspace">
       <DeveloperSubtabs<ToolsView> value={view} onChange={setView} label="Developer tools" tabs={[
@@ -182,6 +184,7 @@ function DeveloperToolsWorkspace(props: RouteProps) {
         { key: "backups", label: "Backup & Restore" },
         { key: "integrations", label: "API & Integrations" },
         { key: "releases", label: "Release Manager" },
+        { key: "help", label: "Help & Support" },
       ]} />
       <Current {...props} />
     </div>

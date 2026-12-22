@@ -1,4 +1,5 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
  * app/branch-admin/modules/Assessmentapplicability.tsx
@@ -1217,7 +1218,7 @@ export default function Assessmentapplicability() {
       )}
 
       {!selectedClassId ? (
-        <section className="ba-list applicability-list">
+        <WorkspacePickerGrid label="Classes">
           {classCards.map((item) => (
             <ClassPickerRow
               key={String(item.id)}
@@ -1230,52 +1231,15 @@ export default function Assessmentapplicability() {
           ))}
 
           {!classCards.length && (
-            <Empty
-              icon="🏫"
-              title="No classes found"
-              text="Select or create a class first, then manage the assessment applicability for its class subjects."
-            />
+            <WorkspacePickerEmpty>No classes found. Create a class in Setup.</WorkspacePickerEmpty>
           )}
-        </section>
+        </WorkspacePickerGrid>
       ) : (
         <>
-          <section
-            className="ba-applicability-class-nav"
-            aria-label="Selected class navigation"
-          >
-            <button
-              type="button"
-              className="ba-applicability-class-back"
-              aria-label="Back to classes"
-              title="Back to classes"
-              onClick={() => {
-                setSelectedClassId("");
-                setSelectedItem(null);
-                setSearch("");
-              }}
-            >
-              <span className="ba-applicability-back-arrow" aria-hidden="true">←</span>
-              <span className="ba-applicability-back-label">Classes</span>
-            </button>
-            <strong
-              className="ba-applicability-class-name"
-              title={(selectedClass as any)?.name || "Selected class"}
-            >
-              {(selectedClass as any)?.name || "Selected class"}
-            </strong>
-            <span className="ba-applicability-class-count">
-              {selectedClassSubjectOptions.length} subject(s)
-            </span>
-            <button
-              type="button"
-              className="ba-applicability-class-filter"
-              aria-label="Filter class applicability"
-              title="Filter applicability"
-              onClick={() => setFilterOpen(true)}
-            >
-              Filter
-            </button>
-          </section>
+          <WorkspacePickerTrail label="Selected class" back={{label:"Classes",onClick:()=>{
+            setSelectedClassId("");setSelectedItem(null);setSearch("");
+          }}} context={`${(selectedClass as any)?.name || "Selected class"} · ${selectedClassSubjectOptions.length} class subject(s)`}
+             onContext={()=>setFilterOpen(true)}/>
 
           {activeFilterCount > 0 && (
             <></>
@@ -1319,7 +1283,7 @@ export default function Assessmentapplicability() {
           )}
 
           {viewMode === "cards" && (
-            <section className="ba-list applicability-list">
+            <WorkspacePickerGrid label="Class subjects">
               {filteredRows.map((row) => (
                 <ApplicabilityListRow
                   key={String(row.id)}
@@ -1329,39 +1293,15 @@ export default function Assessmentapplicability() {
               ))}
 
               {!!missingClassSubjects.length && (
-                <button
-                  type="button"
-                  className="student-row missing-row"
-                  onClick={() =>
-                    openCreateForClassSubject(missingClassSubjects[0].id)
-                  }
-                >
-                  <span className="app-icon warning">⚠️</span>
-                  <span className="student-main">
-                    <strong>
-                      {missingClassSubjects.length} class subject(s) need setup
-                    </strong>
-                    <small>
-                      Tap to start with {missingClassSubjects[0]?.className} ·{" "}
-                      {missingClassSubjects[0]?.subjectName}
-                    </small>
-                    <em>Missing applicability prevents clean score entry.</em>
-                  </span>
-                  <span className="student-side">
-                    <span className="status-dot-mini orange" />
-                    <i>⋯</i>
-                  </span>
-                </button>
+                <WorkspacePickerCard kind="subject" icon="⚠️" title={`${missingClassSubjects.length} class subject(s) need setup`}
+                  detail={`${missingClassSubjects[0]?.className} · ${missingClassSubjects[0]?.subjectName}`} status="orange"
+                  onOpen={()=>openCreateForClassSubject(missingClassSubjects[0].id)}/>
               )}
 
               {!filteredRows.length && (
-                <Empty
-                  icon="🔗"
-                  title="No assessment applicability"
-                  text="Connect a class subject to an assessment structure and grading structure."
-                />
+                <WorkspacePickerEmpty>No assessment applicability for this class.</WorkspacePickerEmpty>
               )}
-            </section>
+            </WorkspacePickerGrid>
           )}
         </>
       )}
@@ -1450,80 +1390,13 @@ function State({
   );
 }
 
-function ClassPickerRow({
-  item,
-  onOpen,
-}: {
-  item: ClassApplicabilityView;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="student-row applicability-row"
-      onClick={onOpen}
-    >
-      <span className="app-icon">🏫</span>
-
-      <span className="student-main">
-        <strong>{item.name}</strong>
-        <small>
-          {item.subjectCount} class subject(s) · {item.activeCount} active
-          setup(s)
-        </small>
-        <em>
-          {item.missingCount
-            ? `${item.missingCount} missing applicability`
-            : "Applicability complete"}
-        </em>
-      </span>
-
-      <span className="student-side">
-        <span
-          className={`status-dot-mini ${item.missingCount ? "orange" : "green"}`}
-        />
-        <i>›</i>
-      </span>
-    </button>
-  );
+function ClassPickerRow({item,onOpen}:{item:ClassApplicabilityView;onOpen:()=>void}){
+ return <WorkspacePickerCard kind="class" title={item.name} detail={`${item.subjectCount} class subject(s) · ${item.activeCount} active setup(s)`}
+   note={item.missingCount?`${item.missingCount} missing applicability`:"Applicability complete"} status={item.missingCount?"orange":"green"} onOpen={onOpen}/>;
 }
-
-function ApplicabilityListRow({
-  item,
-  onOpen,
-}: {
-  item: ApplicabilityViewRow;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="student-row applicability-row"
-      onClick={onOpen}
-    >
-      <span className="app-icon">🔗</span>
-
-      <span className="student-main">
-        <strong>
-          {item.className} · {item.subjectName}
-        </strong>
-        <small>
-          {item.assessmentName} · {item.gradingName}
-        </small>
-        <em>
-          {item.teacherName} · {item.periodName} · {item.entryCount} records
-        </em>
-      </span>
-
-      <span className="student-side">
-        <span
-          className={`status-dot-mini ${item.active ? "green" : "gray"}`}
-          title={item.active ? "Active" : "Inactive"}
-        />
-        <i>⋯</i>
-      </span>
-    </button>
-  );
+function ApplicabilityListRow({item,onOpen}:{item:ApplicabilityViewRow;onOpen:()=>void}){
+ return <WorkspacePickerCard kind="subject" icon="🔗" title={`${item.className} · ${item.subjectName}`} detail={`${item.assessmentName} · ${item.gradingName}`}
+   note={`${item.teacherName} · ${item.periodName} · ${item.entryCount} records`} status={item.active?"green":"gray"} statusLabel={item.active?"Active":"Inactive"} arrow="⋯" onOpen={onOpen}/>;
 }
 
 function FilterSheet({

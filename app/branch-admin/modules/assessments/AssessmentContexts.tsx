@@ -1,4 +1,5 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 
 import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {useBranchWorkspaceScope} from '../../../hooks/useBranchWorkspaceScope';
@@ -182,11 +183,14 @@ function Editor({scope,membershipId}:{scope:ConfigScope;membershipId:string}){
   {busy&&pending.current&&<div role="status">Saving…</div>}
   {!catalogReady&&!error&&<div role="status">Preparing assessments…</div>}
   {!catalogReady&&error&&!busy&&<section className="ba-state"><button type="button" className="ba-state-button" onClick={()=>void run()}>Refresh</button></section>}
-  {catalogReady&&(!ctx?<section className="ba-list applicability-list">
-   {filtered.map(r=><button key={text(r.id)} type="button" className="student-row applicability-row" onClick={()=>{setSelected(text(r.id));setSearch('');}}><span className="app-icon">📋</span><span className="student-main"><strong>{text(r.name)}</strong><small>{localReady?label(catalog.periods,r.academicPeriodId)+' · ':''}{text(r.status)}</small></span><span className="student-side">›</span></button>)}
-   {!filtered.length&&<div className="ba-empty">No assessments.</div>}
-  </section>:<>
-   <section className="ba-applicability-class-nav"><button className="ba-applicability-class-back" type="button" onClick={()=>{setSelected('');setSearch('');}}><span className="ba-applicability-back-arrow">←</span><span className="ba-applicability-back-label">Assessments</span></button><strong className="ba-applicability-class-name">{text(ctx.name)}</strong><span className="ba-applicability-class-count">{text(ctx.status)}</span></section>
+  {catalogReady&&(!ctx?<WorkspacePickerGrid label="Assessments">
+   {filtered.map(r=><WorkspacePickerCard key={text(r.id)} kind="assessment" title={text(r.name)}
+     detail={[localReady?label(catalog.periods,r.academicPeriodId):"",text(r.status)].filter(Boolean).join(" · ")}
+     status={r.status==="open"||r.status==="published"?"green":r.status==="draft"?"orange":"gray"} onOpen={()=>{setSelected(text(r.id));setSearch('');}}/>)}
+   {!filtered.length&&<WorkspacePickerEmpty>No assessments.</WorkspacePickerEmpty>}
+  </WorkspacePickerGrid>:<>
+   <WorkspacePickerTrail label="Selected assessment" back={{label:"Assessments",onClick:()=>{setSelected('');setSearch('');}}}
+     context={`${text(ctx.name)} · ${text(ctx.status)}`}/>
    {ctx.status==='draft'&&<div className="ba-modal-actions"><button type="button" disabled={!draftEditable} onClick={()=>openContext(ctx)}>Edit assessment</button><button type="button" disabled={!draftEditable} onClick={()=>openSubject()}>Add class / subject</button><button type="button" className="primary" disabled={!draftEditable||!assignments.length} onClick={()=>lifecycle('open')}>Open score entry</button></div>}
    {(ctx.status==='open'||ctx.status==='closed')&&<div className="ba-modal-actions"><button type="button" disabled={!canChangeStatus} onClick={editSetup}>Edit assessment setup</button><button type="button" disabled={!canChangeStatus} onClick={()=>lifecycle(ctx.status==='open'?'closed':'open')}>{ctx.status==='open'?'Close score entry':'Reopen score entry'}</button></div>}
    {!projectionReady&&<small role="status">{typeof navigator!=='undefined'&&!navigator.onLine?'Connect to edit assessment settings.':'Preparing assessment details…'}</small>}

@@ -8,8 +8,13 @@
  * Existing branch-scoped sync and workspace settings remain in place.
  */
 import React, { useEffect, useRef } from "react";
+import BranchFinanceWorkspace from "./modules/finance/BranchFinanceWorkspace";
+import Expenses from "./modules/Expenses";
+import Incomes from "./modules/Incomes";
+import {branchWorkspaceCss} from "./modules/finance/branchWorkspaceCss";
 import RolePortalShell, { type RoleNavSection } from "../components/role-portals/RolePortalShell";
 import { BRANCH_ADMIN_ROLES } from "../lib/auth/roleRedirect";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../components/role-portals/assessments/WorkspacePickerCards";
 import DocumentsWorkspace from "../components/role-portals/documents/DocumentsWorkspace";
 import { useDocumentsBackgroundSync } from "../lib/documents/useDocumentScope";
 import LocalSettings from "../components/role-portals/LocalSettings";
@@ -23,11 +28,7 @@ import Students from "./modules/Students";
 import Teachers from "./modules/Teachers";
 import Parents from "./modules/Parents";
 import Classes from "./modules/Classes";
-import TermFeesRequirements from "./modules/finance/TermFeesRequirements";
-import Expenses from "./modules/Expenses";
-import Incomes from "./modules/Incomes";
 import Payroll from "./modules/Payroll";
-import FinanceHistoricalReviewWorkspace from "./modules/finance/FinanceHistoricalReviewWorkspace";
 import AssessmentEntries from "./modules/AssessmentEntries";
 import StudentReports from "./modules/reports/StudentReports";
 import Broadsheets from "./modules/reports/Broadsheets";
@@ -40,6 +41,7 @@ import AcademicSystems from "./modules/AcademicSystems";
 import Organizations from "./modules/Organizations";
 import ReportCardSettings from "./modules/ReportCardSettings";
 import CurriculumSystems from "./modules/CurriculumSystems";
+import TemplateDesigner from "../components/templates/TemplateDesigner";
 import SubjectSetup from "./modules/SubjectSetup";
 import AssessmentSystems from "./modules/AssessmentSystems";
 import Assessmentapplicability from "./modules/Assessmentapplicability";
@@ -333,62 +335,6 @@ function BranchReportsWorkspace(props: RouteProps) {
 // Mount only the selected module so shared portal toolbar registration stays scoped.
 // ======================================================
 
-type FinanceView = "notices" | "tracking" | "incomes" | "expenses";
-
-function BranchFinanceWorkspace(_props: RouteProps) {
-  const [view, setView] = React.useState<FinanceView>("notices");
-  const [historicalOpen, setHistoricalOpen] = React.useState(false);
-  React.useEffect(() => {
-    const open = () => setHistoricalOpen(true);
-    window.addEventListener("eleeveon:finance-historical-review", open);
-    return () => window.removeEventListener("eleeveon:finance-historical-review", open);
-  }, []);
-  return (
-    <div className="ba-workspace-wrapper ba-finance-workspace">
-      <style>{branchWorkspaceCss}</style>
-      {!historicalOpen && <div className="ba-contextual-actions ba-report-subtabs ba-finance-subtabs report-no-print" aria-label="Finance workspaces">
-        <div className="ba-report-subtab-list ba-finance-subtab-list" role="group" aria-label="Finance sections">
-          {([
-            ["notices", "Term Notices"],
-            ["tracking", "Fee Tracking"],
-            ["incomes", "Incomes"],
-            ["expenses", "Expenses"],
-          ] as const).map(([key, label]) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={view === key}
-              className={view === key ? "is-active" : ""}
-              onClick={() => {
-                setView(key);
-                setHistoricalOpen(false);
-                const pane = document.querySelector<HTMLElement>(
-                  ".role-shell.workspace-locked-scroll .app-content",
-                );
-                if (pane) pane.scrollTop = 0;
-              }}
-            >{label}</button>
-          ))}
-        </div>
-      </div>}
-      {/* Mount one workspace at a time so the shared toolbar belongs to the active tab. */}
-      {historicalOpen ? (
-        <section className="ba-finance-history-context">
-          <button type="button" onClick={() => setHistoricalOpen(false)}
-            className="ba-finance-history-back" aria-label="Return to Finance">← Back to Finance</button>
-          <FinanceHistoricalReviewWorkspace />
-        </section>
-      ) : view === "incomes" ? (
-        <Incomes />
-      ) : view === "expenses" ? (
-        <Expenses />
-      ) : (
-        <TermFeesRequirements key={view} mode={view} />
-      )}
-    </div>
-  );
-}
-
 // ======================================================
 // SETUP — FIRST-PASS UNIFIED WORKSPACE
 // Existing editors remain functional until their fields are
@@ -408,6 +354,7 @@ type SetupSection = {
 };
 
 const SETUP_SECTIONS: SetupSection[] = [
+  { title: "Templates", description: "Design document templates", editors: [{key:"templateDesigner",label:"Templates",Component:TemplateDesigner}] },
   {
     title: "Organizations",
     description: "Set up the organizations and academic divisions of this branch",
@@ -477,7 +424,7 @@ const SETUP_SECTIONS: SetupSection[] = [
 ];
 
 function BranchSetupWorkspace(props: RouteProps) {
-  // All sections start collapsed, and editing begins only on a deliberate tap.
+  // Open an editor only after a deliberate tap on its navigation card.
   const [openSection, setOpenSection] = React.useState<string | null>(null);
   const [openedEditor, setOpenedEditor] = React.useState<string | null>(null);
   const [allowContextEditor, setAllowContextEditor] = React.useState(false);
@@ -491,231 +438,39 @@ function BranchSetupWorkspace(props: RouteProps) {
     const scope={accountId,schoolId,branchId,membershipId,role};
     void prefetchAssessmentEntry(scope).catch(()=>{/* Never block opening Setup. */});
   },[allowContextEditor,authenticated,role,accountId,schoolId,branchId,membershipId]);
-  const setupRootRef = React.useRef<HTMLDivElement | null>(null);
-  const [scrollRequest, setScrollRequest] = React.useState<{ key: string; tick: number } | null>(null);
-
-  React.useLayoutEffect(() => {
-    if (!scrollRequest || openSection !== scrollRequest.key) return;
-    let frame1 = 0;
-    let frame2 = 0;
-    frame1 = window.requestAnimationFrame(() => {
-      frame2 = window.requestAnimationFrame(() => {
-        const root = setupRootRef.current;
-        const section = Array.from(root?.querySelectorAll<HTMLElement>(".ba-setup-section") || [])
-          .find((item) => item.dataset.setupKey === scrollRequest.key);
-        if (!section) return;
-        const pane = section.closest<HTMLElement>(".role-shell.workspace-locked-scroll .app-content")
-          || section.closest<HTMLElement>(".app-content");
-        if (pane && pane.scrollHeight > pane.clientHeight + 1) {
-          // Keep the portal header in place; scroll only its workspace viewport.
-          const delta = section.getBoundingClientRect().top - pane.getBoundingClientRect().top;
-          pane.scrollTo({ top: Math.max(0, pane.scrollTop + delta), behavior: "auto" });
-        } else {
-          section.scrollIntoView({ block: "start", inline: "nearest", behavior: "auto" });
-        }
-      });
-    });
-    return () => { window.cancelAnimationFrame(frame1); window.cancelAnimationFrame(frame2); };
-  }, [openSection, scrollRequest]);
-
-  function toggleSection(section: SetupSection) {
-    if (openSection === section.title) {
-      setOpenSection(null);
-      setOpenedEditor(null);
-    } else {
-      setOpenSection(section.title);
-      setOpenedEditor(section.editors[0]?.key ?? null);
-      setScrollRequest({ key: section.title, tick: Date.now() });
-    }
+  const sections=SETUP_SECTIONS.map(section=>({...section,editors:section.editors.filter(editor=>editor.key!=="assessmentContexts"||allowContextEditor)}));
+  const activeSection=sections.find(section=>section.title===openSection);
+  const activeEditor=activeSection?.editors.find(editor=>editor.key===openedEditor);
+  const ActiveEditor=activeEditor?.Component;
+  // Card navigation has one visible level, rather than an expanded accordion
+  // above an editor. Only the selected editor mounts and registers its toolbar.
+  function scrollToTop(){
+    const pane=document.querySelector<HTMLElement>(".role-shell.workspace-locked-scroll .app-content");
+    if(pane)pane.scrollTop=0;
   }
-
-  return (
-    <div className="ba-setup-page" ref={setupRootRef}>
-      <style>{branchWorkspaceCss}</style>
-      {SETUP_SECTIONS.map((originalSection, index) => {
-        const section = { ...originalSection, editors: originalSection.editors.filter(editor => editor.key !== "assessmentContexts" || allowContextEditor) };
-        const isOpen = openSection === section.title;
-        const sectionId = `ba-setup-section-${index}`;
-        const ActiveEditor = section.editors.find((editor) => editor.key === openedEditor)?.Component;
-        return (
-          <section data-setup-key={section.title} className={`ba-setup-section ${isOpen ? "is-open" : ""}`} key={section.title}>
-            <button
-              type="button"
-              className="ba-setup-section-toggle"
-              aria-expanded={isOpen}
-              aria-controls={sectionId}
-              onClick={() => toggleSection(section)}
-            >
-              <span className="ba-setup-number">{String(index + 1).padStart(2, "0")}</span>
-              <span className="ba-setup-heading-text">
-                <strong>{section.title}</strong>
-                <small>{section.description}</small>
-              </span>
-              <span className="ba-setup-chevron" aria-hidden="true">{isOpen ? "⌃" : "⌄"}</span>
-            </button>
-            {isOpen && (
-              <div className="ba-setup-expanded" id={sectionId}>
-                {section.editors.length > 1 && (
-                  <div className="ba-contextual-actions" aria-label={`${section.title} editors`}>
-                    {section.editors.map((editor) => (
-                      <button
-                        type="button"
-                        key={editor.key}
-                        className={openedEditor === editor.key ? "is-active" : ""}
-                        aria-pressed={openedEditor === editor.key}
-                        onClick={() => setOpenedEditor(editor.key)}
-                      >
-                        {editor.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {ActiveEditor ? (
-                  <div className="ba-inline-editor" key={openedEditor}>
-                    <ActiveEditor {...props} />
-                  </div>
-                ) : (
-                  <div className="ba-setup-empty-section">
-                    <p>Report presentation settings are being consolidated. Existing reporting tools remain available in Reports.</p>
-                    <button type="button" onClick={() => props.navigate("reportsWorkspace")}>Open Reports</button>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-const branchWorkspaceCss = `
-.ba-workspace-wrapper, .ba-setup-page { min-width:0; width:100%; }
-/* V14: report previews start immediately below the subtabs; full available width. */
-.ba-reports-workspace { width:100%; max-width:none; min-width:0; margin:0; padding:0; }
-.ba-reports-workspace .ba-report-subtabs {
-  display:flex; align-items:center; gap:6px; flex-wrap:nowrap;
-  min-width:0; width:100%; margin:0; padding:4px 0 5px;
-  position:sticky; top:0; z-index:22;
-  background:var(--eds-shell-bg,var(--bg,var(--surface,#fff)));
-  border-bottom:1px solid var(--border,rgba(15,23,42,.10));
-  backdrop-filter:blur(12px);
-}
-.ba-report-subtab-list { display:flex; flex:1 1 auto; min-width:0; gap:4px;
-  overflow-x:auto; scrollbar-width:thin; overscroll-behavior-x:contain; white-space:nowrap; }
-.ba-reports-workspace .ba-report-subtab-list button { flex:0 0 auto; min-height:31px;
-  border-radius:7px; padding:4px 9px; font-size:11px; }
-.ba-global-report-zoom { flex:0 0 auto; display:flex; align-items:center; gap:3px;
-  margin-left:auto; white-space:nowrap; }
-.ba-global-report-zoom button,.ba-global-report-zoom select {
-  box-sizing:border-box; height:31px; min-height:31px; border:1px solid var(--border,rgba(0,0,0,.14));
-  border-radius:7px; background:var(--surface,#fff); color:var(--text,#111827); font:inherit;
-  font-size:12px; font-weight:650; padding:0 5px; cursor:pointer;
-}
-.ba-global-report-zoom button { width:29px; min-width:29px; font-size:19px; }
-.ba-global-report-zoom select { width:103px; max-width:103px; }
-.ba-reports-workspace > .student-reports-page,
-.ba-reports-workspace > .ba-page { width:100%!important; max-width:none!important; min-width:0;
-  padding:0!important; margin:0!important; background:transparent; }
-.ba-reports-workspace .student-reports-page .ba-print-card { width:100%; max-width:none;
-  margin:0!important; padding:0!important; border:0!important; border-radius:0!important;
-  background:transparent!important; overflow:visible; box-shadow:none!important; }
-.ba-reports-workspace .student-reports-page .ba-print-zone { width:100%; padding:0!important; }
-.ba-reports-workspace .ba-print-head,
-.ba-reports-workspace .ba-report-toolbar { display:none!important; }
-/* V15 — mobile has dedicated full-width tab row, then a right-aligned zoom row. */
-@media(max-width:640px) {
- .ba-reports-workspace .ba-report-subtabs {
-   display:flex; flex-direction:column; align-items:stretch;
-   gap:5px; width:100%; min-width:0; padding-bottom:5px;
- }
- .ba-reports-workspace .ba-report-subtab-list {
-   display:flex; width:100%; min-width:0; flex:0 0 auto;
-   overflow-x:auto; padding-bottom:1px;
- }
- .ba-reports-workspace .ba-report-subtab-list button {
-   font-size:11px; padding:4px 9px;
- }
- .ba-reports-workspace .ba-global-report-zoom {
-   display:flex; width:100%; flex:0 0 auto; justify-content:flex-end;
-   margin:0; padding:0;
- }
- .ba-reports-workspace .ba-global-report-zoom button {
-   height:32px; width:34px; min-width:34px;
- }
- .ba-reports-workspace .ba-global-report-zoom select {
-   height:32px; width:100px; max-width:100px; font-size:12px;
- }
-}
-/* Failsafe for custom report templates not yet updated to respect mobilePreview. */
-.ba-reports-workspace .src-mobile-toolbar,
-.ba-reports-workspace .bs-viewer-toolbar { display:none!important; }
-
-@media print {
- .ba-reports-workspace .ba-report-subtabs { display:none!important; }
- .ba-reports-workspace .student-reports-page .ba-print-card { overflow:visible!important; }
-}
-
-/* FINANCE subtabs use exactly the same dimensions, surfaces and active
-   state as the Reports contextual subtabs; no separate finance treatment. */
-.ba-finance-history-back { margin:10px 0; padding:9px 12px; border:1px solid var(--border,#d4dae3); border-radius:9px; background:var(--surface,#fff); color:var(--text,#111827); font-weight:700; cursor:pointer; }
-.ba-finance-workspace { width:100%; max-width:none; min-width:0; margin:0; padding:0; }
-.ba-finance-workspace .ba-report-subtabs {
-  display:flex; align-items:center; gap:6px; flex-wrap:nowrap;
-  min-width:0; width:100%; margin:0; padding:4px 0 5px;
-  position:sticky; top:0; z-index:22;
-  background:var(--eds-shell-bg,var(--bg,var(--surface,#fff)));
-  border-bottom:1px solid var(--border,rgba(15,23,42,.10));
-  backdrop-filter:blur(12px);
-}
-.ba-finance-workspace .ba-report-subtab-list {
-  display:flex; flex:1 1 auto; min-width:0; gap:4px;
-  overflow-x:auto; scrollbar-width:thin; overscroll-behavior-x:contain;
-  white-space:nowrap;
-}
-.ba-finance-workspace .ba-report-subtab-list button {
-  flex:0 0 auto; min-height:31px; border-radius:7px;
-  padding:4px 9px; font-size:11px;
-}
-@media(max-width:640px) {
-  .ba-finance-workspace .ba-report-subtabs {
-    display:flex; flex-direction:column; align-items:stretch; gap:5px;
-    width:100%; min-width:0; padding-bottom:5px;
+  function open(section:SetupSection){
+    setOpenSection(section.title);setOpenedEditor(section.editors[0]?.key??null);scrollToTop();
   }
-  .ba-finance-workspace .ba-report-subtab-list {
-    display:flex; width:100%; min-width:0; flex:0 0 auto;
-    overflow-x:auto; padding-bottom:1px;
+  function back(){
+    setOpenSection(null);setOpenedEditor(null);scrollToTop();
   }
-  .ba-finance-workspace .ba-report-subtab-list button {
-    font-size:11px; padding:4px 9px;
-  }
+  const setupIcons=["📄","🏫","📅","🏫","📚","📝","📊","📄","⚙️","👥"];
+  return <div className="ba-setup-page">
+    <style>{branchWorkspaceCss}</style>
+    {!activeSection?<WorkspacePickerGrid label="Setup">
+      {sections.map((section,index)=><WorkspacePickerCard key={section.title} kind="setup" icon={setupIcons[index]}
+        title={section.title} detail={section.editors.length>1?section.editors.map(editor=>editor.label).join(" · "):undefined}
+        onOpen={()=>open(section)}/>)}
+    </WorkspacePickerGrid>:<>
+      <WorkspacePickerTrail label="Setup navigation" back={{label:"Setup",onClick:back}} context={activeSection.title}>
+        {activeSection.editors.length>1&&activeSection.editors.map(editor=><button type="button" key={editor.key} className="workspace-picker-pill" aria-pressed={openedEditor===editor.key} onClick={()=>{setOpenedEditor(editor.key);scrollToTop();}}>{editor.label}</button>)}
+      </WorkspacePickerTrail>
+      {ActiveEditor?<div className="ba-inline-editor" key={openedEditor}><ActiveEditor {...props}/></div>:<div className="ba-setup-empty-section"><button type="button" onClick={()=>props.navigate("reportsWorkspace")}>Open Reports</button></div>}
+    </>}
+  </div>;
 }
-@media print { .ba-finance-workspace .ba-report-subtabs { display:none!important; } }
 
-.ba-setup-page { display:grid; gap:8px; padding-top:1px; }
-.ba-setup-intro { padding:2px 2px 8px; }
-.ba-setup-intro h2 { margin:0; font-size:21px; color:var(--text,#111827); }
-.ba-setup-intro p { margin:5px 0 0; font-size:12px; line-height:1.5; color:var(--muted,#64748b); }
-.ba-setup-section { scroll-margin-top:8px; min-width:0; overflow:hidden; border:1px solid var(--border,rgba(0,0,0,.12)); border-radius:13px; background:color-mix(in srgb,var(--card-bg,var(--surface,#fff)) 93%,var(--text,#182235) 7%); box-shadow:none; }
-.ba-setup-section.is-open { border-color:color-mix(in srgb,var(--primary-color,#2563eb) 38%,var(--border,rgba(0,0,0,.1))); }
-.ba-setup-section-toggle { display:flex; width:100%; min-height:58px; align-items:center; gap:10px; text-align:left; padding:10px 12px; border:0; color:var(--text,#111827); background:transparent; cursor:pointer; font:inherit; }
-.ba-setup-section-toggle:hover, .ba-setup-section.is-open .ba-setup-section-toggle { background:color-mix(in srgb,var(--primary-color,#2563eb) 5%,var(--surface,#fff)); }
-.ba-setup-section-toggle:focus-visible, .ba-contextual-actions button:focus-visible, .ba-setup-empty-section button:focus-visible { outline:2px solid var(--primary-color,#2563eb); outline-offset:-2px; }
-.ba-setup-number { display:grid; place-items:center; flex:0 0 32px; width:32px; height:32px; border-radius:8px; background:color-mix(in srgb,var(--primary-color,#2563eb) 10%,var(--surface,#fff)); color:var(--text,#111827); font-weight:800; font-size:11px; }
-.ba-setup-heading-text { display:grid; flex:1 1 0; min-width:0; gap:3px; }
-.ba-setup-heading-text strong { font-size:13px; font-weight:780; line-height:1.3; }
-.ba-setup-heading-text small { font-size:11px; line-height:1.35; font-weight:450; color:var(--muted,#64748b); }
-.ba-setup-chevron { flex:0 0 22px; text-align:center; font-size:22px; font-weight:700; color:var(--muted,#64748b); }
-.ba-setup-expanded { padding:12px; border-top:1px solid var(--border,rgba(0,0,0,.1)); min-width:0; }
-.ba-contextual-actions { display:flex; flex-wrap:wrap; gap:7px; margin:0 0 10px; }
-.ba-contextual-actions button, .ba-setup-empty-section button { min-height:34px; padding:7px 11px; border-radius:9px; border:1px solid var(--border,rgba(0,0,0,.14)); background:var(--surface,#fff); color:var(--text,#111827); cursor:pointer; font:inherit; font-size:12px; font-weight:700; }
-.ba-contextual-actions button.is-active { border-color:var(--primary-color,#2563eb); background:color-mix(in srgb,var(--primary-color,#2563eb) 10%,var(--surface,#fff)); }
-.ba-inline-editor { min-width:0; }
-.ba-setup-empty-section { display:grid; gap:10px; }
-.ba-setup-empty-section p { margin:0; color:var(--muted,#64748b); font-size:12px; }
-.ba-setup-empty-section button { justify-self:start; }
-@media (max-width:540px) { .ba-setup-expanded { padding:9px; } .ba-setup-section-toggle { padding:8px 9px; } }
-`;
+
 
 export const NAV_SECTIONS: RoleNavSection[] = [
   {

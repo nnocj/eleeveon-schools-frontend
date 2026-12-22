@@ -1,49 +1,67 @@
 "use client";
 
-import {useState, type CSSProperties} from "react";
+import {useEffect, useRef, useState} from "react";
 import SchoolsBrandMark from "../branding/SchoolsBrandMark";
+import IdentityCredentialCard from "../../branch-admin/modules/identity/IdentityCredentialCard";
 import "./premium-schools.css";
 
-type DocumentType="student"|"exam"|"class"|"subject";
-const sampleSubjects=[
-  ["English Language",42,40,82,"A"],["Mathematics",45,48,93,"A"],
-  ["Integrated Science",39,43,82,"A"],["Social Studies",41,39,80,"A"],
-  ["Computing",46,45,91,"A"],["Creative Arts",38,40,78,"B"],
+const reportPreviews = [
+  {id:"student-classic", label:"Classic Formal", alt:"Eleeveon Classic Formal student report", width:794, height:1123},
+  {id:"student-modern", label:"Modern Clean", alt:"Eleeveon Modern Clean student report", width:794, height:1123},
+  {id:"class-broadsheet", label:"Class broadsheet", alt:"Eleeveon Classic class broadsheet", width:1123, height:794},
+  {id:"subject-broadsheet", label:"Subject broadsheet", alt:"Eleeveon Classic subject broadsheet", width:1123, height:794},
 ] as const;
-const tones=[
-  {label:"Royal purple",color:"#8428b5",soft:"#f4eafa"},
-  {label:"Deep blue",color:"#245b9b",soft:"#e8f0fa"},
-  {label:"Forest green",color:"#217656",soft:"#e5f5ed"},
-] as const;
-type Tone=typeof tones[number];
-
-function SampleReport({kind="student",tone=tones[0]}:{kind?:DocumentType;tone?:Tone}){
- const exam=kind==="exam",sheet=kind==="class"||kind==="subject",subjectSheet=kind==="subject";
- return <div className={`ps-paper ${exam?"ps-paper-exam":""} ${sheet?"ps-paper-sheet":""}`} style={{"--sample-color":tone.color,"--sample-soft":tone.soft} as CSSProperties}>
-  <div className="ps-paper-header">
-   <div className="ps-school-monogram" aria-hidden="true">E</div>
-   <div className="ps-school-name"><strong>ELEEVEON EXAMPLE SCHOOL</strong><em>Arise and shine</em><span>Main Campus · Sample document</span></div>
-   {!sheet&&<div className="ps-photo-placeholder" aria-hidden="true">AS</div>}
-  </div>
-  <div className="ps-paper-title">{subjectSheet?"SUBJECT ASSESSMENT BROADSHEET":sheet?"CLASS ASSESSMENT BROADSHEET":exam?"SCHOOL EXAMINATION RESULTS":"TERMINAL ACADEMIC REPORT"}</div>
-  {sheet?<><div className="ps-paper-meta ps-meta-sheet"><div><small>Class</small>Basic 8</div><div><small>{subjectSheet?"Subject":"Academic period"}</small>{subjectSheet?"Mathematics":"Term 1"}</div><div><small>Students shown</small>4</div></div>
-   <table className="ps-paper-table"><thead><tr><th>Student</th>{subjectSheet?<><th>Class / 50</th><th>Exam / 50</th><th>Total / 100</th><th>Grade</th></>:<><th>Eng.</th><th>Math.</th><th>Sci.</th><th>Average</th></>}</tr></thead><tbody>
-    {(subjectSheet?[["Sample A",45,48,93,"A"],["Sample B",38,42,80,"A"],["Sample C",43,45,88,"A"],["Sample D",39,42,81,"A"]]:[["Sample A",82,93,82,"85.7%"],["Sample B",78,80,84,"80.7%"],["Sample C",90,88,92,"90.0%"],["Sample D",74,81,79,"78.0%"]]).map(r=><tr key={r[0]}>{r.map((v,i)=>i===0?<th key={i} scope="row">{v}</th>:<td key={i}>{v}</td>)}</tr>)}
-   </tbody></table><div className="ps-paper-summary"><div><small>Highest average</small><strong>{subjectSheet?"93.0%":"90.0%"}</strong></div><div><small>Class average</small><strong>{subjectSheet?"85.5%":"83.6%"}</strong></div></div></>:
-   <><div className="ps-paper-meta"><div><small>Student</small>Sample Student</div><div><small>Admission no.</small>DEMO-001</div><div><small>Class</small>Basic 8</div><div><small>Academic period</small>Term 1</div></div>
-   <table className="ps-paper-table"><thead><tr><th scope="col">Subject</th>{!exam&&<><th scope="col">Class</th><th scope="col">Exam</th></>}<th scope="col">Score</th><th scope="col">Grade</th></tr></thead><tbody>{sampleSubjects.map(([subject,continuous,examination,score,grade])=><tr key={subject}><th scope="row">{subject}</th>{!exam&&<><td>{continuous}/50</td><td>{examination}/50</td></>}<td><strong>{score}%</strong></td><td>{grade}</td></tr>)}</tbody></table>
-   <div className="ps-paper-summary"><div><small>Total score</small><strong>506</strong></div><div><small>Average</small><strong>84.3%</strong></div></div>
-   {!exam&&<div className="ps-paper-remark"><small>Teacher’s remark</small>Consistent effort and encouraging progress.</div>}
-   </>}
-  <div className="ps-paper-foot">{exam?"Illustrative school-issued results · Not an external examination certificate":"Illustrative report · Fictional records"}</div>
- </div>;
+type DocumentType = typeof reportPreviews[number]["id"];
+// Public preview assets are rendered from the actual report templates with
+// fictional data at build preparation time. Loading them cannot access school data.
+function SampleReport({kind="student-classic", eager=false, rotation=0}:{kind?:DocumentType; eager?:boolean; rotation?:number}) {
+  const preview = reportPreviews.find(item => item.id === kind) || reportPreviews[0];
+  const sideways = rotation % 180 !== 0;
+  const viewWidth = sideways ? preview.height : preview.width;
+  const viewHeight = sideways ? preview.width : preview.height;
+  return <a className={`ps-real-report ${viewWidth > viewHeight ? "ps-real-report-landscape" : ""}`}
+    style={{aspectRatio:`${viewWidth} / ${viewHeight}`}}
+    href={`/marketing/report-previews/${preview.id}.html`} target="_blank" rel="noopener noreferrer"
+    aria-label={`Open ${preview.label} at full size (new tab)`}>
+    <img src={`/marketing/report-previews/${preview.id}.svg`} alt={preview.alt + " with fictional data"}
+      width={preview.width} height={preview.height} loading={eager ? "eager" : "lazy"} decoding="async"
+      style={{width:`${preview.width / viewWidth * 100}%`, maxWidth:"none", transform:`translate(-50%, -50%) rotate(${rotation}deg)`}} />
+  </a>;
 }
 
-function SampleIdentity({tone=tones[0]}:{tone?:Tone}){
- return <div className="ps-id" style={{"--sample-color":tone.color,"--sample-soft":tone.soft} as CSSProperties}>
-  <div className="ps-id-header"><div className="ps-id-mark">E</div><div><strong>Eleeveon Example School</strong><span>Student identity · Main Campus</span></div></div>
-  <div className="ps-id-content"><div className="ps-id-avatar" aria-hidden="true">AS</div><div><strong>Sample Student</strong><span>Student ID · DEMO-001</span><span>Basic 8</span><small>Illustrative card</small></div></div>
-  <div className="ps-id-footer"><span>School identity credential</span><span>Sample only</span></div>
+// Reuse the same identity renderer and QR component as the issuing portal.
+ // These are fixed fictional records; no credential services are invoked.
+function SampleIdentity({allowFlip=false}:{allowFlip?:boolean}){
+ const wrapperRef=useRef<HTMLDivElement>(null);
+ const [side,setSide]=useState<"front"|"back">("front");
+ const [scale,setScale]=useState(0.75);
+ useEffect(()=>{
+   const node=wrapperRef.current;
+   if(!node)return;
+   const resize=()=>setScale(Math.max(0.01,node.clientWidth/380));
+   resize();
+   if(typeof ResizeObserver!=="undefined"){
+     const observer=new ResizeObserver(resize);observer.observe(node);
+     return ()=>observer.disconnect();
+   }
+   window.addEventListener("resize",resize);
+   return ()=>window.removeEventListener("resize",resize);
+ },[]);
+ return <div className="ps-actual-identity">
+   <div className="ps-actual-identity-frame" ref={wrapperRef}>
+     <IdentityCredentialCard
+       side={side} scale={scale}
+       subject={{fullName:"Ama Example",admissionNumber:"DEMO-001",className:"Basic 8",academicYear:"2026 / 2027",photoUrl:"/marketing/report-previews/sample-student.jpg"}}
+       branding={{schoolName:"Eleeveon Example School",schoolLogoUrl:"/marketing/report-previews/sample-school-crest.png",branchName:"Main Campus",motto:"Arise and shine",address:"Demonstration school • Accra, Ghana"}}
+       credential={{credentialReference:"DEMO-ONLY-001",metadata:{qrValue:"Eleeveon Schools demonstration only. Not a valid school identity credential."},expiresAt:Date.UTC(2027,7,31)}}
+       design={{templateKey:"premium_gradient",orientation:"landscape",sides:"front_and_back",primaryColor:"#245b9b",secondaryColor:"#102b4e",accentColor:"#217656",
+         showSchoolLogo:true,showSchoolName:true,showBranchName:true,showPhoto:true,showQrCode:true,showMotto:true,
+         qrPosition:"front_right",qrSize:"medium",showExpiryDate:true,showCredentialReference:true,
+         visibleFields:{fullName:true,admissionNumber:true,className:true,academicYear:true},
+         watermarkText:"SAMPLE",watermarkOpacity:0.07,footerText:"Demonstration only · Not a valid credential"}}
+     />
+   </div>
+   {allowFlip && <button type="button" className="ps-identity-flip" onClick={()=>setSide(value=>value==="front"?"back":"front")}>{side==="front"?"View back":"View front"}</button>}
  </div>;
 }
 function SampleWorkspace(){
@@ -58,7 +76,7 @@ function SampleWorkspace(){
 }
 function SampleNotice(){
  return <div className="ps-notice">
-  <div className="ps-notice-head"><div className="ps-school-monogram">E</div><div><strong>Eleeveon Example School</strong><small>Term fee notice · Sample</small></div></div>
+  <div className="ps-notice-head"><div className="ps-school-monogram"><img src="/marketing/report-previews/sample-school-crest.png" alt="Fictional school crest" width={40} height={40}/></div><div><strong>Eleeveon Example School</strong><small>Term fee notice · Sample</small></div></div>
   <div className="ps-notice-row"><span>Tuition</span><strong>GH₵ 400</strong></div>
   <div className="ps-notice-row"><span>Learning materials</span><strong>GH₵ 75</strong></div>
   <div className="ps-notice-row ps-notice-total"><span>Total amount</span><strong>GH₵ 475</strong></div>
@@ -177,17 +195,20 @@ export function PremiumHero(){
   </div>
   <figure className="ps-hero-figure">
    <div className="ps-hero-art">
-    <div className="ps-hero-paper"><SampleReport/></div>
+    <div className="ps-hero-paper"><SampleReport eager/></div>
     <div className="ps-hero-id"><SampleIdentity/></div>
     <div className="ps-art-caption"><SchoolsBrandMark size={26}/> <strong>Made for your school</strong></div>
    </div>
-   <figcaption>Illustrative school-branded documents with fictional data.</figcaption>
+   <figcaption>Actual Eleeveon report and identity card templates · Fictional data.</figcaption>
   </figure>
  </section>;
 }
 export default function PremiumSchoolsShowcase(){
- const [kind,setKind]=useState<DocumentType>("student");
- const [tone,setTone]=useState<Tone>(tones[0]);
+ const [kind,setKind]=useState<DocumentType>("student-classic");
+ const [rotation,setRotation]=useState(0);
+ const selectPreview=(next:DocumentType)=>{setKind(next);setRotation(0);};
+ const currentPreviewIndex=reportPreviews.findIndex(item=>item.id===kind);
+ const cyclePreview=(step:number)=>selectPreview(reportPreviews[(currentPreviewIndex+step+reportPreviews.length)%reportPreviews.length].id);
  return <div className="ps-showcase">
   <GrowthStory/>
   <InstitutionStory/>
@@ -196,15 +217,22 @@ export default function PremiumSchoolsShowcase(){
     <div className="ps-section-copy">
      <h2 id="public-report-title">More than a report card.<br/>A lasting impression.</h2>
      <p>What impression do your school’s reports leave on parents? Present student progress in beautifully designed documents that reflect the standards your school stands for.</p>
-     <ul className="ps-benefits"><li>Continuous assessment, speed tests, entrance exams, midterms, mocks and other school-defined assessments.</li><li>Premium student report designs, including school-issued BECE- and WASSCE-inspired results layouts.</li><li>Separate class and subject broadsheets with multiple templates.</li><li>School colours, logo, student photos, grading, remarks, positions, totals and other configurable document options.</li><li>Daily and term-based attendance and teacher remarks.</li></ul>
+     <ul className="ps-benefits"><li>Continuous assessment, speed tests, entrance exams, midterms, mocks and other school-defined assessments.</li><li>More than 10 student report templates, including school-issued BECE- and WASSCE-inspired results layouts.</li><li>Separate class and subject broadsheets with multiple templates.</li><li>School colours, logo, student photos, grading, remarks, positions, totals and other configurable document options.</li><li>Daily and term-based attendance and teacher remarks.</li></ul>
      <div className="ps-preview-controls" aria-label="Report sample">
       <span className="ps-control-label">Explore sample designs</span>
-      <div className="ps-segments">{([{id:"student",label:"Student report"},{id:"exam",label:"Exam results"},{id:"class",label:"Class broadsheet"},{id:"subject",label:"Subject broadsheet"}] as const).map(d=><button key={d.id} type="button" aria-pressed={kind===d.id} onClick={()=>setKind(d.id)}>{d.label}</button>)}</div>
-      <span className="ps-control-label">Sample school brand colour</span>
-      <div className="ps-colour-options">{tones.map(t=><button key={t.label} type="button" aria-label={t.label} title={t.label} aria-pressed={tone.label===t.label} style={{"--swatch":t.color} as CSSProperties} onClick={()=>setTone(t)}/>)}</div>
+      <div className="ps-segments">{reportPreviews.map(d=><button key={d.id} type="button" aria-pressed={kind===d.id} onClick={()=>selectPreview(d.id)}>{d.label}</button>)}</div>
      </div>
     </div>
-    <figure className="ps-report-figure"><div className="ps-preview-stage"><SampleReport kind={kind} tone={tone}/></div><figcaption>Illustrative document preview · Fictional data. School examination results are not external certificates.</figcaption></figure>
+    <figure className="ps-report-figure">
+     <div className="ps-preview-stage"><SampleReport kind={kind} rotation={rotation}/></div>
+     <div className="ps-report-navigation" aria-label="Report preview controls">
+       <button type="button" onClick={()=>cyclePreview(-1)} aria-label="Previous report template">←</button>
+       <span aria-live="polite">{reportPreviews[currentPreviewIndex].label}</span>
+       <button type="button" onClick={()=>cyclePreview(1)} aria-label="Next report template">→</button>
+       <button type="button" onClick={()=>setRotation(value=>(value+90)%360)} aria-label="Rotate preview clockwise">↻ Rotate</button>
+     </div>
+     <figcaption>Actual Eleeveon templates · Fictional student data. Select the image to view the full-size report.</figcaption>
+    </figure>
    </div>
   </section>
   <section className="ps-section ps-wrap ps-workspace" id="workspaces" aria-labelledby="public-workspace-title">
@@ -219,7 +247,7 @@ export default function PremiumSchoolsShowcase(){
    <div className="ps-wrap">
     <div className="ps-section-intro"><h2 id="public-essentials-title">Professionally presented.<br/>Practically useful.</h2><p>Put the essentials in one connected school experience, from academic records to identity and financial administration.</p></div>
     <div className="ps-essential-grid">
-     <article className="ps-essential-card"><div className="ps-essential-art ps-identity-art"><SampleIdentity tone={tones[1]}/></div><div className="ps-essential-copy"><h3>An identity that belongs to your school</h3><p>Give students premium school-branded identity cards with QR-code verification for issued credentials. Configure automatic admission numbering to keep identity records consistent.</p><p className="ps-quiet">Illustrative card. No active credential or verification code is shown.</p></div></article>
+     <article className="ps-essential-card"><div className="ps-essential-art ps-identity-art"><SampleIdentity allowFlip/></div><div className="ps-essential-copy"><h3>An identity that belongs to your school</h3><p>Give students premium school-branded identity cards with QR-code verification for issued credentials. Configure automatic admission numbering to keep identity records consistent.</p><p className="ps-quiet">Actual card template with a demonstration QR code; it is not an issued identity credential.</p></div></article>
      <article className="ps-essential-card"><div className="ps-essential-art ps-notice-art"><SampleNotice/></div><div className="ps-essential-copy"><h3>Keep the financial essentials organised</h3><p>Prepare professional class-wide or individual term notices, list fees and items required, record payments and review payment history in one focused finance workspace.</p></div></article>
     </div>
    </div>

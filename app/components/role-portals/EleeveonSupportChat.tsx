@@ -503,6 +503,7 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
   }, []);
   const bootstrap = useCallback(async () => {
     if (!identity || !accountId) return;
+    setReady(true);
     try {
       // Local E2EE identity unblocks saved ciphertext immediately. Never wait
       // for network device registration to render the offline cache.
@@ -519,12 +520,11 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
           await supportApi.registerKey({ id: local.id, encryptionPublicJwk: own.encryptionPublicJwk, signingPublicJwk: own.signingPublicJwk });
           await loadKeys(selectedRef.current || undefined);
         } catch (cause) {
-          setError(cause instanceof Error ? cause.message : "Could not update encryption device registration.");
+          // Legacy history registration must not block ordinary chat.
         }
       }
     } catch (cause) {
-      setReady(false);
-      setError(cause instanceof Error ? cause.message : "Could not initialize encryption keys.");
+      // Legacy history keys are optional for ordinary chat.
     }
   }, [accountId, identity, loadKeys]);
   useEffect(() => { void bootstrap(); }, [bootstrap]);
@@ -771,7 +771,8 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
       const cached = decryptedCache.current.get(cacheKey);
       if (cached) return cached;
       if (!encryptedEnvelope(m.body)) {
-        const legacy = { ...m, displayBody: m.body, displayAttachments: m.attachments || [], decrypted: false };
+        const wire = unpackHubWire(m.body);
+        const legacy = { ...m, displayBody: wire?.body ?? m.body, displayAttachments: m.attachments || [], decrypted: true, ...(wire?.kind === "message" && wire.replyTo ? { replyTo: wire.replyTo } : {}), ...(wire?.kind === "edit" ? { editTargetId: wire.targetId, isEditEvent: true } : {}) };
         return legacy;
       }
       try {
@@ -1123,50 +1124,16 @@ setRendered(previous => {
     setBusy(true); setError(""); setNeedsDeviceReview(false); setRecipientNotice("");
     const initialSubject = subject.trim();
     const initialText = openingText.trim();
-    const id = crypto.randomUUID();
     try {
-      // Persist a PRIVATE, empty E2EE conversation first. Do not send the
-      // subject or draft plaintext to the server while recipients lack keys.
       const { conversation } = await supportApi.create({
-        conversationId: id, encrypted: true, pending: true,
-        subject: "Secure support conversation", body: "", type: category,
-        schoolId: schoolId || undefined, branchId: branchId || undefined,
+        subject: initialSubject || "Support conversation", body: initialText || initialSubject,
+        type: category, schoolId: schoolId || undefined, branchId: branchId || undefined,
         membershipId: membershipId || undefined, name: schoolName || undefined,
       });
       setConversations(items => [conversation, ...items.filter(c => c.id !== conversation.id)]);
-      void hubSaveInbox(cacheScope, [conversation, ...conversations.filter(c => c.id !== conversation.id)]);
-      let delivered = !initialText && !initialSubject;
-      let deliveryProblem = "";
-      if (!delivered) {
-        try {
-          // Use exactly the same linked-device and recipient-verification
-          // checks for the FIRST message as for every subsequent message.
-          // Never encrypt to an unverified device, and never send plaintext.
-          const active = await recipients(conversation.id);
-          const firstMessageId = crypto.randomUUID();
-          const cipher = await encryptPayload(accountId, identity, conversation.id, firstMessageId,
-            { subject: initialSubject || undefined, body: initialText }, active);
-          await supportApi.send(conversation.id, cipher, undefined, firstMessageId, true);
-          delivered = true;
-        } catch (cause) {
-          deliveryProblem = cause instanceof Error ? cause.message : "The recipient is not ready for encrypted messages.";
-        }
-      }
       await refresh(true);
       await openConversation(conversation.id);
-      // Keep an unsent opening draft in the composer, not on the server.
-      // The user can send after refreshing/verifying recipient device keys.
-      if (!delivered) {
-        const draft = initialText || (initialSubject ? `Subject: ${initialSubject}` : "");
-        drafts.current.set(conversation.id, draft);
-        setMessage(draft);
-        setError(`Conversation saved. Initial message not sent: ${deliveryProblem}`);
-      } else {
-        drafts.current.delete(conversation.id);
-        setMessage("");
-        setError("");
-      }
-      if (initialSubject) setDecryptedSubject(old => ({ ...old, [conversation.id]: initialSubject }));
+      setMessage("");
       setNewChat(false); setSubject(""); setOpeningText("");
       setInfo("Saved");
     } catch (cause) {
@@ -1176,8 +1143,8 @@ setRendered(previous => {
   }
   function addFiles(next: FileList | File[]) {
     const choices = Array.from(next);
-    const tooLarge = choices.find(f => f.size > MAX_BYTES - 100);
-    if (tooLarge) { setError(`${tooLarge.name} is too large. Maximum 100 MB including encryption overhead. Larger demonstrations should be compressed before sending.`); return; }
+    const tooLarge = choices.find(f => f.size > 15 * 1024 * 1024);
+    if (tooLarge) { setError(`${tooLarge.name} is too large. Maximum 15 MB for ordinary attachments. Larger demonstrations should be compressed before sending.`); return; }
     if (editTarget) { setError("Finish or cancel editing before attaching files."); return; }
     setFiles(old => [...old, ...choices].slice(0, 6)); setError("");
   }
@@ -1190,14 +1157,9 @@ setRendered(previous => {
     const text = message.trim(); const queue = [...files];
     let completed = 0;
     try {
-      const recipientKeys = await recipients(selected);
       const all = queue.length ? queue : [null];
       for (const item of all) {
         const mid = crypto.randomUUID();
-        let safeFile: File | undefined;
-        let uploadId: string | undefined;
-        let attachment: ClearSupportPayload["attachment"];
-        if (item) { const encrypted = await encryptAttachment(selected, mid, item); safeFile = encrypted.file; attachment = encrypted.manifest; }
         const body = completed === 0
           ? editTarget
             ? packHubWire({ v: 1, kind: "edit", body: text, targetId: editTarget.id })
@@ -1205,16 +1167,7 @@ setRendered(previous => {
               ? packHubWire({ v: 1, kind: "message", body: text, replyTo: replyTarget })
               : text
           : "";
-        const payload = await encryptPayload(accountId, identity, selected, mid,
-          { body, ...(attachment ? { attachment } : {}) }, recipientKeys);
-        if(safeFile && safeFile.size > 10*1024*1024){
-          const reserved=await supportApi.beginDirectUpload(selected,mid,safeFile.size);
-          const upload=await fetch(reserved.signedUrl,{method:"PUT",headers:{"Content-Type":"application/octet-stream"},body:safeFile});
-          if(!upload.ok)throw new Error(`Encrypted video upload failed (${upload.status}). Retry the file.`);
-          uploadId=reserved.uploadId;
-          safeFile=undefined;
-        }
-        const acknowledged = await supportApi.send(selected, payload, safeFile, mid, true,uploadId);
+        const acknowledged = await supportApi.send(selected, body, item || undefined, mid, false);
         // Show server-confirmed ciphertext without waiting for the next poll.
         if (selectedRef.current === selected) {
           setThread(existing => existing.some(m => m.id === acknowledged.message.id)
@@ -1237,7 +1190,7 @@ setRendered(previous => {
       if (completed > 0) {
         setFiles(queue.slice(completed)); setMessage("");
         setError(`${completed} attachment(s) sent. Remaining items were not sent. ${cause instanceof Error ? cause.message : "Retry the remainder."}`);
-      } else setError(cause instanceof Error ? cause.message : "Encrypted message not sent. Try again.");
+      } else setError(cause instanceof Error ? cause.message : "Message not sent. Try again.");
     } finally { setBusy(false); }
   }
   function stopScreenRecording() {
@@ -1517,7 +1470,7 @@ setRendered(previous => {
         <div className="esc-inbox">{visible.map(c => <div key={c.id} className={`esc-thread-card ${selected === c.id ? "current" : ""}`}>
           <button type="button" className={`esc-thread-btn ${selected === c.id ? "current" : ""}`} aria-busy={openingId === c.id} onClick={() => {setCardMenuId("");void openConversation(c.id);}}>
             <div className="esc-avatar">{(c.displayTitle || (isDeveloper ? c.organizationName : decryptedSubject[c.id] || c.subject) || "S").slice(0,1).toUpperCase()}</div>
-            <div className="esc-thread-main"><strong>{c.displayTitle || (isDeveloper ? c.organizationName || "School" : decryptedSubject[c.id] || c.subject || "Support conversation")}{Number(c.unreadCount || 0) > 0 && <span aria-label={`${c.unreadCount} unread messages`} className="esc-card-unread">{c.unreadCount! > 99 ? "99+" : c.unreadCount}</span>}</strong><small>{isEncrypted(c) ? "Private conversation" : "Earlier support conversation"}</small><em>{openingId === c.id ? "◌ Opening conversation…" : `${readable(c.status)} · ${date(c.lastMessage?.createdAt || c.updatedAt)}`}</em></div>
+            <div className="esc-thread-main"><strong>{c.displayTitle || (isDeveloper ? c.organizationName || "School" : decryptedSubject[c.id] || c.subject || "Support conversation")}{Number(c.unreadCount || 0) > 0 && <span aria-label={`${c.unreadCount} unread messages`} className="esc-card-unread">{c.unreadCount! > 99 ? "99+" : c.unreadCount}</span>}</strong><small>{isEncrypted(c) ? "Private conversation" : "Support conversation"}</small><em>{openingId === c.id ? "◌ Opening conversation…" : `${readable(c.status)} · ${date(c.lastMessage?.createdAt || c.updatedAt)}`}</em></div>
           </button>
           <button type="button" className="esc-card-menu-trigger" aria-label="More actions for this conversation" aria-expanded={cardMenuId === c.id} onClick={() => setCardMenuId(old => old === c.id ? "" : c.id)}>⋮</button>
           {cardMenuId === c.id && <div className="esc-card-menu" role="group" aria-label="Conversation actions">
@@ -1553,7 +1506,7 @@ setRendered(previous => {
             if (messageMenuId && !(e.target as HTMLElement).closest(".esc-bubble-action-wrap")) setMessageMenuId("");
           }}>
             {hasOlderHistory && <div style={{display:'flex',justifyContent:'center',margin:'3px 0 15px'}}><button type="button" className="secondary" disabled={historyBusy} onClick={()=>void loadOlderMessages()}>{historyBusy?'Loading…':'↑ Load earlier messages'}</button></div>}
-            {!displayThread.length && <div className="esc-empty" role="status"><strong>Conversation ready</strong><small>No messages yet. Start the conversation when participant encryption keys are available.</small></div>}
+            {!displayThread.length && <div className="esc-empty" role="status"><strong>Conversation ready</strong><small>No messages yet. Type a message to start the conversation.</small></div>}
             {displayThread.map((m, index) => {
               const mine = m.authorUserId ? m.authorUserId === identity : isDeveloper ? m.authorType === "platform" : m.authorType !== "platform";
               const prev = displayThread[index - 1];
@@ -1591,7 +1544,7 @@ setRendered(previous => {
           <div className="esc-composer-area">
           {error && <div className="esc-banner error" role="alert" style={{borderRadius:10,margin:"6px 10px"}}>{error}{needsDeviceReview && onOpenHubSettings && <button type="button" onClick={() => onOpenHubSettings(selected)}>Review devices</button>}</div>}
           {recipientNotice && <div className="esc-banner warn" role="status" style={{borderRadius:10,margin:"6px 10px"}}>{recipientNotice}</div>}
-          {opened?.metadata?.pendingRecipientKeys === true && <div className="esc-pending-status" role="status"><span>Conversation saved. The first encrypted message is still pending.</span><button type="button" onClick={() => void loadKeys(selected)}>Refresh devices</button><button type="button" onClick={() => onOpenHubSettings?.(selected)}>Check keys</button></div>}
+          {opened?.metadata?.pendingRecipientKeys === true && <div className="esc-pending-status" role="status"><span>Conversation saved. You can send a new message below.</span><button type="button" onClick={() => void loadKeys(selected)}>Refresh devices</button><button type="button" onClick={() => onOpenHubSettings?.(selected)}>Check keys</button></div>}
           {files.length > 0 && <div className="esc-files">{files.map((f, i) => <button key={`${f.name}:${i}`} disabled={busy} onClick={() => setFiles(old => old.filter((_, k) => k !== i))}>📎 {f.name} ({fileSize(f.size)}) ×</button>)}</div>}
           {(replyTarget || editTarget) && <div className="esc-compose-reference" role="status">
             <div><strong>{editTarget ? "✎ Editing your message" : `↪ Replying to ${replyTarget?.name}`}</strong><span>{(editTarget?.body || replyTarget?.preview || "").slice(0, 135)}</span></div>
@@ -1610,9 +1563,9 @@ setRendered(previous => {
             <input ref={videoRef} type="file" hidden accept="video/*" onChange={e => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }}/>
             <div ref={attachmentMenuRef} className="esc-attach-wrap">
               <button className="icon" aria-expanded={attachMenuOpen} aria-haspopup="menu" aria-label="Attachment options" title="Add an attachment" disabled={busy || recording || screenRecording} onClick={toggleAttachmentMenu}>＋</button>
-            </div><button className="icon" title={recording ? "Stop recording" : "Record voice note"} disabled={busy || screenRecording} onClick={() => recording ? recorderRef.current?.stop() : void startRecording()}>{recording ? "■" : "🎙"}</button><textarea ref={messageInputRef} rows={1} aria-label="Message" placeholder={!ready ? "Preparing chat…" : editTarget ? "Edit your message…" : replyTarget ? "Write a reply…" : online ? "Type a message…" : "Offline"} value={message} disabled={busy || !ready} onChange={e => { setMessage(e.target.value); if (selectedRef.current) drafts.current.set(selectedRef.current, e.target.value); recentTyping.current=Date.now(); }} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }}/><button type="button" className="primary" aria-label="Send encrypted message" disabled={busy || !online || !ready || recording || screenRecording || (!message.trim() && !files.length)} onClick={() => void sendMessage()}>{busy ? "…" : "➤"}</button></div>
+            </div><button className="icon" title={recording ? "Stop recording" : "Record voice note"} disabled={busy || screenRecording} onClick={() => recording ? recorderRef.current?.stop() : void startRecording()}>{recording ? "■" : "🎙"}</button><textarea ref={messageInputRef} rows={1} aria-label="Message" placeholder={!ready ? "Preparing chat…" : editTarget ? "Edit your message…" : replyTarget ? "Write a reply…" : online ? "Type a message…" : "Offline"} value={message} disabled={busy || !ready} onChange={e => { setMessage(e.target.value); if (selectedRef.current) drafts.current.set(selectedRef.current, e.target.value); recentTyping.current=Date.now(); }} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }}/><button type="button" className="primary" aria-label="Send message" disabled={busy || !online || !ready || recording || screenRecording || (!message.trim() && !files.length)} onClick={() => void sendMessage()}>{busy ? "…" : "➤"}</button></div>
           </div>
-        </> : selected && !opened ? <div className="esc-empty" role="status"><strong>{openingId ? "Opening conversation…" : "Conversation unavailable"}</strong><p>{openingId ? "Preparing locally saved messages and device keys." : error || "Reconnect and try opening this conversation again."}</p>{!openingId && <button className="primary" type="button" onClick={() => void openConversation(selected)}>Try again</button>}</div> : <div className="esc-empty"><strong>Need a hand?</strong><p>Open a conversation to get help, share a file or speak with Eleeveon Support.</p><button className="primary" onClick={() => { setNewChat(true); setMobileOpen(true); }}>New conversation</button>{!ready && <small>Setting up your device encryption…</small>}</div>}
+        </> : selected && !opened ? <div className="esc-empty" role="status"><strong>{openingId ? "Opening conversation…" : "Conversation unavailable"}</strong><p>{openingId ? "Preparing locally saved messages and device keys." : error || "Reconnect and try opening this conversation again."}</p>{!openingId && <button className="primary" type="button" onClick={() => void openConversation(selected)}>Try again</button>}</div> : <div className="esc-empty"><strong>Need a hand?</strong><p>Open a conversation to get help, share a file or speak with Eleeveon Support.</p><button className="primary" onClick={() => { setNewChat(true); setMobileOpen(true); }}>New conversation</button>{!ready && <small>Opening chat…</small>}</div>}
       </div>
     </div>
     {attachMenuOpen && menuPosition && typeof document !== "undefined" && createPortal(

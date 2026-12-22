@@ -15,6 +15,10 @@ export type TrackingPrintRow = {
   itemsReceived?: number;
   itemsRequired?: number;
   status: string;
+  ledgerAvailable?: boolean;
+  reviewReason?: string;
+  expected?: number;
+  expectedCurrencyCode?: string;
 };
 
 type Props = {
@@ -33,10 +37,16 @@ export default function StudentTrackingPrintTemplate({
   className, rows, issuedOn,
 }: Props) {
   const totals = rows.reduce<Record<string, {billed:number;paid:number;balance:number}>>((all,row) => {
+    if (row.ledgerAvailable === false) return all;
     const code = row.currencyCode || "GHS";
     const sum = all[code] || {billed:0, paid:0, balance:0};
     sum.billed += row.billed; sum.paid += row.paid; sum.balance += row.balance;
     all[code] = sum; return all;
+  },{});
+  const configured=rows.reduce<Record<string,number>>((all,row)=>{
+    if(row.expected===undefined)return all;
+    const code=row.expectedCurrencyCode||row.currencyCode||"GHS";
+    all[code]=(all[code]||0)+row.expected;return all;
   },{});
   const paidCount=rows.filter(r=>r.status.toLowerCase()==="paid").length;
   return <article className="ef-student-tracking-a4" data-a4-paper="portrait">
@@ -100,22 +110,25 @@ export default function StudentTrackingPrintTemplate({
     </div>
     <div className="finance-document-summary"><span><strong>{rows.length}</strong> Students</span>
       <span><strong>{paidCount}</strong> Fully Paid</span></div>
-    <table><thead><tr><th style={{width:"4%"}}>#</th><th style={{width:"22%"}}>Student Name</th>
-      <th style={{width:"12%"}}>Admission No.</th><th style={{width:"13%"}}>Billed</th>
-      <th style={{width:"13%"}}>Paid</th><th style={{width:"13%"}}>Balance</th>
-      <th style={{width:"10%"}}>Items</th><th style={{width:"13%"}}>Status</th></tr></thead>
+    <table><thead><tr><th style={{width:"4%"}}>#</th><th style={{width:"19%"}}>Student Name</th>
+      <th style={{width:"10%"}}>Admission No.</th><th style={{width:"12%"}}>Configured</th><th style={{width:"11%"}}>Billed</th>
+      <th style={{width:"11%"}}>Paid</th><th style={{width:"11%"}}>Balance</th>
+      <th style={{width:"8%"}}>Items</th><th style={{width:"14%"}}>Status</th></tr></thead>
       <tbody>{rows.map((row,index)=><tr key={`${row.admissionNumber}-${index}`}>
         <td>{index+1}</td><td><strong>{row.studentName}</strong></td><td>{row.admissionNumber}</td>
-        <td className="finance-money">{formatFinanceMoney(row.billed,row.currencyCode)}</td>
-        <td className="finance-money">{formatFinanceMoney(row.paid,row.currencyCode)}</td>
-        <td className="finance-money">{formatFinanceMoney(row.balance,row.currencyCode)}</td>
+        <td className="finance-money">{row.expected===undefined?"—":formatFinanceMoney(row.expected,row.expectedCurrencyCode||row.currencyCode)}</td>
+        <td className="finance-money">{row.ledgerAvailable===false?"—":formatFinanceMoney(row.billed,row.currencyCode)}</td>
+        <td className="finance-money">{row.ledgerAvailable===false?"—":formatFinanceMoney(row.paid,row.currencyCode)}</td>
+        <td className="finance-money">{row.ledgerAvailable===false?"—":formatFinanceMoney(row.balance,row.currencyCode)}</td>
         <td>{row.itemsRequired != null ? `${row.itemsReceived || 0}/${row.itemsRequired}` : "—"}</td>
-        <td>{row.status}</td></tr>)}</tbody>
+        <td>{row.status}{row.reviewReason&&<div>{row.reviewReason}</div>}</td></tr>)}</tbody>
     </table>
     <div className="finance-total-grid">{Object.entries(totals).map(([code,sum])=><div key={code} className="finance-total">
       <strong>{code}</strong><span>Billed: {formatFinanceMoney(sum.billed,code)}</span>
       <span>Received: {formatFinanceMoney(sum.paid,code)}</span>
       <span>Outstanding: {formatFinanceMoney(sum.balance,code)}</span></div>)}</div>
+    {Object.entries(configured).map(([code,total])=><div key={code} className="finance-total">Configured fees ({code}): {formatFinanceMoney(total,code)} — separate from issued totals.</div>)}
+    {rows.some(row=>row.ledgerAvailable===false)&&<p>Unissued or review-required balances are excluded from issued totals.</p>}
     <footer>Prepared by School Administration · Based on issued invoices and settled payments.</footer>
   </article>;
 }

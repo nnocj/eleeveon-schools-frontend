@@ -1,4 +1,5 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
  * app/teacher/modules/AssessmentEntry.tsx
@@ -1403,7 +1404,7 @@ export default function StudentAssessmentEntry() {
       )}
 
       {!selectedClassId ? (
-        <section className="ae-list ae-picker-list">
+        <WorkspacePickerGrid>
           {classCards.map((item) => (
             <ClassPickerRow
               key={String(item.id)}
@@ -1423,31 +1424,15 @@ export default function StudentAssessmentEntry() {
               text="No active class subjects are assigned to your teacher profile for the current branch."
             />
           )}
-        </section>
+        </WorkspacePickerGrid>
       ) : classSubjectId === "all" ? (
         <>
-          <section
-            className="ae-filter-chips class-breadcrumb"
-            aria-label="Selected class"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedClassId("");
-                setFilterClassId("all");
-                setClassSubjectId("all");
-                setSearch("");
-              }}
-            >
-              ← Classes
-            </button>
-            <button type="button" onClick={() => setFilterOpen(true)}>
-              {(selectedClass as any)?.name || "Selected class"} ·{" "}
-              {selectedClassSubjectOptions.length} class subject(s)
-            </button>
-          </section>
+          <WorkspacePickerTrail label="Selected class" back={{label:"Classes",onClick:()=>{
+            setSelectedClassId("");setFilterClassId("all");setClassSubjectId("all");setSearch("");
+          }}} context={`${(selectedClass as any)?.name || "Selected class"} · ${selectedClassSubjectOptions.length} class subject(s)`}
+           onContext={()=>setFilterOpen(true)}/>
 
-          <section className="ae-list ae-picker-list">
+          <WorkspacePickerGrid>
             {classSubjectEntryViews.map((item) => (
               <ClassSubjectPickerRow
                 key={String(item.id)}
@@ -1466,29 +1451,13 @@ export default function StudentAssessmentEntry() {
                 text="You have no assigned subjects in this class matching the current filters."
               />
             )}
-          </section>
+          </WorkspacePickerGrid>
         </>
       ) : (
         <>
-          <section
-            className="ae-filter-chips class-breadcrumb"
-            aria-label="Selected class subject"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setClassSubjectId("all");
-                setSessionStarted(false);
-                setSearch("");
-              }}
-            >
-              ← Class subjects
-            </button>
-            <button type="button" onClick={() => setFilterOpen(true)}>
-              {selectedOption?.className || "Class"} ·{" "}
-              {selectedOption?.subjectName || "Subject"}
-            </button>
-          </section>
+          <WorkspacePickerTrail label="Selected class subject" back={{label:"Class subjects",onClick:()=>{
+            setClassSubjectId("all");setSessionStarted(false);setSearch("");
+          }}} context={`${selectedOption?.className || "Class"} · ${selectedOption?.subjectName || "Subject"}`} onContext={()=>setFilterOpen(true)}/>
 
           {selectedOption && (
             <section className="ae-session-strip">
@@ -1660,76 +1629,12 @@ export default function StudentAssessmentEntry() {
   );
 }
 
-function ClassPickerRow({
-  item,
-  onOpen,
-}: {
-  item: ClassEntryView;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="student-row assessment-row"
-      onClick={onOpen}
-    >
-      <span className="app-icon">🏫</span>
-      <span className="student-main">
-        <strong>{item.name}</strong>
-        <small>
-          {item.subjectCount} class subject(s) · {item.studentCount} active
-          student(s)
-        </small>
-        <em>
-          {item.missingCount
-            ? `${item.missingCount} missing setup`
-            : "All class subjects ready"}
-        </em>
-      </span>
-      <span className="student-side">
-        <span
-          className={`status-dot-mini ${item.missingCount ? "orange" : "green"}`}
-        />
-        <i>›</i>
-      </span>
-    </button>
-  );
+function ClassPickerRow({item,onOpen}:{item:ClassEntryView;onOpen:()=>void}){
+ return <WorkspacePickerCard kind="class" title={item.name} detail={`${item.subjectCount} class subject(s) · ${item.studentCount} active student(s)`} note={item.missingCount?`${item.missingCount} missing setup`:"All class subjects ready"} status={item.missingCount?"orange":"green"} onOpen={onOpen}/>;
 }
-
-function ClassSubjectPickerRow({
-  item,
-  onOpen,
-}: {
-  item: ClassSubjectEntryView;
-  onOpen: () => void;
-}) {
-  const ready = item.option.ready && item.itemCount > 0;
-  return (
-    <button
-      type="button"
-      className="student-row assessment-row"
-      onClick={onOpen}
-    >
-      <span className="app-icon">📝</span>
-      <span className="student-main">
-        <strong>{item.option.subjectName}</strong>
-        <small>
-          {item.option.teacherName} · {item.option.academicPeriodName}
-        </small>
-        <em>
-          {ready
-            ? `${item.studentCount} students · ${item.itemCount} items · ${item.completion}% done`
-            : "Needs applicability or assessment items"}
-        </em>
-      </span>
-      <span className="student-side">
-        <span
-          className={`status-dot-mini ${ready ? (item.completion >= 100 ? "green" : "orange") : "red"}`}
-        />
-        <i>›</i>
-      </span>
-    </button>
-  );
+function ClassSubjectPickerRow({item,onOpen}:{item:ClassSubjectEntryView;onOpen:()=>void}){
+ const ready=item.option.ready&&item.itemCount>0;
+ return <WorkspacePickerCard kind="subject" title={item.option.subjectName} detail={`${item.option.teacherName} · ${item.option.academicPeriodName}`} note={ready?`${item.studentCount} students · ${item.itemCount} items · ${item.completion}% done`:"Needs applicability or assessment items"} status={ready?(item.completion>=100?"green":"orange"):"red"} onOpen={onOpen}/>;
 }
 
 function State({

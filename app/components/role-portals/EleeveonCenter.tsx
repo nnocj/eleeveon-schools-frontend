@@ -14,6 +14,7 @@
  * - school/account roles => updates, feedback, support and access center.
  */
 
+import HelpTutorials from "./HelpTutorials";
 import EleeveonSupportChat from "./EleeveonSupportChat";
 import HubSettingsPanel from "./HubSettingsPanel";
 import { useHubAppearance } from "../../lib/support/useHubAppearance";
@@ -1474,7 +1475,7 @@ export default function EleeveonCenter({
       <button type="button" className={section === chatSection ? "active" : ""} aria-current={section === chatSection ? "page" : undefined} onClick={() => setSection(chatSection)}>Chat{supportUnread > 0 ? ` · ${supportUnread > 99 ? "99+" : supportUnread}` : ""}</button>
       <button type="button" className={section === "feedback" ? "active" : ""} aria-current={section === "feedback" ? "page" : undefined} onClick={() => setSection("feedback")}>Surveys</button>
       <button type="button" className={section === "updates" ? "active" : ""} aria-current={section === "updates" ? "page" : undefined} onClick={() => setSection("updates")}>Updates{unreadCount > 0 ? ` · ${unreadCount}` : ""}</button>
-      <button type="button" className={section === "access" ? "active" : ""} aria-current={section === "access" ? "page" : undefined} onClick={() => setSection("access")}>Access</button>
+      <button type="button" className={section === "access" ? "active" : ""} aria-current={section === "access" ? "page" : undefined} onClick={() => setSection("access")}>Help &amp; Support</button>
       {isDeveloper && (
         <select
           className="center-inline-more"
@@ -1505,7 +1506,7 @@ export default function EleeveonCenter({
       <option value={chatSection}>Chat{supportUnread > 0 ? ` (${supportUnread})` : ""}</option>
       <option value="feedback">Surveys</option>
       <option value="updates">Updates</option>
-      <option value="access">Access</option>
+      <option value="access">Help &amp; Support</option>
       {isDeveloper && <option value="communications">Communications</option>}
       {isDeveloper && <option value="releases">Releases</option>}
     </select>
@@ -2551,149 +2552,7 @@ export default function EleeveonCenter({
         />
       ) : null}
 
-      {section === "access" ? (
-        <section className="center-grid">
-          <article className="center-card">
-            <span className="kicker">
-              {isDeveloper
-                ? "Current platform context"
-                : "Current access"}
-            </span>
-            <h3>
-              {isDeveloper
-                ? titleText(role)
-                : access?.snapshot
-                    ?.source ??
-                  "Workspace access"}
-            </h3>
-
-            <div className="facts">
-              <div>
-                <span>Status</span>
-                <strong>
-                  {access?.status ??
-                    (isDeveloper
-                      ? "Platform role"
-                      : "Unknown")}
-                </strong>
-              </div>
-              <div>
-                <span>
-                  Deployment
-                </span>
-                <strong>
-                  {access?.deploymentMode ??
-                    "Not resolved"}
-                </strong>
-              </div>
-              <div>
-                <span>
-                  Sync policy
-                </span>
-                <strong>
-                  {access?.syncPolicy ??
-                    "Not resolved"}
-                </strong>
-              </div>
-            </div>
-          </article>
-
-          {isDeveloper ? (
-            <article className="center-card">
-              <span className="kicker">
-                Support cache
-              </span>
-              <h3>
-                Local platform records
-              </h3>
-              <p>
-                This developer view reads
-                all feedback and feedback
-                messages currently
-                available in the local
-                platform cache. Server
-                visibility still depends
-                on what your sync/bootstrap
-                layer provides to the
-                developer account.
-              </p>
-
-              <div className="facts">
-                <div>
-                  <span>
-                    Feedback
-                  </span>
-                  <strong>
-                    {feedback.length}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>
-                    Messages
-                  </span>
-                  <strong>
-                    {
-                      feedbackMessages.length
-                    }
-                  </strong>
-                </div>
-
-                <div>
-                  <span>
-                    Announcements
-                  </span>
-                  <strong>
-                    {
-                      announcements.length
-                    }
-                  </strong>
-                </div>
-
-                <div>
-                  <span>
-                    Releases
-                  </span>
-                  <strong>
-                    {
-                      platformReleases.length
-                    }
-                  </strong>
-                </div>
-              </div>
-            </article>
-          ) : (
-            <article className="center-card">
-              <span className="kicker">
-                Upgrade
-              </span>
-              <h3>
-                Add capacity or features
-              </h3>
-              <p>
-                Upgrade controls will use
-                the subscription module
-                available to the account
-                owner. Other roles can
-                send a billing question
-                from Feedback.
-              </p>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setFeedbackType(
-                    "billing_question",
-                  );
-                  setSection("feedback");
-                }}
-              >
-                Ask about access
-              </button>
-            </article>
-          )}
-        </section>
-      ) : null}
+      {section === "access" ? <HelpTutorials /> : null}
         </div>
       </div>
     </main>

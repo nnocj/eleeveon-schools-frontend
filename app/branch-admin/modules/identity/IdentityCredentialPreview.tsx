@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import AcademicDesignPreview from "../../../components/templates/AcademicDesignPreview";
 import type { IdentityCredential, IdentityCredentialDesignSetting } from "../../../lib/db/db";
 import IdentityCredentialCard, {
   type IdentityCredentialCardBranding,
@@ -38,7 +39,10 @@ export default function IdentityCredentialPreview({
     metadata: { qrValue: "eleeveon://credential/ELV-STD-2026-014" },
   };
   const dual = design.sides === "front_and_back";
-  return (
+  const metadata = (credential?.metadata || {}) as Record<string, unknown>;
+  const qr = String(metadata.qrValue || metadata.qrPayload || credential?.credentialReference || "");
+  const kind = subject?.staffNumber && !subject?.admissionNumber ? "Staff ID" : subject?.admissionNumber ? "Student ID" : "";
+  const original = (
     <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start",
       justifyContent: "center", padding: 16, borderRadius: 16,
       background: "var(--surface-muted, rgba(148,163,184,.12))", overflowX: "auto" }}>
@@ -48,4 +52,6 @@ export default function IdentityCredentialPreview({
         credential={previewCredential} subject={previewSubject} branding={branding} />}
     </div>
   );
+  if (!kind || !credential || !subject) return original;
+  return <AcademicDesignPreview kind={kind} data={{fields:{'Recipient name':subject.fullName ?? undefined,'Admission number':subject.admissionNumber ?? undefined,'Staff number':subject.staffNumber ?? undefined,'Class':subject.className ?? undefined,'School name':branding.schoolName,'Branch name':branding.branchName ?? undefined,'Credential reference':credential.credentialReference ?? undefined,'Credential QR':qr},images:{'Student photo':subject.photoUrl ?? undefined,'School logo':branding.schoolLogoUrl ?? undefined},rows:[]}}>{original}</AcademicDesignPreview>;
 }

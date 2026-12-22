@@ -1,5 +1,5 @@
 "use client";
-import {WorkspacePickerGrid,WorkspacePickerCard} from "../../components/role-portals/assessments/WorkspacePickerCards";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
  * app/branch-admin/modules/AssessmentEntries.tsx
@@ -2036,26 +2036,10 @@ export default function AssessmentEntries() {
         </WorkspacePickerGrid>
       ) : classSubjectId === "all" ? (
         <>
-          <section
-            className="ae-filter-chips class-breadcrumb"
-            aria-label="Selected class"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedClassId("");
-                setFilterClassId("all");
-                setClassSubjectId("all");
-                setSearch("");
-              }}
-            >
-              ← Classes
-            </button>
-            <button type="button" onClick={() => setFilterOpen(true)}>
-              {(selectedClass as any)?.name || "Selected class"} ·{" "}
-              {selectedClassSubjectOptions.length} class subject(s)
-            </button>
-          </section>
+          <WorkspacePickerTrail label="Selected class" back={{label:"Classes",onClick:()=>{
+            setSelectedClassId("");setFilterClassId("all");setClassSubjectId("all");setSearch("");
+          }}} context={`${(selectedClass as any)?.name || "Selected class"} · ${selectedClassSubjectOptions.length} class subject(s)`}
+           onContext={()=>setFilterOpen(true)}/>
 
           <WorkspacePickerGrid>
             {classSubjectEntryViews.map((item) => (

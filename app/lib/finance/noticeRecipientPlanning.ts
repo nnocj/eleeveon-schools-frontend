@@ -16,12 +16,12 @@ export function replaceSelectedNoticeOverrides<T extends NoticeItem>(items:reado
   });
   return [...items.filter(row=>!(row.kind==='notice_meta' && names.has(row.name))),...overrides];
 }
-/** Use settled payment lines when available; otherwise respect imported invoice paid amount. */
+/** Use the larger of settled receipt totals and recorded paid amount, never both added. */
 export function recordedNoticeBalance(total:number, amountPaid:number|undefined, settledPayments:readonly number[]):number|undefined {
   if(!Number.isFinite(total)||total<0) return undefined;
-  const values=settledPayments.length?settledPayments:[amountPaid??0];
+  const values=[...settledPayments,amountPaid??0];
   if(values.some(v=>!Number.isFinite(v)||v<0)) return undefined;
-  const paid=values.reduce((sum,v)=>sum+Math.round(v*100),0);
+  const paid=Math.max(settledPayments.reduce((sum,v)=>sum+Math.round(v*100),0),Math.round((amountPaid??0)*100));
   const cents=Math.round(total*100);
   if(!Number.isSafeInteger(paid)||!Number.isSafeInteger(cents))return undefined;
   return Math.max(0,cents-paid)/100;

@@ -1,4 +1,5 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 import {createPortal} from "react-dom";
 
 /**
@@ -8141,7 +8142,7 @@ function ClassSubjectsWorkspace() {
       )}
 
       {viewMode === "cards" && !selectedClassId && (
-        <section className="ba-list class-picker-list">
+        <WorkspacePickerGrid label="Classes">
           {filteredClassListRows.map((item) => (
             <ClassSubjectClassItem
               key={String(item.id)}
@@ -8162,7 +8163,7 @@ function ClassSubjectsWorkspace() {
               text="Create a class first, then assign curriculum subjects to it."
             />
           )}
-        </section>
+        </WorkspacePickerGrid>
       )}
 
       {viewMode === "cards" && selectedClassId && (
@@ -8176,7 +8177,7 @@ function ClassSubjectsWorkspace() {
             }}
           />
 
-          <section className="ba-list">
+          <WorkspacePickerGrid label="Class subjects">
             {filteredRows.map((item) => (
               <ClassSubjectListItem
                 key={String(item.id)}
@@ -8193,7 +8194,7 @@ function ClassSubjectsWorkspace() {
                 text="Use the plus button to add a class subject for the selected class."
               />
             )}
-          </section>
+          </WorkspacePickerGrid>
         </>
       )}
 
@@ -8307,119 +8308,20 @@ function State({
   );
 }
 
-function ClassSubjectClassItem({
-  item,
-  primary,
-  onOpen,
-}: {
-  item: ClassSubjectClassView;
-  primary: string;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="class-subject-row class-picker-row"
-      onClick={onOpen}
-    >
-      <Avatar
-        name={item.name}
-        photo={safeRecordMediaValue((item.row as any).photo)}
-        primary={primary}
-      />
-
-      <span className="class-subject-main">
-        <strong>{item.name}</strong>
-        <small>
-          {item.subjectCount} subject{item.subjectCount === 1 ? "" : "s"}
-          {item.code ? ` · ${item.code}` : ""}
-          {item.level ? ` · ${item.level}` : ""}
-        </small>
-        <em>
-          {item.unassignedCount ? `${item.unassignedCount} unassigned · ` : ""}
-          {item.lockedCount ? `${item.lockedCount} locked · ` : ""}
-          {item.rulesCount} rule link{item.rulesCount === 1 ? "" : "s"}
-        </em>
-      </span>
-
-      <span className="class-subject-side">
-        <span
-          className={`status-dot-mini ${item.subjectCount ? "green" : "gray"}`}
-          title={item.subjectCount ? "Has subjects" : "No subjects yet"}
-        />
-        <i>›</i>
-      </span>
-    </button>
-  );
+function ClassSubjectClassItem({item,primary,onOpen}:{item:ClassSubjectClassView;primary:string;onOpen:()=>void}){
+ return <WorkspacePickerCard kind="class" icon={safeRecordMediaValue((item.row as any).photo)?<Avatar name={item.name} photo={safeRecordMediaValue((item.row as any).photo)} primary={primary}/>:undefined}
+   title={item.name} detail={[`${item.subjectCount} subject(s)`,item.code,item.level].filter(Boolean).join(" · ")}
+   note={[item.unassignedCount?`${item.unassignedCount} unassigned`:"",item.lockedCount?`${item.lockedCount} locked`:"",`${item.rulesCount} rule link(s)`].filter(Boolean).join(" · ")}
+   status={item.subjectCount?"green":"gray"} statusLabel={item.subjectCount?"Has subjects":"No subjects yet"} onOpen={onOpen}/>;
 }
-
-function ClassSubjectClassHeader({
-  selectedClass,
-  subjectCount,
-  onBack,
-}: {
-  selectedClass: ClassSubjectClassView | null;
-  subjectCount: number;
-  onBack: () => void;
-}) {
-  return (
-    <section className="class-subject-context-card">
-      <button type="button" className="class-subject-back" onClick={onBack}>
-        ← Classes
-      </button>
-      <div>
-        <strong>{selectedClass?.name || "Selected class"}</strong>
-        <small>
-          {subjectCount} subject{subjectCount === 1 ? "" : "s"}
-          {selectedClass?.code ? ` · ${selectedClass.code}` : ""}
-          {selectedClass?.level ? ` · ${selectedClass.level}` : ""}
-        </small>
-      </div>
-    </section>
-  );
+function ClassSubjectClassHeader({selectedClass,subjectCount,onBack}:{selectedClass:ClassSubjectClassView|null;subjectCount:number;onBack:()=>void}){
+ return <WorkspacePickerTrail label="Selected class" back={{label:"Classes",onClick:onBack}} context={[selectedClass?.name||"Selected class",`${subjectCount} subject(s)`,selectedClass?.code,selectedClass?.level].filter(Boolean).join(" · ")}/>;
 }
-
-function ClassSubjectListItem({
-  item,
-  primary,
-  onOpen,
-}: {
-  item: ClassSubjectView;
-  primary: string;
-  onOpen: () => void;
-}) {
-  const row: any = item.row;
-  return (
-    <button type="button" className="class-subject-row" onClick={onOpen}>
-      <Avatar
-        name={item.subjectName}
-        photo={item.photoUrl || safeRecordMediaValue(row.photo)}
-        primary={primary}
-      />
-
-      <span className="class-subject-main">
-        <strong>{item.subjectName}</strong>
-        <small>
-          {item.className}
-          {item.subjectCode ? ` · ${item.subjectCode}` : ""}
-        </small>
-        <em>
-          {item.teacherName} · {item.periodName} · {typeLabel(row.type)}
-        </em>
-      </span>
-
-      <span className="class-subject-side">
-        <span
-          className={`status-dot-mini ${statusTone(item)}`}
-          title={item.locked ? "Locked" : item.active ? "Active" : "Inactive"}
-          aria-label={
-            item.locked ? "Locked" : item.active ? "Active" : "Inactive"
-          }
-        />
-        <i>⋯</i>
-      </span>
-    </button>
-  );
+function ClassSubjectListItem({item,primary,onOpen}:{item:ClassSubjectView;primary:string;onOpen:()=>void}){
+ const row:any=item.row;const photo=item.photoUrl||safeRecordMediaValue(row.photo);
+ return <WorkspacePickerCard kind="subject" icon={photo?<Avatar name={item.subjectName} photo={photo} primary={primary}/>:undefined}
+   title={item.subjectName} detail={[item.className,item.subjectCode].filter(Boolean).join(" · ")}
+   note={`${item.teacherName} · ${item.periodName} · ${typeLabel(row.type)}`} status={statusTone(item)} statusLabel={item.locked?"Locked":item.active?"Active":"Inactive"} arrow="⋯" onOpen={onOpen}/>;
 }
 
 function SliderIcon() {

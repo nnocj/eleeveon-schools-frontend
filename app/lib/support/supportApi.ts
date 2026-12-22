@@ -33,7 +33,10 @@ export type SupportPresence={online:boolean;people:{userId:string;activity:strin
 export type SupportCallSignal={id:string;feedbackId:string;fromUserId:string;sessionId:string;kind:string;payload:any;createdAt:string};
 export type SupportDirectory={accounts:{id:string;name:string;email?:string|null}[];users:{id:string;fullName:string;email:string}[];memberships:{userId:string;role:string;schoolId?:string|null;branchId?:string|null}[]};
 const enc=(value:string)=>encodeURIComponent(value);
+export type HelpTutorial={id:string;title:string;category:string;instructions:string;video:string;roles:string[];published:boolean};
 export const supportApi={
+ tutorials:(admin=false)=>request<{tutorials:HelpTutorial[]}>(`/support/tutorials${admin?"?admin=true":""}`),
+ saveTutorial:(data:HelpTutorial)=>request<{id:string}>("/support/tutorials",{method:"POST",body:JSON.stringify(data)}),
  beginDirectUpload:(id:string,messageId:string,sizeBytes:number)=>request<{uploadId:string;signedUrl:string;maxBytes:number}>(`/support/conversations/${enc(id)}/direct-uploads`,{method:"POST",body:JSON.stringify({messageId,sizeBytes})}),
  directory:(accountId?:string)=>request<SupportDirectory>(`/support/directory${accountId?`?accountId=${enc(accountId)}`:""}`),
  invite:(data:{accountId:string;scope:"account"|"user"|"role";userId?:string;role?:string;schoolId?:string;branchId?:string})=>request<{conversation:SupportConversation}>("/support/invitations",{method:"POST",body:JSON.stringify(data)}),

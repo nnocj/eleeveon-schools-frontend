@@ -313,6 +313,7 @@ export default function Home() {
   return <PublicHome />;
 }
 function PublicHome() {
+  const [showcaseColor,setShowcaseColor]=useState("#245b9b");
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [themeReady, setThemeReady] = useState(false);
@@ -645,8 +646,8 @@ function PublicHome() {
         </div>
       </header>
 
-      <PremiumHero/>
-      <PremiumSchoolsShowcase/>
+      <PremiumHero color={showcaseColor}/>
+      <PremiumSchoolsShowcase color={showcaseColor} setColor={setShowcaseColor}/>
 
       <section id="pricing" className="ps-section ps-pricing">
         <div className="ps-wrap">

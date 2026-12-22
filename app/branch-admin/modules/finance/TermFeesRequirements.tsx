@@ -363,6 +363,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     // Retain the academic period selected in the existing Filter dialog.
     setClassId(targetClassId);
     setAppliedClassIds([]);
+    setQuery("");
     setOpenedNoticeClass(true);
   };
   const openTrackingClass = (targetClassId: string) => {
@@ -416,7 +417,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   // Read-only projection over the already loaded branch records. The class
   // record remains the underlying source of the shared notice/override.
   const noticeRegisterRows = (() => {
-    if (section !== "notices" || openedNoticeClass) return [];
+    if (section !== "notices" || !openedNoticeClass) return [];
     const classById = new Map(classes.map(row => [row.id, row]));
     const noticeByClass = new Map(classes.map(row => [row.id, getNoticeForClass(row.id)]));
     const issued = new Set(invoices.filter(inv =>
@@ -427,7 +428,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     return [...students].sort((a,b)=>a.fullName.localeCompare(b.fullName)).flatMap(student => {
       const assignedClass = classById.get(latestClassByStudent.get(student.id) || "");
       const cid = assignedClass?.id || "";
-      if (noticeListClassId && cid !== noticeListClassId) return [];
+      if (cid !== classId) return [];
       if (search && !`${student.fullName} ${student.admissionNumber || ""} ${assignedClass?.name || "Unassigned"}`.toLowerCase().includes(search)) return [];
       const source = noticeByClass.get(cid);
       return [{student, cid, className: assignedClass?.name || "Unassigned",
@@ -1266,6 +1267,17 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       {section === "notices" && <>
         {!openedNoticeClass ? <>
           <WorkspacePickerTrail context={`${academicTitle} · ${periodTitle}`} onContext={()=>setFilterOpen(true)}/>
+          <WorkspacePickerGrid label="Term notice classes">{classes.filter(row=>(!noticeListClassId||row.id===noticeListClassId)&&(!query.trim()||row.name.toLowerCase().includes(query.trim().toLowerCase()))).map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} detail={`${studentsForClass(row.id).length} student(s)`} onOpen={()=>openNoticeClass(row.id)}/>)}</WorkspacePickerGrid>
+        </> : <>
+        <WorkspacePickerTrail label="Selected class" back={{label:"Classes",onClick:()=>{setQuery("");setNoticeListClassId("");setOpenedNoticeClass(false);}}}
+          context={`${classTitle} · ${academicTitle} · ${periodTitle}${preparedStudents.length>0&&!hasClassNotice(notice)?` · ${preparedStudents.length} individual notice(s)`:""}`}
+          onContext={()=>setFilterOpen(true)}>
+          {hasClassNotice(notice)&&<button type="button" className="workspace-picker-pill" disabled={busy} onClick={()=>void deleteNotice()}>Delete Class Notice</button>}
+        </WorkspacePickerTrail>
+        <div className="ef-grid">
+          <article className="ef-panel"><header>Fees Payable <span>{fees.length} entries</span></header>{fees.length ? fees.map((item, n) => <div className="ef-line" key={n}><span>{item.name}</span><b>{formatAmount(item.amount)}</b></div>) : <div className="ef-muted">No fees configured for this class and period.</div>}<div className="ef-line total"><span>Total</span><b>{formatAmount(feesTotal)}</b></div></article>
+          <article className="ef-panel"><header>Items to Bring or Purchase <span>{requirements.length} entries</span></header>{requirements.length ? requirements.map((item, n) => <div className="ef-line" key={n}><span>{item.name}{item.instructions ? <small>{item.instructions}</small> : null}</span><b>{item.quantity || 1} {item.unit || "pcs"}</b></div>) : <div className="ef-muted">No physical requirements configured.</div>}</article>
+        </div>
           <section className="ef-table-card ef-notices-desktop" aria-label="Student term notices">
             <div className="ef-table-wrap">
               <table className="ef-table ef-notice-register">
@@ -1296,16 +1308,6 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
             </div>
           </article>)}</div>
           {!noticeRegisterRows.length && <WorkspacePickerEmpty>No students match the selected filters.</WorkspacePickerEmpty>}
-        </> : <>
-        <WorkspacePickerTrail label="Selected class" back={{label:"Students",onClick:()=>setOpenedNoticeClass(false)}}
-          context={`${classTitle} · ${academicTitle} · ${periodTitle}${preparedStudents.length>0&&!hasClassNotice(notice)?` · ${preparedStudents.length} individual notice(s)`:""}`}
-          onContext={()=>setFilterOpen(true)}>
-          {hasClassNotice(notice)&&<button type="button" className="workspace-picker-pill" disabled={busy} onClick={()=>void deleteNotice()}>Delete Class Notice</button>}
-        </WorkspacePickerTrail>
-        <div className="ef-grid">
-          <article className="ef-panel"><header>Fees Payable <span>{fees.length} entries</span></header>{fees.length ? fees.map((item, n) => <div className="ef-line" key={n}><span>{item.name}</span><b>{formatAmount(item.amount)}</b></div>) : <div className="ef-muted">No fees configured for this class and period.</div>}<div className="ef-line total"><span>Total</span><b>{formatAmount(feesTotal)}</b></div></article>
-          <article className="ef-panel"><header>Items to Bring or Purchase <span>{requirements.length} entries</span></header>{requirements.length ? requirements.map((item, n) => <div className="ef-line" key={n}><span>{item.name}{item.instructions ? <small>{item.instructions}</small> : null}</span><b>{item.quantity || 1} {item.unit || "pcs"}</b></div>) : <div className="ef-muted">No physical requirements configured.</div>}</article>
-        </div>
         </>}
       </>}
       {section === "tracking" && <>

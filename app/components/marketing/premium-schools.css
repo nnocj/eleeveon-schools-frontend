@@ -316,3 +316,9 @@
 .ps-identity-art .ps-actual-identity{width:min(100%,380px)}
 .ps-identity-flip{background:var(--ps-surface);color:var(--ps-ink);border:1px solid var(--ps-line);border-radius:7px;padding:8px 14px;font-size:12px;font-weight:650;cursor:pointer}
 .ps-identity-flip:focus-visible{outline:2px solid var(--ps-brand);outline-offset:2px}
+
+/* Shared visitor-selected branding for the illustrative workspace. */
+.ps-phone .ps-class-icon{background:color-mix(in srgb,var(--ps-demo-color,#245b9b) 30%,#111827);color:#fff}
+.ps-phone-light .ps-class-icon{background:color-mix(in srgb,var(--ps-demo-color,#245b9b) 20%,white);color:#172033}
+.ps-phone .ps-phone-toolbar{border-bottom:3px solid var(--ps-demo-color,#245b9b)}
+.ps-phone .ps-phone-card{border-left:3px solid var(--ps-demo-color,#245b9b)}

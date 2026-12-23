@@ -36,6 +36,7 @@ const enc=(value:string)=>encodeURIComponent(value);
 export type HelpTutorial={id:string;title:string;category:string;instructions:string;video:string;roles:string[];published:boolean};
 export const supportApi={
  tutorials:(admin=false)=>request<{tutorials:HelpTutorial[]}>(`/support/tutorials${admin?"?admin=true":""}`),
+ deleteTutorial:(id:string)=>request<{ok:boolean}>(`/support/tutorials/${enc(id)}`,{method:"DELETE"}),
  saveTutorial:(data:HelpTutorial)=>request<{id:string}>("/support/tutorials",{method:"POST",body:JSON.stringify(data)}),
  beginDirectUpload:(id:string,messageId:string,sizeBytes:number)=>request<{uploadId:string;signedUrl:string;maxBytes:number}>(`/support/conversations/${enc(id)}/direct-uploads`,{method:"POST",body:JSON.stringify({messageId,sizeBytes})}),
  directory:(accountId?:string)=>request<SupportDirectory>(`/support/directory${accountId?`?accountId=${enc(accountId)}`:""}`),

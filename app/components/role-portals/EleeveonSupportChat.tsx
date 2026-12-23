@@ -501,33 +501,33 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
       Boolean(row.revoked) === Boolean(incoming[i].revoked)) ? current : incoming);
     return incoming;
   }, []);
-  const bootstrap = useCallback(async () => {
-    if (!identity || !accountId) return;
-    setReady(true);
-    try {
-      // Local E2EE identity unblocks saved ciphertext immediately. Never wait
-      // for network device registration to render the offline cache.
-      const local = await ensureOwnDevice(accountId, identity);
-      const own = await ownPublicDevice(accountId, identity);
-      saveTrust(accountId, identity, [{ id: own.id, accountId, userId: identity,
-        encryptionPublicJwk: own.encryptionPublicJwk, signingPublicJwk: own.signingPublicJwk, fingerprint: own.fingerprint }]);
-      setOwnId(local.id);
-      setReady(true);
-      if (navigator.onLine) {
-        try {
-          // Server registration is still required for secure sending. This
-          // change never bypasses the backend authentication/key checks.
-          await supportApi.registerKey({ id: local.id, encryptionPublicJwk: own.encryptionPublicJwk, signingPublicJwk: own.signingPublicJwk });
-          await loadKeys(selectedRef.current || undefined);
-        } catch (cause) {
-          // Legacy history registration must not block ordinary chat.
+  // Ordinary Hub access depends only on the authenticated portal session.
+  useEffect(() => { setReady(Boolean(accountId && identity)); }, [cacheScope, accountId, identity]);
+  const legacyConversation = opened && (isEncrypted(opened) || encryptedEnvelope(opened.description) || thread.some(m => encryptedEnvelope(m.body)));
+  useEffect(() => {
+    if (!legacyConversation || !identity || !accountId || !opened) return;
+    let cancelled = false;
+    const scope = cacheScope;
+    const id = opened.id;
+    void (async () => {
+      try {
+        const local = await ensureOwnDevice(accountId, identity);
+        const own = await ownPublicDevice(accountId, identity);
+        if (cancelled || activeCacheScope.current !== scope) return;
+        saveTrust(accountId, identity, [{ id: own.id, accountId, userId: identity,
+          encryptionPublicJwk: own.encryptionPublicJwk, signingPublicJwk: own.signingPublicJwk, fingerprint: own.fingerprint }]);
+        setOwnId(local.id);
+        if (navigator.onLine) {
+          const result = await supportApi.keys(id);
+          if (!cancelled && activeCacheScope.current === scope && selectedRef.current === id) {
+            setDevices(result.devices || []);
+            lastRefreshedKeys.current = Date.now();
+          }
         }
-      }
-    } catch (cause) {
-      // Legacy history keys are optional for ordinary chat.
-    }
-  }, [accountId, identity, loadKeys]);
-  useEffect(() => { void bootstrap(); }, [bootstrap]);
+      } catch { /* Historical keys are optional; ordinary messages remain usable. */ }
+    })();
+    return () => { cancelled = true; };
+  }, [legacyConversation, opened?.id, cacheScope, accountId, identity, online]);
   const refresh = useCallback(async (quiet = false, propagate = false) => {
     if (refreshBusy.current || !navigator.onLine) return;
     const requestedScope = cacheScope;
@@ -580,7 +580,7 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
         setThread(previous => mergeMessagePages(previous, visibleMessages));
         let freshKeys: (PublicSupportDevice & { revoked?: boolean })[] | undefined;
         // Device directories change much less often than chat messages.
-        if (Date.now() - lastRefreshedKeys.current > 60000) {
+        if ((isEncrypted(detail.conversation) || encryptedEnvelope(detail.conversation.description) || visibleMessages.some(m => encryptedEnvelope(m.body))) && Date.now() - lastRefreshedKeys.current > 60000) {
           try {
             freshKeys = await loadKeys(current);
             lastRefreshedKeys.current = Date.now();
@@ -602,10 +602,10 @@ export default function EleeveonSupportChat({ isDeveloper, accountId, userId, ro
   }, [cacheScope, loadKeys, markOpenedRead, ownId, mergeHistoryKeys]);
   useEffect(() => { if (ready) void refresh(); }, [ready, refresh]);
   useEffect(() => {
-    const recheck = () => { setTrustRevision(n => n + 1); void loadKeys(selectedRef.current || undefined).catch(()=>undefined); };
+    const recheck = () => { setTrustRevision(n => n + 1); if (legacyConversation) void loadKeys(selectedRef.current || undefined).catch(()=>undefined); };
     window.addEventListener('eleeveon:hub:keys-reviewed', recheck);
     return () => window.removeEventListener('eleeveon:hub:keys-reviewed', recheck);
-  }, [loadKeys]);
+  }, [loadKeys, legacyConversation]);
   const busyRef = useRef(busy);
   useEffect(() => { busyRef.current = busy; }, [busy]);
   useEffect(() => {
@@ -1000,17 +1000,16 @@ setRendered(previous => {
       // The original conversation read and the newer pagination/key services
       // can fail independently. A history-key error must not hide a perfectly
       // valid conversation or its existing eight (or more) messages.
-      const [detailResult, keyResult, pageResult] = await Promise.allSettled([
+      const [detailResult, pageResult] = await Promise.allSettled([
         supportApi.open(id),
-        supportApi.keys(id),
         supportApi.messagePage(id, undefined, 100, ownId || undefined),
       ]);
       if (detailResult.status === "rejected") throw detailResult.reason;
       if (serial !== openingRequest.current || activeCacheScope.current !== requestedScope) return;
       const detail = detailResult.value;
-      const people = keyResult.status === "fulfilled" ? (keyResult.value.devices || []) : (cached?.devices || []);
+      const people = cached?.devices || [];
       const firstPage = pageResult.status === "fulfilled" ? pageResult.value : null;
-      lastRefreshedKeys.current = Date.now();
+      lastRefreshedKeys.current = 0;
       setDevices(people);
       selectedRef.current = id;
       setSelected(id);
@@ -1263,7 +1262,7 @@ setRendered(previous => {
         const blob = new Blob(chunks, {type});
         if (!blob.size) return;
         if (blob.size > MAX_BYTES - 100) {
-          setError(`Recording is ${fileSize(blob.size)}. The current encrypted attachment limit is 100 MB. Please make a shorter recording.`);
+          setError(`Recording is ${fileSize(blob.size)}. The current attachment limit is 100 MB. Please make a shorter recording.`);
           return;
         }
         const extension = type === "video/mp4" ? "mp4" : "webm";
@@ -1360,7 +1359,7 @@ setRendered(previous => {
     finally { setBusy(false); }
   }
   const title = opened?.displayTitle || (opened && decryptedSubject[opened.id]) || opened?.subject || "Eleeveon Support";
-  return <section className="esc" aria-label="Eleeveon encrypted support">
+  return <section className="esc" aria-label="Eleeveon Hub">
     <style>{`
       .esc {--esc-primary:var(--dashboard-primary,var(--ba-primary,#137d79));--esc-line:var(--border,rgba(110,131,145,.22));--esc-surface:var(--surface,var(--card-bg,#fff));--esc-text:var(--text,#1f3040);--esc-mute:color-mix(in srgb,var(--esc-surface) 89%,var(--esc-primary));color:var(--esc-text);font-size:13px;min-height:0;height:100%;isolation:isolate}
       .esc * {box-sizing:border-box}.esc button,.esc input,.esc textarea,.esc select{font:inherit;color:inherit}.esc button{cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .15s ease}.esc button:focus-visible,.esc textarea:focus-visible,.esc input:focus-visible,.esc select:focus-visible{outline:2px solid var(--esc-primary);outline-offset:2px}.esc button:disabled{opacity:.5;cursor:not-allowed}
@@ -1466,7 +1465,7 @@ setRendered(previous => {
           <div className="esc-actions"><button className="icon" title="Refresh conversations" aria-label="Refresh conversations" onClick={() => void refresh()} disabled={loading}>↻</button><button className="primary" onClick={() => { setNewChat(true); setMobileOpen(true); }}>+ New</button></div>
         </div>
         <select className="esc-filter" value={filter} aria-label="Filter conversations" onChange={e => setFilter(e.target.value)}><option value="all">All conversations</option><option value="open">Open</option>{STATUSES.map(s => <option key={s} value={s}>{readable(s)}</option>)}</select>
-        {!online && <small role="status" style={{padding:"3px 12px",color:"var(--muted,#667085)"}}>Offline · showing encrypted messages saved on this device</small>}
+        {!online && <small role="status" style={{padding:"3px 12px",color:"var(--muted,#667085)"}}>Offline · showing messages saved on this device</small>}
         <div className="esc-inbox">{visible.map(c => <div key={c.id} className={`esc-thread-card ${selected === c.id ? "current" : ""}`}>
           <button type="button" className={`esc-thread-btn ${selected === c.id ? "current" : ""}`} aria-busy={openingId === c.id} onClick={() => {setCardMenuId("");void openConversation(c.id);}}>
             <div className="esc-avatar">{(c.displayTitle || (isDeveloper ? c.organizationName : decryptedSubject[c.id] || c.subject) || "S").slice(0,1).toUpperCase()}</div>
@@ -1484,7 +1483,7 @@ setRendered(previous => {
       </aside>
       <div className="esc-chat">
         {openingId && selected && <div className="esc-opening" role="status" aria-live="polite">Preparing conversation…</div>}
-        {openingId && selected && !opened && !newChat && <div className="esc-loading-thread" role="status"><strong>Opening conversation…</strong><span>Loading saved messages and encryption keys</span></div>}
+        {openingId && selected && !opened && !newChat && <div className="esc-loading-thread" role="status"><strong>Opening conversation…</strong><span>Loading saved messages</span></div>}
         {newChat ? <>
           {error && <div className="esc-banner error" role="alert">{error}{needsDeviceReview && onOpenHubSettings && <button type="button" onClick={() => onOpenHubSettings()}>Review devices</button>}</div>}
           <div className="esc-chat-head"><button className="icon esc-back" onClick={() => { setNewChat(false); setMobileOpen(false); }}>←</button>{mobileNavigation && <div className="esc-mobile-nav-in-chat">{mobileNavigation}</div>}<div className="esc-chat-info"><strong>New conversation</strong><small>Private messaging</small></div><button className="secondary" onClick={() => onOpenHubSettings?.()}>⚙ Settings</button></div>
@@ -1498,7 +1497,7 @@ setRendered(previous => {
             <button className="primary" disabled={!targetAccount||busy||(targetScope==="user"&&!targetUser)||(targetScope==="role"&&!targetRole)} onClick={()=>void startOutreach()}>{busy?"Creating…":"Open secure conversation"}</button>
           </div> : <div className="esc-form"><label>Category<select value={category} onChange={e => setCategory(e.target.value)}>{CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Subject<input maxLength={180} value={subject} onChange={e => setSubject(e.target.value)} placeholder="What would you like to discuss?"/></label><label>Message<textarea rows={6} value={openingText} onChange={e => setOpeningText(e.target.value)} placeholder="Explain your issue privately…"/></label><div className="esc-key-buttons"><button className="secondary" onClick={() => setNewChat(false)}>Cancel</button><button className="primary" disabled={!ready || (!subject.trim() && !openingText.trim()) || busy || !online} onClick={() => void createConversation()}>{busy ? "Creating…" : "Start conversation"}</button></div></div>}
         </> : selected && opened ? <>
-          <div className="esc-chat-head"><button className="icon esc-back" aria-label="Back to conversations" onClick={() => setMobileOpen(false)}>←</button>{mobileNavigation && <div className="esc-mobile-nav-in-chat">{mobileNavigation}</div>}<div className="esc-avatar">{isEncrypted(opened) ? "🔒" : "💬"}</div><div className="esc-chat-info"><strong>{title}</strong><small><span style={{color:otherPresence==="Online in chat"?"#169e67":undefined}}>● {otherPresence}</span> · {readable(opened.status)}</small></div><button className="icon esc-chat-settings-button" type="button" aria-label="Hub settings" onClick={() => onOpenHubSettings?.(selected)}>⚙</button><button className="icon esc-call-action" title="Start voice or video call" aria-label="Start voice or video call" onClick={()=>setCallOpen(true)}>☎</button><button className="icon esc-more-trigger" aria-label="More conversation actions" aria-expanded={headerMoreOpen} onClick={() => setHeaderMoreOpen(v => !v)}>⋮</button>{headerMoreOpen && <div className="esc-header-more" role="group" aria-label="Conversation actions"><button type="button" onClick={() => {onOpenHubSettings?.(selected);setHeaderMoreOpen(false);}}>🔐 Device security{changedDevices.length ? " • Review keys" : ""}</button><button type="button" onClick={() => {setCallOpen(true);setHeaderMoreOpen(false);}}>☎ Live call</button>{isDeveloper && <label>Conversation status<select value={opened.status} disabled={busy} onChange={e => {void updateStatus(e.target.value);setHeaderMoreOpen(false);}}>{STATUSES.map(s => <option key={s} value={s}>{readable(s)}</option>)}</select></label>}</div>}</div>
+          <div className="esc-chat-head"><button className="icon esc-back" aria-label="Back to conversations" onClick={() => setMobileOpen(false)}>←</button>{mobileNavigation && <div className="esc-mobile-nav-in-chat">{mobileNavigation}</div>}<div className="esc-avatar">{isEncrypted(opened) ? "🔒" : "💬"}</div><div className="esc-chat-info"><strong>{title}</strong><small><span style={{color:otherPresence==="Online in chat"?"#169e67":undefined}}>● {otherPresence}</span> · {readable(opened.status)}</small></div><button className="icon esc-chat-settings-button" type="button" aria-label="Hub settings" onClick={() => onOpenHubSettings?.(selected)}>⚙</button><button className="icon esc-call-action" title="Start voice or video call" aria-label="Start voice or video call" onClick={()=>setCallOpen(true)}>☎</button><button className="icon esc-more-trigger" aria-label="More conversation actions" aria-expanded={headerMoreOpen} onClick={() => setHeaderMoreOpen(v => !v)}>⋮</button>{headerMoreOpen && <div className="esc-header-more" role="group" aria-label="Conversation actions">{legacyConversation && <button type="button" onClick={() => {onOpenHubSettings?.(selected);setHeaderMoreOpen(false);}}>Historical message keys{changedDevices.length ? " • Review keys" : ""}</button>}<button type="button" onClick={() => {setCallOpen(true);setHeaderMoreOpen(false);}}>☎ Live call</button>{isDeveloper && <label>Conversation status<select value={opened.status} disabled={busy} onChange={e => {void updateStatus(e.target.value);setHeaderMoreOpen(false);}}>{STATUSES.map(s => <option key={s} value={s}>{readable(s)}</option>)}</select></label>}</div>}</div>
 
 
 
@@ -1544,7 +1543,7 @@ setRendered(previous => {
           <div className="esc-composer-area">
           {error && <div className="esc-banner error" role="alert" style={{borderRadius:10,margin:"6px 10px"}}>{error}{needsDeviceReview && onOpenHubSettings && <button type="button" onClick={() => onOpenHubSettings(selected)}>Review devices</button>}</div>}
           {recipientNotice && <div className="esc-banner warn" role="status" style={{borderRadius:10,margin:"6px 10px"}}>{recipientNotice}</div>}
-          {opened?.metadata?.pendingRecipientKeys === true && <div className="esc-pending-status" role="status"><span>Conversation saved. You can send a new message below.</span><button type="button" onClick={() => void loadKeys(selected)}>Refresh devices</button><button type="button" onClick={() => onOpenHubSettings?.(selected)}>Check keys</button></div>}
+
           {files.length > 0 && <div className="esc-files">{files.map((f, i) => <button key={`${f.name}:${i}`} disabled={busy} onClick={() => setFiles(old => old.filter((_, k) => k !== i))}>📎 {f.name} ({fileSize(f.size)}) ×</button>)}</div>}
           {(replyTarget || editTarget) && <div className="esc-compose-reference" role="status">
             <div><strong>{editTarget ? "✎ Editing your message" : `↪ Replying to ${replyTarget?.name}`}</strong><span>{(editTarget?.body || replyTarget?.preview || "").slice(0, 135)}</span></div>
@@ -1565,7 +1564,7 @@ setRendered(previous => {
               <button className="icon" aria-expanded={attachMenuOpen} aria-haspopup="menu" aria-label="Attachment options" title="Add an attachment" disabled={busy || recording || screenRecording} onClick={toggleAttachmentMenu}>＋</button>
             </div><button className="icon" title={recording ? "Stop recording" : "Record voice note"} disabled={busy || screenRecording} onClick={() => recording ? recorderRef.current?.stop() : void startRecording()}>{recording ? "■" : "🎙"}</button><textarea ref={messageInputRef} rows={1} aria-label="Message" placeholder={!ready ? "Preparing chat…" : editTarget ? "Edit your message…" : replyTarget ? "Write a reply…" : online ? "Type a message…" : "Offline"} value={message} disabled={busy || !ready} onChange={e => { setMessage(e.target.value); if (selectedRef.current) drafts.current.set(selectedRef.current, e.target.value); recentTyping.current=Date.now(); }} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }}/><button type="button" className="primary" aria-label="Send message" disabled={busy || !online || !ready || recording || screenRecording || (!message.trim() && !files.length)} onClick={() => void sendMessage()}>{busy ? "…" : "➤"}</button></div>
           </div>
-        </> : selected && !opened ? <div className="esc-empty" role="status"><strong>{openingId ? "Opening conversation…" : "Conversation unavailable"}</strong><p>{openingId ? "Preparing locally saved messages and device keys." : error || "Reconnect and try opening this conversation again."}</p>{!openingId && <button className="primary" type="button" onClick={() => void openConversation(selected)}>Try again</button>}</div> : <div className="esc-empty"><strong>Need a hand?</strong><p>Open a conversation to get help, share a file or speak with Eleeveon Support.</p><button className="primary" onClick={() => { setNewChat(true); setMobileOpen(true); }}>New conversation</button>{!ready && <small>Opening chat…</small>}</div>}
+        </> : selected && !opened ? <div className="esc-empty" role="status"><strong>{openingId ? "Opening conversation…" : "Conversation unavailable"}</strong><p>{openingId ? "Preparing locally saved messages." : error || "Reconnect and try opening this conversation again."}</p>{!openingId && <button className="primary" type="button" onClick={() => void openConversation(selected)}>Try again</button>}</div> : <div className="esc-empty"><strong>Need a hand?</strong><p>Open a conversation to get help, share a file or speak with Eleeveon Support.</p><button className="primary" onClick={() => { setNewChat(true); setMobileOpen(true); }}>New conversation</button>{!ready && <small>Opening chat…</small>}</div>}
       </div>
     </div>
     {attachMenuOpen && menuPosition && typeof document !== "undefined" && createPortal(
@@ -1592,7 +1591,7 @@ setRendered(previous => {
       <div className="esc-card-edit-dialog" role="dialog" aria-modal="true" aria-label="Edit conversation title">
         <strong>Edit conversation title</strong>
         <input autoFocus maxLength={100} aria-label="Conversation title" value={editingCardTitle} onChange={e => setEditingCardTitle(e.target.value)} onKeyDown={e => {if(e.key === "Enter")void saveCardTitle();if(e.key === "Escape")setEditingCardId("");}}/>
-        <small>This title is saved privately for your account. The encrypted messages stay unchanged.</small>
+        <small>This title is saved privately for your account. The messages stay unchanged.</small>
         <footer><button type="button" disabled={savingCard} onClick={() => setEditingCardId("")}>Cancel</button><button type="button" className="primary" disabled={savingCard || !editingCardTitle.trim()} onClick={() => void saveCardTitle()}>{savingCard ? "Saving…" : "Save title"}</button></footer>
       </div>
     </div>}

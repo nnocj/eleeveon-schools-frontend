@@ -1,96 +1,111 @@
 
 
 /* Hub dark mode — existing portal tokens; light mode unchanged. */
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .eleeveon-attach-popover,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .els-modal { color-scheme:dark; --hub-dark-surface:var(--card-bg,var(--eds-card)); --hub-dark-input:var(--eds-input); --hub-dark-text:var(--text,var(--eds-text)); --hub-dark-muted:var(--muted,var(--eds-text-muted)); --hub-dark-border:var(--border,var(--eds-border)); --hub-dark-accent:color-mix(in srgb,var(--dashboard-primary,var(--eds-primary)) 35%,var(--hub-dark-text)); --hub-dark-soft:color-mix(in srgb,var(--dashboard-primary,var(--eds-primary)) 12%,var(--hub-dark-surface)); color:var(--hub-dark-text); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module { background:var(--bg,var(--eds-bg)); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-work-area,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .esc-chat { background-color:var(--bg,var(--eds-bg)); background-image:linear-gradient(color-mix(in srgb,var(--eds-bg) 82%,transparent),color-mix(in srgb,var(--eds-bg) 82%,transparent)),var(--hub-scene); background-size:cover; background-position:center; }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-section-header,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-card,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-empty,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-stat { background:var(--hub-dark-surface)!important; border-color:var(--hub-dark-border)!important; color:var(--hub-dark-text); box-shadow:var(--eds-shadow-soft); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-inline-tabs button,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-inline-tabs select { color:var(--hub-dark-text); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-inline-tabs button.active,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-inline-tabs button:hover,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-inline-tabs select:hover { background:var(--hub-dark-soft); color:var(--hub-dark-text); border-color:var(--hub-dark-border); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc { --esc-primary:var(--hub-dark-accent); --esc-text:var(--hub-dark-text); --esc-surface:var(--hub-dark-surface); --esc-line:var(--hub-dark-border); --esc-mute:var(--hub-dark-soft); background:var(--bg,var(--eds-bg)); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-layout,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-side,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-chat-head,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-composer-area,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-bubble,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-bubble-menu,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-card-menu,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-empty,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-date,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-recording,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-compose-reference { background:var(--esc-surface); color:var(--esc-text); border-color:var(--esc-line); box-shadow:var(--eds-shadow-soft); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-row.mine .esc-bubble,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-thread-card.current,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-thread-card:hover,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-avatar,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-reply-quote,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-compose-reference button,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-recording>button,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-bubble-menu button:hover,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-bubble-more:hover { background:var(--esc-mute); color:var(--esc-text); border-color:var(--esc-line); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-bubble-menu button,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-bubble-more,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-reply-quote strong,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-compose-reference strong,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-loading-thread { color:var(--esc-text); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-reply-quote,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-compose-reference { border-left-color:var(--esc-primary); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-waveform i { background:var(--esc-primary); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-thread-main small,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-thread-main em,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-chat-info small,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-bubble small,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-unavailable,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-empty p,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-empty small,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-compose-reference span,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-audio-player strong { color:var(--hub-dark-muted); opacity:1; }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-label,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-audio-icon,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-banner.success { color:var(--hub-dark-accent); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc button.primary,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-card-unread,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-card button.primary,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-tabs b,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .els button.primary { background:var(--eds-primary); color:var(--eds-primary-text); border-color:transparent; }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-card-menu button.esc-card-danger,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-error-text,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-banner.error,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog .hub-settings-error,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog .hub-background-choice .remove,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .els .els-error { color:#fda4af; }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog .hub-background-choice .remove { background:var(--hub-dark-surface); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc input,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc textarea,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc select,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-card input:not([type=checkbox]),
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-card textarea,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module .center-card select,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog input:not([type=file]) { background:var(--hub-dark-input); color:var(--hub-dark-text); border-color:var(--hub-dark-border); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc input::placeholder,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc textarea::placeholder,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module input::placeholder,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module textarea::placeholder,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog input::placeholder { color:var(--hub-dark-muted); opacity:1; }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog .hub-device-card code { background:var(--hub-dark-input); color:var(--hub-dark-text); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog .hub-background-choice .preview { background:var(--hub-dark-soft); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module a,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc a,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog a { color:var(--hub-dark-accent); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc button:focus-visible,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-module button:focus-visible,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .hub-settings-dialog button:focus-visible,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .eleeveon-attach-popover button:focus-visible,
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .els button:focus-visible { outline-color:var(--eds-primary); }
-html:is([data-theme="dark"], [data-appearance-mode="dark"], .theme-dark, .dark) .esc .esc-chat { background-color:var(--bg,var(--eds-bg)); background-image:linear-gradient(color-mix(in srgb,var(--eds-bg) 82%,transparent),color-mix(in srgb,var(--eds-bg) 82%,transparent)),var(--hub-scene,linear-gradient(var(--eds-bg),var(--eds-bg))); background-size:cover; background-position:center; }
+:is([data-theme="dark"], .theme-dark) .hub-module,
+:is([data-theme="dark"], .theme-dark) .esc,
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog,
+:is([data-theme="dark"], .theme-dark) .eleeveon-attach-popover,
+:is([data-theme="dark"], .theme-dark) .els-modal { color-scheme:dark; --hub-dark-surface:var(--card-bg,var(--eds-card)); --hub-dark-input:var(--eds-input); --hub-dark-text:var(--text,var(--eds-text)); --hub-dark-muted:var(--muted,var(--eds-text-muted)); --hub-dark-border:var(--border,var(--eds-border)); --hub-dark-accent:color-mix(in srgb,var(--dashboard-primary,var(--eds-primary)) 35%,var(--hub-dark-text)); --hub-dark-soft:color-mix(in srgb,var(--dashboard-primary,var(--eds-primary)) 12%,var(--hub-dark-surface)); color:var(--hub-dark-text); }
+:is([data-theme="dark"], .theme-dark) .hub-module { background:var(--bg,var(--eds-bg)); }
+:is([data-theme="dark"], .theme-dark) .hub-module .center-work-area,
+:is([data-theme="dark"], .theme-dark) .hub-module .esc-chat { background-color:var(--bg,var(--eds-bg)); background-image:linear-gradient(color-mix(in srgb,var(--eds-bg) 82%,transparent),color-mix(in srgb,var(--eds-bg) 82%,transparent)),var(--hub-scene, none); background-size:cover; background-position:center; }
+:is([data-theme="dark"], .theme-dark) .hub-module .center-section-header,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-card,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-empty,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-stat { background:var(--hub-dark-surface)!important; border-color:var(--hub-dark-border)!important; color:var(--hub-dark-text); box-shadow:var(--eds-shadow-soft); }
+:is([data-theme="dark"], .theme-dark) .hub-module .center-inline-tabs button,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-inline-tabs select { color:var(--hub-dark-text); }
+:is([data-theme="dark"], .theme-dark) .hub-module .center-inline-tabs button.active,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-inline-tabs button:hover,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-inline-tabs select:hover { background:var(--hub-dark-soft); color:var(--hub-dark-text); border-color:var(--hub-dark-border); }
+:is([data-theme="dark"], .theme-dark) .esc { --esc-primary:var(--hub-dark-accent); --esc-text:var(--hub-dark-text); --esc-surface:var(--hub-dark-surface); --esc-line:var(--hub-dark-border); --esc-mute:var(--hub-dark-soft); background:var(--bg,var(--eds-bg)); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-layout,
+:is([data-theme="dark"], .theme-dark) .esc .esc-side,
+:is([data-theme="dark"], .theme-dark) .esc .esc-chat-head,
+:is([data-theme="dark"], .theme-dark) .esc .esc-composer-area,
+:is([data-theme="dark"], .theme-dark) .esc .esc-bubble,
+:is([data-theme="dark"], .theme-dark) .esc .esc-bubble-menu,
+:is([data-theme="dark"], .theme-dark) .esc .esc-card-menu,
+:is([data-theme="dark"], .theme-dark) .esc .esc-empty,
+:is([data-theme="dark"], .theme-dark) .esc .esc-date,
+:is([data-theme="dark"], .theme-dark) .esc .esc-recording,
+:is([data-theme="dark"], .theme-dark) .esc .esc-compose-reference { background:var(--esc-surface); color:var(--esc-text); border-color:var(--esc-line); box-shadow:var(--eds-shadow-soft); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-row.mine .esc-bubble,
+:is([data-theme="dark"], .theme-dark) .esc .esc-thread-card.current,
+:is([data-theme="dark"], .theme-dark) .esc .esc-thread-card:hover,
+:is([data-theme="dark"], .theme-dark) .esc .esc-avatar,
+:is([data-theme="dark"], .theme-dark) .esc .esc-reply-quote,
+:is([data-theme="dark"], .theme-dark) .esc .esc-compose-reference button,
+:is([data-theme="dark"], .theme-dark) .esc .esc-recording>button,
+:is([data-theme="dark"], .theme-dark) .esc .esc-bubble-menu button:hover,
+:is([data-theme="dark"], .theme-dark) .esc .esc-bubble-more:hover { background:var(--esc-mute); color:var(--esc-text); border-color:var(--esc-line); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-bubble-menu button,
+:is([data-theme="dark"], .theme-dark) .esc .esc-bubble-more,
+:is([data-theme="dark"], .theme-dark) .esc .esc-reply-quote strong,
+:is([data-theme="dark"], .theme-dark) .esc .esc-compose-reference strong,
+:is([data-theme="dark"], .theme-dark) .esc .esc-loading-thread { color:var(--esc-text); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-reply-quote,
+:is([data-theme="dark"], .theme-dark) .esc .esc-compose-reference { border-left-color:var(--esc-primary); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-waveform i { background:var(--esc-primary); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-thread-main small,
+:is([data-theme="dark"], .theme-dark) .esc .esc-thread-main em,
+:is([data-theme="dark"], .theme-dark) .esc .esc-chat-info small,
+:is([data-theme="dark"], .theme-dark) .esc .esc-bubble small,
+:is([data-theme="dark"], .theme-dark) .esc .esc-unavailable,
+:is([data-theme="dark"], .theme-dark) .esc .esc-empty p,
+:is([data-theme="dark"], .theme-dark) .esc .esc-empty small,
+:is([data-theme="dark"], .theme-dark) .esc .esc-compose-reference span,
+:is([data-theme="dark"], .theme-dark) .esc .esc-audio-player strong { color:var(--hub-dark-muted); opacity:1; }
+:is([data-theme="dark"], .theme-dark) .esc .esc-label,
+:is([data-theme="dark"], .theme-dark) .esc .esc-audio-icon,
+:is([data-theme="dark"], .theme-dark) .esc .esc-banner.success { color:var(--hub-dark-accent); }
+:is([data-theme="dark"], .theme-dark) .esc button.primary,
+:is([data-theme="dark"], .theme-dark) .esc .esc-card-unread,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-card button.primary,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-tabs b,
+:is([data-theme="dark"], .theme-dark) .els button.primary { background:var(--eds-primary); color:var(--eds-primary-text); border-color:transparent; }
+:is([data-theme="dark"], .theme-dark) .esc .esc-card-menu button.esc-card-danger,
+:is([data-theme="dark"], .theme-dark) .esc .esc-error-text,
+:is([data-theme="dark"], .theme-dark) .esc .esc-banner.error,
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog .hub-settings-error,
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog .hub-background-choice .remove,
+:is([data-theme="dark"], .theme-dark) .els .els-error { color:#fda4af; }
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog .hub-background-choice .remove { background:var(--hub-dark-surface); }
+:is([data-theme="dark"], .theme-dark) .esc input,
+:is([data-theme="dark"], .theme-dark) .esc textarea,
+:is([data-theme="dark"], .theme-dark) .esc select,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-card input:not([type=checkbox]),
+:is([data-theme="dark"], .theme-dark) .hub-module .center-card textarea,
+:is([data-theme="dark"], .theme-dark) .hub-module .center-card select,
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog input:not([type=file]) { background:var(--hub-dark-input); color:var(--hub-dark-text); border-color:var(--hub-dark-border); }
+:is([data-theme="dark"], .theme-dark) .esc input::placeholder,
+:is([data-theme="dark"], .theme-dark) .esc textarea::placeholder,
+:is([data-theme="dark"], .theme-dark) .hub-module input::placeholder,
+:is([data-theme="dark"], .theme-dark) .hub-module textarea::placeholder,
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog input::placeholder { color:var(--hub-dark-muted); opacity:1; }
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog .hub-device-card code { background:var(--hub-dark-input); color:var(--hub-dark-text); }
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog .hub-background-choice .preview { background:var(--hub-dark-soft); }
+:is([data-theme="dark"], .theme-dark) .hub-module a,
+:is([data-theme="dark"], .theme-dark) .esc a,
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog a { color:var(--hub-dark-accent); }
+:is([data-theme="dark"], .theme-dark) .esc button:focus-visible,
+:is([data-theme="dark"], .theme-dark) .hub-module button:focus-visible,
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog button:focus-visible,
+:is([data-theme="dark"], .theme-dark) .eleeveon-attach-popover button:focus-visible,
+:is([data-theme="dark"], .theme-dark) .els button:focus-visible { outline-color:var(--eds-primary); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-chat { background-color:var(--bg,var(--eds-bg)); background-image:linear-gradient(color-mix(in srgb,var(--eds-bg) 82%,transparent),color-mix(in srgb,var(--eds-bg) 82%,transparent)),var(--hub-scene,linear-gradient(var(--eds-bg),var(--eds-bg))); background-size:cover; background-position:center; }
+
+/* Match the active portal, including component-local styles. */
+:is([data-theme="dark"], .theme-dark) .hub-module { background:var(--bg,var(--eds-bg)) !important; color:var(--text,var(--eds-text)); }
+:is([data-theme="dark"], .theme-dark) .esc { color:var(--esc-text); }
+:is([data-theme="dark"], .theme-dark) .esc :is(.esc-layout,.esc-side,.esc-chat-head,.esc-composer-area,.esc-empty,.esc-bubble,.esc-card-menu,.esc-bubble-menu,.esc-date) { background:var(--esc-surface) !important; border-color:var(--esc-line) !important; color:var(--esc-text); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-row.mine .esc-bubble { background:var(--esc-mute) !important; }
+:is([data-theme="dark"], .theme-dark) .hub-module .hub-settings-gear { background:var(--eds-input) !important; color:var(--text,var(--eds-text)) !important; border-color:var(--border,var(--eds-border)) !important; }
+:is([data-theme="dark"], .theme-dark) .hub-module .hub-settings-gear:hover { background:var(--hub-dark-soft) !important; }
+:is([data-theme="dark"], .theme-dark) .esc :is(.esc-thread-btn,.esc-card-menu-trigger,.esc-bubble-more,.esc-message-delete) { color:var(--esc-text); }
+:is([data-theme="dark"], .theme-dark) .esc :is(input,textarea,select) { background:var(--eds-input) !important; color:var(--esc-text) !important; border-color:var(--esc-line) !important; }
+:is([data-theme="dark"], .theme-dark) .hub-module .center-inline-tabs button.active { color:var(--hub-dark-text); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-chat { background-image:linear-gradient(rgba(0,0,0,.28),rgba(0,0,0,.28)),var(--hub-scene,none); }
+:is([data-theme="dark"], .theme-dark) .hub-settings-dialog { background:var(--hub-dark-surface); color:var(--hub-dark-text); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-avatar { background:var(--esc-mute); color:var(--esc-text); }
+:is([data-theme="dark"], .theme-dark) .esc .esc-message-meta { color:var(--hub-dark-muted); opacity:1; }

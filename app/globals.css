@@ -8,6 +8,7 @@
 @import "./styles/scrollbar.css";
 @import "./styles/window.css";
 @import "./styles/utilities.css";
+@import "./styles/hub-dark-mode.css";
 
 @theme inline {
   --color-background: var(--eds-bg);

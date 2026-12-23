@@ -523,7 +523,7 @@ const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
   assessmentApplicability: Assessmentapplicability,
   gradingSystems: GradingSystems,
   branchSettings: Branchsettings,
-  usersRoles: Usersroles,
+  usersRoles: () => <Usersroles />,
   localSettings: BranchAdminLocalSettingsPage,
 };
 

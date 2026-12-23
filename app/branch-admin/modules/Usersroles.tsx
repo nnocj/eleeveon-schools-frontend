@@ -1192,7 +1192,7 @@ function profileSub(
 // COMPONENT
 // ======================================================
 
-function CloudUsersroles() {
+function CloudUsersroles({teacherProfileId}: {teacherProfileId?: string}) {
   const dataRevision = useBranchTableRevision([
     "teachers",
     "students",
@@ -1549,6 +1549,7 @@ function CloudUsersroles() {
     const query = search.trim().toLowerCase();
 
     return candidates.filter((candidate) => {
+      if (teacherProfileId && (candidate.role !== "teacher" || String(candidate.profileId) !== teacherProfileId)) return false;
       if (roleFilter === "staff" && candidate.role !== "teacher" && candidate.role !== "accountant") return false;
       if (roleFilter !== "staff" && roleFilter !== "all" && candidate.role !== roleFilter) return false;
       if (accessFilter === "enabled" && !candidate.enabled) return false;
@@ -1565,7 +1566,7 @@ function CloudUsersroles() {
         .toLowerCase()
         .includes(query);
     });
-  }, [candidates, search, roleFilter, accessFilter]);
+  }, [candidates, search, roleFilter, accessFilter, teacherProfileId]);
 
   const summary = useMemo(() => {
     return {
@@ -1868,7 +1869,7 @@ function CloudUsersroles() {
   );
 
   // Same shared action strip as the approved Teachers module.
-  useRegisterBranchWorkspaceToolbar("setupWorkspace", {
+  useRegisterBranchWorkspaceToolbar(teacherProfileId ? "teacherAccessDialog" : "setupWorkspace", {
     add: openManual,
     search: setSearch,
     filter: () => setFilterOpen(true),
@@ -4533,8 +4534,8 @@ const css = `
 @media (prefers-reduced-motion:reduce) { .usersroles-page .student-row { transition:none; } }
 `;
 
-export default function Usersroles(){
+export default function Usersroles({teacherProfileId}: {teacherProfileId?: string} = {}){
  const identity=useIndependentPortalIdentity();
- if(identity){return <IndependentStaffInvitations/>;}
- return <CloudUsersroles/>;
+ if(identity){return <IndependentStaffInvitations teacherProfileId={teacherProfileId}/>;}
+ return <CloudUsersroles teacherProfileId={teacherProfileId}/>;
 }

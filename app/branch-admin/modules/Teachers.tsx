@@ -1,5 +1,7 @@
 "use client";
 
+import Usersroles from "./Usersroles";
+import TeacherAssignments from "./TeacherAssignments";
 import ProfilePhotoReview from "./ProfilePhotoReview";
 import { verifyPhotoChoice, type PhotoChoice } from "../../lib/media/photoReview";
 
@@ -105,6 +107,8 @@ import {
   type MapLocationUpdateRequest,
 } from "../../components/maps";
 import { genericEntityToMarker, type MapMarker } from "../../lib/maps";
+type ManagementAction = "Access" | "Subjects" | "Class Teacher";
+const managementActions: ManagementAction[] = ["Access", "Subjects", "Class Teacher"];
 type ViewMode = "cards" | "table" | "map" | "summary";
 type ToastTone = "success" | "error" | "info";
 type TeacherRole = "teacher" | "head_teacher" | "lecturer" | "principal";
@@ -660,6 +664,11 @@ export default function TeachersPage() {
   const [batchIdsOpen, setBatchIdsOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<TeacherView | null>(null);
 
+  const [management, setManagement] = useState<{item: TeacherView; action: ManagementAction} | null>(null);
+  const openManagement = (item: TeacherView, action: ManagementAction) => {
+    setSelectedItem(null);
+    setManagement({item, action});
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [toast, setToast] = useState<{
@@ -1928,6 +1937,7 @@ export default function TeachersPage() {
           openEdit={openEdit}
           remove={remove}
           toggleActive={toggleActive}
+          openManagement={openManagement}
         />
       )}
       {viewMode === "map" && (
@@ -2061,8 +2071,19 @@ export default function TeachersPage() {
           openEdit={openEdit}
           remove={remove}
           toggleActive={toggleActive}
+          openManagement={openManagement}
           onClose={() => setSelectedItem(null)}
         />
+        </BranchViewportPortal>
+      )}
+      {management && (
+        <BranchViewportPortal themeSourceClass=".ba-page" onEscape={() => setManagement(null)}>
+          <div className="ba-modal-backdrop" role="dialog" aria-modal="true">
+            <section className="ba-modal">
+              <div className="ba-modal-head"><div><h2>{management.action}</h2><p>{management.item.row.fullName}</p></div><button type="button" onClick={() => setManagement(null)} aria-label="Close">✕</button></div>
+              {management.action === "Access" ? <Usersroles teacherProfileId={management.item.id}/> : <TeacherAssignments key={`${management.item.id}:${management.action}`} teacherId={management.item.id} action={management.action} accountId={String(accountId)} schoolId={String(schoolId)} branchId={String(branchId)}/>}
+            </section>
+          </div>
         </BranchViewportPortal>
       )}
       {modalOpen && !signaturePadOpen && (
@@ -2414,6 +2435,7 @@ function ActionSheet({
   openEdit,
   remove,
   toggleActive,
+  openManagement,
   onClose,
 }: {
   item: TeacherView;
@@ -2422,6 +2444,7 @@ function ActionSheet({
   openEdit: (row: Teacher) => void;
   remove: (item: TeacherView) => void;
   toggleActive: (item: TeacherView) => void;
+  openManagement: (item: TeacherView, action: ManagementAction) => void;
   onClose: () => void;
 }) {
   const row: any = item.row;
@@ -2464,6 +2487,7 @@ function ActionSheet({
             name={String(row.fullName || "Teacher")}
             detail={String(row.role || "Teacher")} photoUrl={item.photoUrl}
           />
+          {managementActions.map(action => <button key={action} type="button" onClick={() => openManagement(item, action)}><span aria-hidden="true">›</span><b>{action}</b></button>)}
           <button type="button" onClick={() => openEdit(item.row)}>
             <span>✎</span>
             <b>Edit teacher</b>
@@ -2497,12 +2521,14 @@ function TableView({
   openEdit,
   remove,
   toggleActive,
+  openManagement,
 }: {
   rows: TeacherView[];
   onOpen: (item: TeacherView) => void;
   openEdit: (row: Teacher) => void;
   remove: (item: TeacherView) => void;
   toggleActive: (item: TeacherView) => void;
+  openManagement: (item: TeacherView, action: ManagementAction) => void;
 }) {
   return (
     <section className="ba-table-card">
@@ -2573,7 +2599,8 @@ function TableView({
                       >
                         ID Card
                       </button>
-                      <button type="button" onClick={() => openEdit(item.row)}>
+                      {managementActions.map(action => <button key={action} type="button" onClick={() => openManagement(item, action)}>{action}</button>)}
+          <button type="button" onClick={() => openEdit(item.row)}>
                         Edit
                       </button>
                       <button type="button" onClick={() => toggleActive(item)}>

@@ -1,4 +1,6 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
+
 
 import ProfilePhotoReview from "./ProfilePhotoReview";
 import { verifyPhotoChoice, type PhotoChoice } from "../../lib/media/photoReview";
@@ -1329,7 +1331,7 @@ export default function StudentsPage() {
           const activeClassId = idOf(
             (item.activeEnrollment as any)?.classId || row.currentClassId,
           );
-          if (!sameId(activeClassId, filterClassId)) return false;
+          if (filterClassId === "__unassigned__" ? Boolean(activeClassId) : !sameId(activeClassId, filterClassId)) return false;
         }
 
         if (
@@ -3040,6 +3042,8 @@ export default function StudentsPage() {
           Refresh after local student changes and synchronization revisions. */}
       <StudentCapacityStrip key={`${accountId}:${dataRevision}`} accountId={accountId} />
 
+      {filterClassId === "all" ? <WorkspacePickerGrid label="Student classes">{classes.filter(c=>!search || String(c.name).toLowerCase().includes(search.toLowerCase()) || viewRows.some(r=>r.className===c.name && String(r.row.fullName).toLowerCase().includes(search.toLowerCase()))).map(c=><WorkspacePickerCard key={c.id} kind="class" title={c.name} note={`${viewRows.filter(r=>idOf(r.activeEnrollment?.classId || r.row.currentClassId)===idOf(c.id)).length} students`} onOpen={()=>{setSearch("");setFilterClassId(idOf(c.id));}}/>)}<WorkspacePickerCard kind="class" title="Unassigned" onOpen={()=>{setSearch("");setFilterClassId("__unassigned__");}}/></WorkspacePickerGrid> : <>
+      <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{setSearch("");setFilterClassId("all");}}} context={filterClassId==="__unassigned__"?"Unassigned":classMap.get(filterClassId)?.name}/>
       {viewMode === "summary" && (
         <section className="ba-analysis-grid">
           <AnalysisCard
@@ -3185,6 +3189,7 @@ export default function StudentsPage() {
         </section>
       )}
 
+      </>}
       {filterOpen && (
         <FilterSheet
           search={search}

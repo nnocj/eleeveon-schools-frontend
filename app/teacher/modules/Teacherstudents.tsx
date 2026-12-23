@@ -1,4 +1,6 @@
 "use client";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
+
 
 
 /**
@@ -412,6 +414,8 @@ export default function Teacherstudents(){
     <style>{css}</style>
     {feedback&&<section className="ba-toast info" role="status">{feedback}<button type="button" onClick={()=>setFeedback("")} aria-label="Dismiss message">✕</button></section>}
     {!access.ready?<div className="teacher-loading">Loading assigned students…</div>:!access.permitted?<section className="ba-state"><h2>Teacher workspace required</h2><p>Select your teacher role to view assigned students.</p></section>:(loadedScope!==scopeKey)?<div className="teacher-loading">Loading assigned students for this teacher…</div>:<>
+      {filterClass==="all"?<WorkspacePickerGrid label="Assigned student classes">{classOptions.filter(([id,name])=>!search||name.toLowerCase().includes(search.toLowerCase())||shown.some(r=>r.classId===id)).map(([id,name])=><WorkspacePickerCard key={id} kind="class" title={name} note={`${visibleRows.filter(r=>r.classId===id).length} students`} onOpen={()=>{setSearch("");setFilterClass(id);}}/>)}</WorkspacePickerGrid>:<>
+      <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{setSearch("");setFilterClass("all");}}} context={classOptions.find(([id])=>id===filterClass)?.[1]}/>
       {view==="cards"&&<section className="ba-list">{shown.map(item=><button key={asId(item.row.id)} type="button" className="student-row" onClick={()=>startEdit(item)} aria-label={`Edit ${value(item.row.fullName)}`}>
         <Avatar name={value(item.row.fullName)} photo={photoFor(item.row)} primary={primary}/>
         <span className="student-main"><strong>{item.row.fullName||"Unnamed student"}</strong><small>{item.className}{(item.row as any).admissionNumber?` · ${(item.row as any).admissionNumber}`:""}</small><em>{(item.row as any).parentPhone?`Parent: ${(item.row as any).parentPhone}`:(item.row as any).parentName?`Parent: ${(item.row as any).parentName}`:item.organizationName}</em></span>
@@ -421,6 +425,7 @@ export default function Teacherstudents(){
         {shown.map(item=><tr key={asId(item.row.id)}><td><div className="ba-table-person"><Avatar name={value(item.row.fullName)} photo={photoFor(item.row)} primary="var(--ba-primary,#64748b)"/><div><strong>{item.row.fullName}</strong><span>{(item.row as any).address||""}</span></div></div></td><td>{(item.row as any).admissionNumber||"—"}</td><td>{item.className}</td><td>{item.organizationName}</td><td>{studentGender(item.row)||"—"}</td><td>{currentStudentAge(item.row)||"—"}</td><td>{(item.row as any).parentName||"—"}</td><td>{(item.row as any).parentPhone||"—"}</td><td>{item.enrollmentCount}</td><td><span className={`ba-chip ${statusTone(item.row)}`}>{studentStatus(item.row)}</span></td><td>{formatDate((item.row as any).updatedAt||(item.row as any).createdAt)}</td><td><div className="ba-table-actions"><button type="button" onClick={()=>startEdit(item)}>Edit</button></div></td></tr>)}
       </tbody></table>{!shown.length&&<div className="ba-empty-table">No student matches your filters.</div>}</div></section>}
       {!shown.length&&view==="cards"&&<section className="ba-state"><h2>No students found</h2><p>{!allowedClasses.size?"No class assignment is available on this device. Check the selected teacher workspace and synchronization.":"No assigned students match your current filters, or their enrollment records are not yet available on this device."}</p></section>}
+      </>}
     </>}
     {filterOpen&&<ScopedDialog type="sheet" primary={primary} onClose={()=>setFilterOpen(false)}><section className="ba-sheet small" role="dialog" aria-modal="true" aria-label="Student filters" onPointerDown={e=>e.stopPropagation()}><div className="ba-sheet-head"><div><h2>Filters</h2><p>Find students in your assigned classes.</p></div><button className="ba-modal-close" type="button" onClick={()=>setFilterOpen(false)} aria-label="Close filters">✕</button></div>
       <div className="ba-form two"><label><span>Search</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or admission number"/></label><label><span>Class</span><select value={filterClass} onChange={e=>setFilterClass(e.target.value)}><option value="all">All assigned classes</option>{classOptions.map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label><label><span>Gender</span><select value={filterGender} onChange={e=>setFilterGender(e.target.value)}><option value="all">All genders</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option></select></label></div>

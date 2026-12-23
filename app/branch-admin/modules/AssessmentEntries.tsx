@@ -798,40 +798,14 @@ export default function AssessmentEntries() {
   const classSubjectEntryViews = useMemo<ClassSubjectEntryView[]>(() => {
     return selectedClassSubjectOptions.map((option) => {
       const app = applicabilityMap.get(option.id) as any;
-      const optionItems = app?.assessmentStructureId
-        ? items.filter(
-            (row: any) =>
-              sameId(row.assessmentStructureId, app.assessmentStructureId) &&
-              isActiveRow(row),
-          )
-        : [];
+      const hierarchy = app?.assessmentStructureId ? items.filter((row: any) => sameId(row.assessmentStructureId, app.assessmentStructureId) && isActiveRow(row)) : [];
+      const optionItems = app?.assessmentStructureId ? projectAssessmentEntryColumns({items: hierarchy, structureId: idOf(app.assessmentStructureId), existingEntries: entries}).columns : [];
       const periodId = idOf((option.row as any).academicPeriodId) || cardRosterPeriodId;
-      const classId = idOf((option.row as any).classId);
-      const studentCount = periodId
-        ? activeEnrolledIds(
-            classId,
-            idOf((option.row as any).academicStructureId),
-            periodId,
-          ).size
-        : students.filter((student: any) =>
-            eligibleStudentIds.has(idOf(student.id)) &&
-            sameId(student.currentClassId, classId),
-          ).length;
-      const expected = studentCount * optionItems.length;
-      const entered = entries.filter((entry: any) => {
-        if (!sameId(entry.classSubjectId, option.id)) return false;
-        if (
-          !app ||
-          !sameId(entry.assessmentStructureId || "", app.assessmentStructureId)
-        )
-          return false;
-        return (
-          !entry.isDeleted &&
-          entry.score !== undefined &&
-          entry.score !== null &&
-          entry.score !== ""
-        );
-      }).length;
+      const studentIds = new Set(students.filter((student: any) => eligibleStudentIds.has(idOf(student.id)) && enrollments.some((row: any) => sameId(row.studentId, student.id) && sameId(row.classId, option.row.classId) && sameId(row.academicStructureId, option.row.academicStructureId) && (!periodId || sameId(row.academicPeriodId, periodId)) && row.status === "active" && row.active !== false && !row.isDeleted && (periodId || sameId(student.currentClassId, option.row.classId)))).map((student: any) => idOf(student.id)));
+      const studentCount = studentIds.size;
+      const itemIds = new Set(optionItems.map(column => column.itemId));
+      const expected = studentCount * itemIds.size;
+      const entered = new Set(entries.filter((entry: any) => !!app && sameId(entry.classSubjectId, option.id) && sameId(entry.classId, option.row.classId) && sameId(entry.subjectId, option.row.subjectId) && sameId(entry.academicStructureId || "", option.row.academicStructureId) && sameId(entry.academicPeriodId || "", idOf(option.row.academicPeriodId)) && sameId(entry.assessmentStructureId, app.assessmentStructureId) && (!app.gradingStructureId || sameId(entry.gradingStructureId, app.gradingStructureId)) && studentIds.has(idOf(entry.studentId)) && itemIds.has(idOf(entry.assessmentStructureItemId)) && !entry.isDeleted && entry.score !== undefined && entry.score !== null && entry.score !== "").map((entry: any) => scoreKey(idOf(entry.studentId), idOf(entry.assessmentStructureItemId)))).size;
       const completion = expected
         ? Math.round((Math.min(entered, expected) / expected) * 100)
         : 0;
@@ -1101,6 +1075,7 @@ export default function AssessmentEntries() {
 
     const nextScores: ScoreMap = {};
     relevantEntries.forEach((entry: any) => {
+      if (entry.score === null || entry.score === undefined || entry.score === "") return;
       nextScores[
         scoreKey(idOf(entry.studentId), idOf(entry.assessmentStructureItemId))
       ] = Number(entry.score || 0);

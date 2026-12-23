@@ -1216,6 +1216,7 @@ function createDummyStudentReportPreviewDataset(args: {
   return {
     generatedAt: "2026-07-07T12:00:00.000Z",
     header: {
+      branding: {schoolName, branchName, primaryColor: args.primaryColor || "#2f6fed", fontFamily: args.fontFamily, logo: args.logo, resolvedLogoUrl: args.logo, motto: "Excellence, Character and Service"},
       schoolName,
       branchName,
       primaryColor: args.primaryColor || "#2f6fed",

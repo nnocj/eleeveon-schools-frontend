@@ -434,7 +434,7 @@ export async function resolveMediaAssetUrl(asset: any): Promise<string> {
       asset.downloadUrl
   );
 
-  if (isProfilePhoto(asset)) {
+  if (isProfilePhoto(asset) || (["schools", "branches", "schoolBranchSettings"].includes(asset.ownerTable) && asset.fieldKey === "logo")) {
     const generation = getSessionGeneration();
     const local = await readDevicePhoto(asset).catch(() => "");
     if (!isSessionGenerationCurrent(generation) || asset.isDeleted || asset.active === false) return "";

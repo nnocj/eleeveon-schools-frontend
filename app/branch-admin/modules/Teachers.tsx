@@ -112,8 +112,8 @@ import {
   type MapLocationUpdateRequest,
 } from "../../components/maps";
 import { genericEntityToMarker, type MapMarker } from "../../lib/maps";
-type ManagementAction = "Access" | "Subjects" | "Class Teacher";
-const managementActions: ManagementAction[] = ["Access", "Subjects", "Class Teacher"];
+type ManagementAction = "Access" | "Subjects";
+const managementActions: ManagementAction[] = ["Access", "Subjects"];
 type ViewMode = "cards" | "table" | "map" | "summary";
 type ToastTone = "success" | "error" | "info";
 type TeacherRole = "teacher" | "head_teacher" | "lecturer" | "principal";
@@ -2048,7 +2048,6 @@ export default function TeachersPage() {
           openEdit={openEdit}
           remove={remove}
           toggleActive={toggleActive}
-          openManagement={openManagement}
         />
       )}
       {viewMode === "map" && (
@@ -2641,14 +2640,12 @@ function TableView({
   openEdit,
   remove,
   toggleActive,
-  openManagement,
 }: {
   rows: TeacherView[];
   onOpen: (item: TeacherView) => void;
   openEdit: (row: Teacher) => void;
   remove: (item: TeacherView) => void;
   toggleActive: (item: TeacherView) => void;
-  openManagement: (item: TeacherView, action: ManagementAction) => void;
 }) {
   return (
     <section className="ba-table-card">
@@ -2719,8 +2716,7 @@ function TableView({
                       >
                         ID Card
                       </button>
-                      {managementActions.map(action => <button key={action} type="button" onClick={() => openManagement(item, action)}>{action}</button>)}
-          <button type="button" onClick={() => openEdit(item.row)}>
+                      <button type="button" onClick={() => openEdit(item.row)}>
                         Edit
                       </button>
                       <button type="button" onClick={() => toggleActive(item)}>

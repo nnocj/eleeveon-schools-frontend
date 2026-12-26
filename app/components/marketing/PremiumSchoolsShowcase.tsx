@@ -16,7 +16,7 @@ function previewShade(color:string){
  const target=rgb(color.slice(1));
  return [...demoColours].sort((a,b)=>rgb(a).reduce((n,v,i)=>n+(v-target[i])**2,0)-rgb(b).reduce((n,v,i)=>n+(v-target[i])**2,0))[0];
 }
-const previewUrl=(id:string,color:string)=>"/marketing/protected-previews/"+id+"-"+previewShade(color)+".webp?v=8.1";
+const previewUrl=(id:string,color:string)=>"/marketing/protected-previews/"+id+"-"+previewShade(color)+".webp?v="+(showcasePreviews.some(item=>item.id===id)&&!id.startsWith("school_")&&!id.endsWith("-broadsheet")?"9.1":"8.1");
 function PreviewShade({color}:{color:string}){
  const shade=previewShade(color);return color.toLowerCase()==="#"+shade?null:<small className="ps-quiet" style={{display:"block",marginTop:5}}>Image preview uses the nearest prepared school shade (#{shade}).</small>;
 }

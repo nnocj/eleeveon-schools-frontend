@@ -5,6 +5,8 @@ import {db} from "../../../lib/db/db";
 import {useBranchWorkspaceScope} from "../../../hooks/useBranchWorkspaceScope";
 import {useActiveBranch} from "../../../context/active-branch-context";
 import {useDataRevision} from "../../../hooks/useDataRevision";
+import {useEntityMediaUrls} from "../../../hooks/useEntityMediaUrls";
+import {CertificateRecipientsDirectory,IssuedCertificatesDirectory,certificatePersonKey as personKey,type CertificatePerson as Person} from "./CertificateDirectory";
 import {useIdentityCardPresentation} from "../identity/identityCardPresentation";
 import {WorkspacePickerCard,WorkspacePickerEmpty,WorkspacePickerGrid,WorkspacePickerTrail} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 import {useRegisterBranchWorkspaceToolbar} from "../../../components/role-portals/shell/BranchWorkspaceToolbar";
@@ -16,7 +18,6 @@ import {validateCertificateDesign,type CertificateDesign} from "../../../lib/cer
 import {awardExample,certificatePreset,certificatePresetNames,type CertificatePresetName} from "../../../lib/certificates/certificate-presets";
 
 type Scope=CertificateScope&{accountId:string};
-type Person={id:string;name:string;type:"student"|"teacher";classId:string;className:string;number:string;status:string};
 type Group={id:string;name:string;kind:"class"|"teacher"|"guest";count:number};
 const message=(error:unknown)=>error instanceof Error?error.message:"Could not complete this action.";
 const catalogueMessage=(error:unknown)=>{
@@ -26,11 +27,9 @@ const catalogueMessage=(error:unknown)=>{
  if(status>=500)return "Could not load certificates from the server.";
  return detail;
 };
-const shortDate=(value:string)=>new Date(value.length===10?value+"T12:00:00Z":value).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
 function formatDateInput(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
 const subTabs=[["issued","Issued"],["issue","Issue Certificates"]] as const;
 const string=(v:unknown)=>String(v??"").trim();
-const personKey=(p:Person)=>p.type+":"+p.id;
 const hasLogo=(d:CertificateDesign)=>d.elements.some(e=>e.field==="School logo"&&!e.image);
 
 export default function CertificatesWorkspace({navigate}:{navigate:(key:string)=>void}){
@@ -65,7 +64,7 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
    if(!current)return;const cs=classRows.filter(scoped).map(r=>({id:string(r.id),name:string(r.name)}));const cm=new Map(cs.map(c=>[c.id,c.name]));
    const enrollment=new Map<string,string>();for(const e of enrollments.filter(scoped).filter(e=>e.status==="active").sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)))if(!enrollment.has(string(e.studentId)))enrollment.set(string(e.studentId),string(e.classId));
    setClasses(cs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})));
-   setPeople([...students.filter(scoped).filter(r=>string(r.fullName)).map(r=>{const classId=enrollment.get(string(r.id))||string(r.currentClassId);return {id:string(r.id),type:"student" as const,name:string(r.fullName),classId,className:cm.get(classId)||"Unassigned",number:string(r.admissionNumber),status:string(r.status)||"active"};}),...teachers.filter(scoped).filter(r=>string(r.fullName)).map(r=>({id:string(r.id),type:"teacher" as const,name:string(r.fullName),classId:"",className:"",number:"",status:string(r.active===false?"inactive":"active")}))].sort((a,b)=>a.name.localeCompare(b.name)));
+   setPeople([...students.filter(scoped).filter(r=>string(r.fullName)).map(r=>{const classId=enrollment.get(string(r.id))||string(r.currentClassId);return {id:string(r.id),type:"student" as const,name:string(r.fullName),classId,className:cm.get(classId)||"Unassigned",number:string(r.admissionNumber),status:string(r.status)||"active",photo:r.photo,photoMediaId:r.photoMediaId,updatedAt:r.updatedAt};}),...teachers.filter(scoped).filter(r=>string(r.fullName)).map(r=>({id:string(r.id),type:"teacher" as const,name:string(r.fullName),classId:"",className:"",number:"",status:string(r.active===false?"inactive":"active"),photo:r.photo,photoMediaId:r.photoMediaId,updatedAt:r.updatedAt}))].sort((a,b)=>a.name.localeCompare(b.name)));
   }).catch(e=>{if(current)setNotice(message(e));});return()=>{current=false;};
  },[accountId,schoolId,branchId,revision]);
  // Explicit workspace visit and filter/pagination only. No polling.
@@ -91,7 +90,21 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
 
  const groups:Group[]=useMemo(()=>{const result:Group[]=classes.map(c=>({...c,kind:"class",count:people.filter(p=>p.type==="student"&&p.classId===c.id).length}));const other=people.filter(p=>p.type==="student"&&!classes.some(c=>c.id===p.classId)).length;if(other)result.push({id:"unassigned",name:"Unassigned students",kind:"class",count:other});result.push({id:"teachers",name:"Teachers",kind:"teacher",count:people.filter(p=>p.type==="teacher").length},{id:"guests",name:"Other recipients",kind:"guest",count:0});return result;},[classes,people]);
  const groupPeople=useMemo(()=>group?people.filter(p=>group.kind==="teacher"?p.type==="teacher":group.kind==="class"&&p.type==="student"&&(group.id==="unassigned"?!classes.some(c=>c.id===p.classId):p.classId===group.id)):[],[people,group,classes]);
- const visiblePeople=groupPeople.filter(p=>[p.name,p.number,p.status].join(" ").toLowerCase().includes(peopleSearch.trim().toLowerCase()));
+ const visiblePeople=useMemo(()=>groupPeople.filter(p=>[p.name,p.number,p.status].join(" ").toLowerCase().includes(peopleSearch.trim().toLowerCase())),[groupPeople,peopleSearch]);
+ // Reuse the directory's offline-first photo resolver. Only resolve locally scoped
+ // recipients currently displayed; guests and missing profiles use initials.
+ const displayedPeople=useMemo(()=>{
+  if(view==="issue")return step==="people"?visiblePeople:[];
+  const keys=new Set(records.filter(r=>r.recipientId&&r.recipientType!=="guest").map(r=>r.recipientType+":"+r.recipientId));
+  return people.filter(p=>keys.has(personKey(p)));
+ },[view,step,visiblePeople,records,people]);
+ const displayedStudents=useMemo(()=>displayedPeople.filter(p=>p.type==="student"),[displayedPeople]);
+ const displayedTeachers=useMemo(()=>displayedPeople.filter(p=>p.type==="teacher"),[displayedPeople]);
+ const studentPhotos=useEntityMediaUrls({accountId,ownerTable:"students",rows:displayedStudents,fields:[{fieldKey:"photo",mediaIdKey:"photoMediaId"}]});
+ const teacherPhotos=useEntityMediaUrls({accountId,ownerTable:"teachers",rows:displayedTeachers,fields:[{fieldKey:"photo",mediaIdKey:"photoMediaId"}]});
+ const photoForPerson=(p:Person)=>(p.type==="student"?studentPhotos:teacherPhotos)[p.id]?.photo;
+ const displayedPersonKeys=useMemo(()=>new Set(displayedPeople.map(personKey)),[displayedPeople]);
+ const photoForRecord=(r:CertificateRecord)=>r.recipientId&&displayedPersonKeys.has(r.recipientType+":"+r.recipientId)?(r.recipientType==="student"?studentPhotos:teacherPhotos)[r.recipientId]?.photo:undefined;
  const selectedPeople=groupPeople.filter(p=>picked.includes(personKey(p)));
  const guests=Array.from(new Set(guestNames.split("\n").map(n=>n.trim()).filter(Boolean)));
  const recipients:CertificateRecipient[]=group?.kind==="guest"?guests.map(name=>({type:"guest",name})):selectedPeople.map(p=>({type:p.type,id:p.id}));
@@ -171,9 +184,6 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
   filter:openFilter,print:()=>{if(view==="issued")void openPrint(issuedSelected.map(r=>r.id));else setNotice("Issue the certificate before printing an official copy.");},more:()=>setPanel("more")
  });
  const selectRecord=(id:string,checked:boolean)=>setHistorySelection(s=>checked?[...new Set([...s,id])].slice(0,25):s.filter(x=>x!==id));
- const recordActions=(r:CertificateRecord)=><div className="cert-row-actions">{r.status==="active"&&<><button type="button" disabled={busy} onClick={()=>void openPrint([r.id])}>Preview</button><button type="button" onClick={()=>copyLink(r)}>Copy link</button><button type="button" onClick={()=>{setRevoking(r);setReason("");setPanel("revoke");}}>Revoke</button></>}<a href={r.verificationUrl} target="_blank" rel="noopener noreferrer">Verify</a></div>;
- const statusPill=(r:CertificateRecord)=><span className={"cert-status "+r.status}>{r.status==="active"?"Issued":"Revoked"}</span>;
- const selectionToggle=(p:Person)=><input type="checkbox" aria-label={"Select "+p.name} checked={picked.includes(personKey(p))} onChange={e=>togglePick(personKey(p),e.target.checked)}/>;
  return <section className="cert-workspace ba-reports-workspace">
   <style>{branchWorkspaceCss+css}</style>
   <nav className="ba-report-subtabs report-no-print" aria-label="Certificate views"><div className="ba-report-subtab-list">{subTabs.map(([id,label])=><button key={id} type="button" aria-pressed={view===id} className={view===id?"is-active":""} disabled={busy} onClick={()=>switchView(id)}>{label}</button>)}</div></nav>
@@ -182,8 +192,9 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
    {loading?<WorkspacePickerEmpty>Loading certificates…</WorkspacePickerEmpty>:historyError?<WorkspacePickerEmpty><div>{historyError}<div><button type="button" onClick={()=>setRefresh(x=>x+1)}>Retry</button></div></div></WorkspacePickerEmpty>:<>
    {(search||status!=="all"||historySelection.length>0)&&<WorkspacePickerTrail context={[search,status!=="all"?status:"",historySelection.length?historySelection.length+" selected":""].filter(Boolean).join(" · ")} onContext={openFilter}/>}
    {!records.length?<WorkspacePickerEmpty>{search||status!=="all"?"No matching certificates.":"No certificates issued yet. Use + to issue."}</WorkspacePickerEmpty>:<>
-    <div className="cert-table-wrap"><table className="cert-table"><thead><tr><th><input type="checkbox" aria-label="Select first 25 active certificates" checked={records.some(r=>r.status==="active")&&records.filter(r=>r.status==="active").slice(0,25).every(r=>historySelection.includes(r.id))} onChange={e=>setHistorySelection(e.target.checked?records.filter(r=>r.status==="active").slice(0,25).map(r=>r.id):[])}/></th><th>Recipient</th><th>Certificate</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>{records.map(r=><tr key={r.id}><td><input type="checkbox" disabled={r.status!=="active"} aria-label={"Select "+r.recipientName} checked={historySelection.includes(r.id)} onChange={e=>selectRecord(r.id,e.target.checked)}/></td><td><strong>{r.recipientName}</strong><small>{[r.className,r.admissionNumber].filter(Boolean).join(" · ")||r.recipientType}</small></td><td><strong>{r.batch.templateName}</strong><small>{r.certificateNumber}</small></td><td>{shortDate(r.batch.awardDate)}</td><td>{statusPill(r)}</td><td>{recordActions(r)}</td></tr>)}</tbody></table></div>
-    <div className="cert-cards">{records.map(r=><article className="cert-record" key={r.id}><div className="cert-card-head"><input type="checkbox" disabled={r.status!=="active"} aria-label={"Select "+r.recipientName} checked={historySelection.includes(r.id)} onChange={e=>selectRecord(r.id,e.target.checked)}/><div><strong>{r.recipientName}</strong><small>{r.batch.templateName} · {shortDate(r.batch.awardDate)}</small><small>{r.certificateNumber}</small></div>{statusPill(r)}</div>{recordActions(r)}</article>)}</div>
+    <IssuedCertificatesDirectory records={records} selected={historySelection} photoFor={photoForRecord} busy={busy}
+     onToggle={selectRecord} onSelectVisible={checked=>setHistorySelection(checked?records.filter(r=>r.status==="active").slice(0,25).map(r=>r.id):[])}
+     onPreview={r=>void openPrint([r.id])} onCopy={copyLink} onRevoke={r=>{setRevoking(r);setReason("");setPanel("revoke");}}/>
     {(page>0||hasMore)&&<div className="cert-pagination"><button type="button" disabled={!page} onClick={()=>setPage(n=>n-1)}>← Previous</button><span>Page {page+1}</span><button type="button" disabled={!hasMore} onClick={()=>setPage(n=>n+1)}>Next →</button></div>}
    </>}</>}
   </>:!group?<WorkspacePickerGrid label="Certificate recipients">{groups.map(g=><WorkspacePickerCard key={g.id} kind={g.kind==="class"?"class":"setup"} icon={g.kind==="teacher"?"👩‍🏫":g.kind==="guest"?"👤":undefined} title={g.name} detail={g.kind==="guest"?"Enter recipient names":`${g.count} ${g.kind==="teacher"?"teacher(s)":"student(s)"}`} onOpen={()=>openGroup(g)}/>)}</WorkspacePickerGrid>:<>
@@ -197,8 +208,7 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
     {group.kind==="guest"?<div className="cert-form"><label>Recipient names (one per line)<textarea rows={6} value={guestNames} onChange={e=>setGuestNames(e.target.value)} placeholder="Enter names"/></label></div>:<>
 
      {!visiblePeople.length?<WorkspacePickerEmpty>No recipients found.</WorkspacePickerEmpty>:<>
-      <div className="cert-table-wrap"><table className="cert-table"><thead><tr><th>Select</th><th>Name</th><th>{group.kind==="teacher"?"Status":"Admission number"}</th><th>Class / status</th></tr></thead><tbody>{visiblePeople.map(p=><tr key={personKey(p)}><td>{selectionToggle(p)}</td><td><strong>{p.name}</strong></td><td>{p.number||"—"}</td><td>{[p.className,p.status].filter(Boolean).join(" · ")}</td></tr>)}</tbody></table></div>
-      <div className="cert-cards">{visiblePeople.map(p=><label className="cert-record cert-card-head" key={personKey(p)}>{selectionToggle(p)}<div><strong>{p.name}</strong><small>{[p.number,p.className,p.status].filter(Boolean).join(" · ")}</small></div></label>)}</div>
+      <CertificateRecipientsDirectory people={visiblePeople} teacherGroup={group.kind==="teacher"} selected={picked} photoFor={photoForPerson} onToggle={togglePick}/>
      </>}
     </>}
    </>:<>
@@ -224,14 +234,12 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
 const css=`
 .cert-workspace,.cert-dialog{--cert-text:var(--ba-text,var(--text,#182235));--cert-muted:var(--ba-muted,var(--muted,#64748b));--cert-card:var(--ba-card,var(--card-bg,var(--surface,#fff)));--cert-line:var(--ba-border,var(--border,#ccd2d9));--cert-primary:var(--ba-primary,var(--primary-color,#8a38cb));color:var(--cert-text);font-family:inherit;min-width:0}
 .cert-workspace .ba-report-subtabs{margin-bottom:10px}.cert-workspace .ba-report-subtabs button[aria-pressed=true]{background:color-mix(in srgb,var(--cert-primary) 10%,var(--cert-card));border:1px solid color-mix(in srgb,var(--cert-primary) 42%,var(--cert-line));color:var(--cert-primary);font-weight:750}
-.cert-workspace button:not(.workspace-picker-card):not(.workspace-picker-pill),.cert-dialog button,.cert-row-actions a{font:inherit;font-size:12px;font-weight:650;border:1px solid var(--cert-line);background:var(--cert-card);color:var(--cert-text);border-radius:7px;padding:7px 10px;min-height:30px;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.cert-workspace button:not(.workspace-picker-card):not(.workspace-picker-pill):not(.cert-directory *),.cert-dialog button{font:inherit;font-size:12px;font-weight:650;border:1px solid var(--cert-line);background:var(--cert-card);color:var(--cert-text);border-radius:7px;padding:7px 10px;min-height:30px;cursor:pointer;text-decoration:none;box-sizing:border-box}
 .cert-workspace button:disabled,.cert-dialog button:disabled{opacity:.5;cursor:not-allowed}.cert-workspace button.cert-primary,.cert-dialog button.cert-primary{background:var(--cert-primary);color:var(--ba-primary-text,#fff);border-color:var(--cert-primary);font-weight:750}.cert-dialog button.cert-danger{color:#b91c1c;border-color:#b91c1c}
-.cert-table-wrap{overflow-x:auto;border:1px solid var(--cert-line);border-radius:9px;background:var(--cert-card);width:100%;box-sizing:border-box}.cert-table{border-collapse:collapse;width:100%;font-size:12px;text-align:left}.cert-table th,.cert-table td{padding:10px 9px;vertical-align:middle;border-bottom:1px solid var(--cert-line);white-space:normal}.cert-table th{font-size:11px;font-weight:800;background:color-mix(in srgb,var(--cert-card) 94%,var(--cert-text) 6%)}.cert-table tr:last-child td{border:0}.cert-table td strong,.cert-table td small,.cert-record small{display:block;overflow-wrap:anywhere}.cert-table small,.cert-record small{font-size:11px;color:var(--cert-muted);margin-top:3px}
-.cert-row-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.cert-row-actions button,.cert-row-actions a{padding:4px 8px!important;min-height:28px!important;font-size:11px!important}.cert-status{display:inline-flex;align-items:center;font-size:11px;font-weight:750;white-space:nowrap;padding:4px 8px;border-radius:999px;background:color-mix(in srgb,#16a34a 11%,var(--cert-card));color:var(--cert-text)}.cert-status.revoked{background:color-mix(in srgb,#dc2626 12%,var(--cert-card))}
-.cert-cards{display:none}.cert-record{border:1px solid var(--cert-line);border-radius:10px;padding:12px;background:color-mix(in srgb,var(--cert-card) 96%,var(--cert-text) 4%);min-width:0;font-size:12px}.cert-card-head{display:flex;align-items:center;gap:9px;min-width:0}.cert-card-head>div{min-width:0;flex:1;overflow-wrap:anywhere}.cert-record .cert-row-actions{margin-top:9px}
+.cert-record{border:1px solid var(--cert-line);border-radius:10px;padding:12px;background:color-mix(in srgb,var(--cert-card) 96%,var(--cert-text) 4%);min-width:0;font-size:12px}.cert-record small{display:block;overflow-wrap:anywhere;font-size:11px;color:var(--cert-muted);margin-top:3px}
 .cert-workspace .workspace-picker-trail{max-width:none}.cert-trail-actions{margin-inline-start:auto;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;min-width:0}.cert-workspace button.cert-config-toggle{display:none}
 .cert-selection,.cert-pagination,.cert-bottom{display:flex;gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:8px 0}.cert-selection{justify-content:flex-start}.cert-pagination{font-size:12px;color:var(--cert-muted)}
 .cert-form{min-width:0;display:grid;gap:10px;align-content:start;border:1px solid var(--cert-line);border-radius:10px;background:var(--cert-card);padding:12px;font-size:12px}.cert-form label{display:grid;gap:5px;font-weight:700}.cert-form label.cert-check{display:flex;align-items:flex-start;gap:7px;font-weight:500}.cert-form input:not([type=checkbox]),.cert-form select,.cert-form textarea{width:100%;box-sizing:border-box;min-height:34px;min-width:0;border:1px solid var(--cert-line);border-radius:7px;background:var(--input-bg,var(--cert-card));color:var(--cert-text);font:inherit;font-weight:500;padding:8px}.cert-form textarea{resize:vertical}.cert-form small{font-size:11px;font-weight:400;color:var(--cert-muted);line-height:1.4}.cert-compose{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:12px;align-items:start}.cert-paper-preview{padding:8px;background:color-mix(in srgb,var(--cert-card) 92%,var(--cert-text) 8%);border-radius:9px;border:1px solid var(--cert-line);min-width:0}
 .cert-notice{padding:8px 10px;border:1px solid var(--cert-line);border-radius:8px;background:var(--cert-card);font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:7px;overflow-wrap:anywhere;margin-bottom:8px}.cert-dialog{padding:12px;box-sizing:border-box}.cert-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;gap:10px;font-size:14px}.cert-preview-pages{display:grid;gap:12px;padding:5px;background:color-mix(in srgb,var(--cert-card) 88%,var(--cert-text) 12%)}.cert-dialog .cert-bottom{position:sticky;bottom:0;background:var(--cert-card)}
-@media(max-width:759px),(max-width:900px) and (any-pointer:coarse){.cert-compose{grid-template-columns:minmax(0,1fr)}.cert-workspace button.cert-config-toggle{display:inline-flex;align-items:center;gap:4px}.cert-compose[data-settings-open=false] .cert-compose-settings{display:none}.cert-trail-actions{flex:1 0 100%;justify-content:flex-end}.cert-trail-actions button{font-size:11px!important;padding:5px 7px!important}.cert-table-wrap{display:none}.cert-cards{display:grid;gap:8px}.cert-record{padding:11px}.cert-bottom button{min-height:36px}.cert-form input,.cert-form select,.cert-form textarea{font-size:16px}}
+@media(max-width:759px),(max-width:900px) and (any-pointer:coarse){.cert-compose{grid-template-columns:minmax(0,1fr)}.cert-workspace button.cert-config-toggle{display:inline-flex;align-items:center;gap:4px}.cert-compose[data-settings-open=false] .cert-compose-settings{display:none}.cert-trail-actions{flex:1 0 100%;justify-content:flex-end}.cert-trail-actions button{font-size:11px!important;padding:5px 7px!important}.cert-record{padding:11px}.cert-bottom button{min-height:36px}.cert-form input,.cert-form select,.cert-form textarea{font-size:16px}}
 `;

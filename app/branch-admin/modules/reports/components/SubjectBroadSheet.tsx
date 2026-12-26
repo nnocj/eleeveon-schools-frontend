@@ -36,6 +36,8 @@ import type {
   ReportHeaderData,
 } from "../engine/report-types";
 
+import { resolveBroadsheetTemplateSettings } from "../broadsheet-templates";
+
 import type {
   BroadsheetTemplateDefinition,
   BroadsheetTemplateRecord,
@@ -95,5 +97,5 @@ export default function SubjectBroadSheet({
     />
   );
   if (!broadsheet) return original;
-  return <AcademicDesignPreview kind="Subject broadsheet" classId={broadsheet.classId} data={subjectAcademicData(broadsheet,header,settings||{},generatedAt)} pageBreakAfter={pageBreakAfter}>{original}</AcademicDesignPreview>;
+  return <AcademicDesignPreview kind="Subject broadsheet" classId={broadsheet.classId} data={subjectAcademicData(broadsheet,header,{...settings,showBroadsheetWatermark:resolveBroadsheetTemplateSettings({kind:"subject",settings,template}).showBroadsheetWatermark},generatedAt,showWatermark)} pageBreakAfter={pageBreakAfter}>{original}</AcademicDesignPreview>;
 }

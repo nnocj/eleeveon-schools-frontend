@@ -1,6 +1,6 @@
 "use client";
 
-import React,{createContext,useContext,useMemo,useState,type ReactNode} from "react";
+import React,{createContext,useContext,useMemo,useState,useEffect,type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import type {PaperViewMode} from "../../../lib/documents/paper-view";
 import type {PageLayout} from "../../../lib/documents/page-layout";
@@ -23,9 +23,10 @@ export function AuthoringRibbonProvider({children,initial="home",suspended=false
  return <RibbonContext.Provider value={context}>{children}</RibbonContext.Provider>;
 }
 function contentLabel(kind:DocumentKind){return kind==="lesson_note"?"Lesson":kind==="material"?"Materials":"Questions";}
-export function AuthoringRibbon({kind,disabled=false,reviewing=false}:{kind:DocumentKind;disabled?:boolean;reviewing?:boolean}){
+export function AuthoringRibbon({kind,disabled=false,reviewing=false,collapseOnMobile=false}:{kind:DocumentKind;disabled?:boolean;reviewing?:boolean;collapseOnMobile?:boolean}){
  const context=useAuthoringRibbon();
  const [collapsed,setCollapsed]=useState(false);
+ useEffect(()=>{if(collapseOnMobile&&window.matchMedia("(max-width: 759px), (max-width: 900px) and (any-pointer: coarse)").matches)setCollapsed(true);},[]);
  if(!context)return null;
  const labels:Record<AuthoringTab,string>={file:"File",home:"Home",insert:"Insert",layout:"Layout",content:contentLabel(kind),review:"Review",view:"View"};
  return <div className="author-ribbon" data-collapsed={collapsed}>

@@ -156,7 +156,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  function beginEdit(next:Edit,key:string,expectedUpdatedAt?:number){
   const base=editFingerprint(next),session:DraftSession={key,base,wrote:expectedUpdatedAt!==undefined,expectedUpdatedAt,lastSaved:expectedUpdatedAt!==undefined?base:undefined,forceWrite:expectedUpdatedAt===undefined&&(key.startsWith("copy:")||key.startsWith("recovered:"))};
   const first={...next,draftKey:key,draftSession:session};
-  rememberCatalogue();setPropertiesOpen(key.startsWith("copy:")||key.startsWith("recovered:")||!group);setExportsOpen(false);setLayoutOpen(false);editRef.current=first;
+  rememberCatalogue();setPropertiesOpen(key.startsWith("copy:")||key.startsWith("recovered:")||(!group&&next.group.kind==="material"));setExportsOpen(false);setLayoutOpen(false);editRef.current=first;
   setPasteReviewOpen(false);setDraftCloseFailed(false);setDraftNotice("");setDraftReady("");setRecovery(undefined);setEdit(first);setModal("edit");setMessage("");
  }
  useEffect(()=>{
@@ -260,7 +260,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
    fields.richContent=richFromPlain("");
    fields.pageLayout={...DEFAULT_PAGE_LAYOUT};
   }
-  beginEdit({group:g,fields},"new:"+groupKey(g));
+  // A deliberate Add always starts a new sheet; previous drafts remain in Drafts.
+  beginEdit({group:g,fields},"new:"+groupKey(g)+":"+crypto.randomUUID());
  }
  function open(record:SchoolDocument){if(!canCreateDocument(scope,record,relations))return;beginEdit({group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:{...documentFields(record),...(record.kind==="material"&&!record.materialInfo?{materialInfo:emptyMaterialInfo()}:{})},existing:record},"edit:"+record.id);}
  function openExport(record:SchoolDocument){if(record.isDeleted||!canCreateDocument(scope,record,relations))return;rememberCatalogue();previewGeneration.current++;setMediaPreview(null);setEdit({group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:documentFields(record),existing:record});setModal("export");setMessage("");}
@@ -494,7 +495,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
       <small className="docs-editor-status" role="status">{saving?"Saving…":closing?"Preserving draft…":draftNotice||"Local authoring"}</small>
       <button type="submit" className="docs-primary" disabled={saving||closing||fileBusy||pasteReviewOpen}>{saving?"Saving…":"Save"}</button>
      </div>
-     <AuthoringRibbon kind={edit.group.kind} disabled={saving||closing||fileBusy}/>
+     <AuthoringRibbon kind={edit.group.kind} disabled={saving||closing||fileBusy} collapseOnMobile={!edit.fields.questionSet&&!edit.fields.lessonPlan&&edit.group.kind!=="material"}/>
      <RibbonSlot tab="file" label="Document">
       <button type="button" aria-expanded={propertiesOpen} aria-controls="docs-editor-properties" disabled={pasteReviewOpen} onClick={()=>toggleEditorPanel("details")}>Details</button>
       {edit.existing&&<button type="button" disabled={pasteReviewOpen||saving||closing||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}

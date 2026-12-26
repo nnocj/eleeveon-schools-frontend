@@ -20,6 +20,7 @@
  */
 
 import React, { useEffect, useMemo } from "react";
+import { reportClassSubjects } from "../engine/report-class-subjects";
 
 import type {
   AcademicPeriod,
@@ -195,27 +196,7 @@ export default function ReportFilters({
   }, [classes, filters.branchId]);
 
   const availableClassSubjects = useMemo(() => {
-    return classSubjects
-      .filter((item) => {
-        if (item.isDeleted) return false;
-        if (item.active === false) return false;
-        if (effectiveBranchId && item.branchId !== effectiveBranchId)
-          return false;
-        if (filters.classId && item.classId !== filters.classId) return false;
-        if (
-          filters.academicStructureId &&
-          item.academicStructureId !== filters.academicStructureId
-        ) {
-          return false;
-        }
-        if (
-          filters.academicPeriodId &&
-          item.academicPeriodId !== filters.academicPeriodId
-        ) {
-          return false;
-        }
-        return true;
-      })
+    return reportClassSubjects(classSubjects,{branchId:effectiveBranchId,classId:filters.classId,academicStructureId:filters.academicStructureId,academicPeriodId:filters.academicPeriodId})
       .sort((a, b) => {
         const subjectA = a.name || subjectMap.get(a.subjectId)?.name || "";
         const subjectB = b.name || subjectMap.get(b.subjectId)?.name || "";

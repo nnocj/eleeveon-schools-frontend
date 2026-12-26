@@ -22,6 +22,8 @@ import type {
   ReportHeaderData,
 } from "../engine/report-types";
 
+import { resolveBroadsheetTemplateSettings } from "../broadsheet-templates";
+
 import type {
   BroadsheetTemplateDefinition,
   BroadsheetTemplateRecord,
@@ -81,5 +83,5 @@ export default function ClassBroadSheet({
     />
   );
   if (!broadsheet) return original;
-  return <AcademicDesignPreview kind="Class broadsheet" classId={broadsheet.classId} data={classAcademicData(broadsheet,header,settings||{},generatedAt)} pageBreakAfter={pageBreakAfter}>{original}</AcademicDesignPreview>;
+  return <AcademicDesignPreview kind="Class broadsheet" classId={broadsheet.classId} data={classAcademicData(broadsheet,header,{...settings,showBroadsheetWatermark:resolveBroadsheetTemplateSettings({kind:"class",settings,template}).showBroadsheetWatermark},generatedAt,showWatermark)} pageBreakAfter={pageBreakAfter}>{original}</AcademicDesignPreview>;
 }

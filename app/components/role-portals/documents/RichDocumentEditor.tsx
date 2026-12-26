@@ -22,6 +22,7 @@ import {paragraphFlow,flowPoint,flowLocalRange,flowTextDiff,replaceFlowText,comm
 import {DEFAULT_PAGE_LAYOUT,columnsFit} from "../../../lib/documents/page-layout";
 import {checkSectionBreak,insertDocumentBreak} from "../../../lib/documents/page-break-edit";
 import type {RichLayoutBreak} from "../../../lib/documents/rich-document";
+import {blockLength,wholeDocumentSelection,objectSelection,selectedDocumentText,replaceDocumentSelection,nativeDocumentSelection,type DocumentSelection} from "../../../lib/documents/rich-document-selection";
 import {importRichIllustration} from "../../../lib/documents/rich-image";
 
 type Props={plainPaper?:boolean;title:string;body:string;content?:RichDocument;bodyLabel:string;onTitleChange:(value:string)=>void;onContentChange:(value:RichDocument)=>boolean|void;reuseContext?:ReuseContext;wakEnabled?:boolean;onWakToggle?:(value:boolean)=>void;fragment?:boolean;embedded?:boolean;externalTitleHost?:HTMLElement|null;focusRequest?:(PromptFocus & {serial:number})};
@@ -42,6 +43,8 @@ function StyledRun({text,marks,format}:RichRun){
 }
 export default function RichDocumentEditor({plainPaper=false,title,body,content,bodyLabel,onTitleChange,onContentChange,wakEnabled,onWakToggle,reuseContext,fragment=false,embedded=false,externalTitleHost,focusRequest}:Props){
  const ribbon=useAuthoringRibbon();
+ const pageRef=useRef<HTMLDivElement>(null);
+ const [pageSelection,setPageSelection]=useState<"all"|string|null>(null);
  const [previewOpen,setPreviewOpen]=useState(false),[standardInput,setStandardInput]=useState(false),[ownTitleHost,setTitleHost]=useState<HTMLDivElement|null>(null);
  const titleHost=embedded?externalTitleHost:ownTitleHost;
  const [localWak,setLocalWak]=useState(false);
@@ -81,6 +84,7 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
  const currentFormat=block.type==="text"?(typingFormat??runFormatAt(block.runs,localOffset)):{};
  const matches=useMemo(()=>findOpen?findRichText(initial,query,matchCase):[],[initial,query,matchCase,findOpen]);
  function choose(t:Target){
+  setPageSelection(null);
   const f=pageMode&&!standardInput?paragraphFlow(documentRef.current,t.id):undefined;
   const range=f?flowLocalRange(f,t.id,{start:0,end:0}):{start:0,end:0};
   setPreviewOpen(false);setTarget(f?{id:f.id}:t);setTyping(undefined);setTypingFormat(undefined);setSelection(range);
@@ -102,6 +106,7 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
   focusRaw(f?{id:f.id}:t,f?flowLocalRange(f,t.id,range):range,nextTyping);
  }
  function focusRaw(t:Target,range:ParagraphRange,nextTyping?:ParagraphTyping){
+  setPageSelection(null);
   setPreviewOpen(false);setTarget(t);setSelection(range);
   setTyping(nextTyping?.marks?[...nextTyping.marks]:undefined);setTypingFormat(nextTyping?.format);
   setPick({serial:++serial.current,start:range.start,end:range.end});
@@ -116,6 +121,71 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
    documentRef.current=normalized;setRevision(v=>v+1);setMessage("");return true;
   }catch(e){setMessage(e instanceof Error?e.message:"Could not change document.");return false;}
  }
+ function pageRange():DocumentSelection|null{
+  const doc=documentRef.current;
+  if(pageSelection==="all")return wholeDocumentSelection(doc);
+  if(pageSelection&&doc.blocks.some(b=>b.id===pageSelection&&b.type!=="text"))return objectSelection(pageSelection);
+  return pageRef.current?nativeDocumentSelection(pageRef.current,doc):null;
+ }
+ function replacePageRange(range:DocumentSelection,text=""){
+  try{
+   const result=replaceDocumentSelection(documentRef.current,range,text,newId);
+   if(!commit(result.document))return false;
+   pageRef.current?.ownerDocument.getSelection()?.removeAllRanges();
+   setPageSelection(null);focusSnapshot({id:result.caret.id},{start:result.caret.offset,end:result.caret.offset});
+   return true;
+  }catch(e){setMessage(e instanceof Error?e.message:"Could not edit selected content.");return false;}
+ }
+ function selectAllPage(){
+  setPageSelection("all");pageRef.current?.focus({preventScroll:true});
+ }
+ function selectObject(id:string){
+  setPageSelection(id);pageRef.current?.ownerDocument.getSelection()?.removeAllRanges();pageRef.current?.focus({preventScroll:true});
+ }
+ function paperKey(e:React.KeyboardEvent<HTMLDivElement>){
+  if(e.defaultPrevented||e.nativeEvent.isComposing||e.getModifierState("AltGraph")||previewOpen||e.target instanceof HTMLElement&&e.target.closest("fieldset:disabled"))return;
+  const targetElement=e.target as HTMLElement;
+  // Title and object cell/caption inputs keep their native local selection.
+  const localInput=!!targetElement.closest("input,select,textarea")&&!(block.type==="text"&&targetElement.closest(".wak-paper-body-field"));
+  if(localInput&&!pageSelection)return;
+  const key=e.key.toLowerCase(),command=(e.ctrlKey||e.metaKey)&&!e.altKey;
+  if(command&&key==="a"){
+   // A single continuous text surface already handles native Select All.
+   if(!pageSelection&&flow&&flow.entries.length===documentRef.current.blocks.length&&targetElement.closest(".wak-rich-body"))return;
+   e.preventDefault();e.stopPropagation();selectAllPage();return;
+  }
+  const range=pageRange();
+  if(command&&(key==="z"||key==="y")&&(range||targetElement===pageRef.current)){
+   e.preventDefault();e.stopPropagation();setPageSelection(null);undo(key==="y"||e.shiftKey);return;
+  }
+  if(!range)return;
+  if(key==="escape"){e.preventDefault();setPageSelection(null);pageRef.current?.ownerDocument.getSelection()?.removeAllRanges();return;}
+  if(key==="backspace"||key==="delete"||(!command&&!e.altKey&&(e.key.length===1||key==="enter"))){
+   e.preventDefault();e.stopPropagation();
+   replacePageRange(range,key==="backspace"||key==="delete"?"":key==="enter"?"\n":e.key);
+  }
+ }
+ function pageClipboard(e:React.ClipboardEvent<HTMLDivElement>,operation:"copy"|"cut"|"paste"){
+  const range=pageRange();if(!range||previewOpen||e.target instanceof HTMLElement&&e.target.closest("fieldset:disabled"))return;
+  e.preventDefault();e.stopPropagation();
+  if(operation==="paste"){replacePageRange(range,e.clipboardData.getData("text/plain"));return;}
+  e.clipboardData.setData("text/plain",selectedDocumentText(documentRef.current,range));
+  if(operation==="cut")replacePageRange(range);
+ }
+ // Mobile keyboards emit beforeinput for Delete/Backspace without a
+ // physical keydown. Handle whole-paper/object ranges before WAK's local edit.
+ useEffect(()=>{
+  const surface=pageRef.current;if(!surface)return;
+  const handle=(event:InputEvent)=>{
+   if(event.isComposing||previewOpen||surface.closest("fieldset:disabled"))return;
+   const range=pageRange();if(!range)return;
+   if(event.inputType.startsWith("delete")||event.inputType==="insertText"||event.inputType==="insertParagraph"){
+    event.preventDefault();event.stopImmediatePropagation();
+    replacePageRange(range,event.inputType.startsWith("delete")?"":event.inputType==="insertParagraph"?"\n":event.data??"");
+   }
+  };
+  surface.addEventListener("beforeinput",handle,true);return()=>surface.removeEventListener("beforeinput",handle,true);
+ });
  function updateBlock(id:string,fn:(b:RichBlock)=>RichBlock,beforeRange?:ParagraphRange){const doc=documentRef.current;return commit({...doc,blocks:doc.blocks.map(b=>b.id===id?fn(b):b)},true,beforeRange);}
  function addBlock(b:RichBlock){
   const doc=documentRef.current,index=doc.blocks.findIndex(x=>x.id===block.id),next={...doc,blocks:[...doc.blocks.slice(0,index+1),b,...doc.blocks.slice(index+1)]};
@@ -223,6 +293,16 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
  function paragraphCommand(command:ParagraphCommand,range:ParagraphRange=selectionRef.current){
   if(block.type!=="text")return false;
   try{
+   if(command==="backspace"||command==="delete"){
+    const selected=pageRange();if(selected){replacePageRange(selected);return true;}
+    if(range.start===range.end){
+     const doc=documentRef.current,index=doc.blocks.findIndex(b=>b.id===block.id);
+     const first=flow?.firstIndex??index,last=flow?.lastIndex??index;
+     const adjacent=command==="backspace"&&range.start===0?doc.blocks[first-1]:
+       command==="delete"&&range.end===(flow?.text.length??blockLength(block))?doc.blocks[last+1]:undefined;
+     if(adjacent&&adjacent.type!=="text"){replacePageRange(objectSelection(adjacent.id));return true;}
+    }
+   }
    const opts={automaticLists,typing:{marks:typing,format:typingFormat}};
    const result=flow?commandFlow(documentRef.current,flow,range,command,newId,opts):editRichParagraph(documentRef.current,effective.id,range,command,newId,opts);
    if(!result)return false;
@@ -368,6 +448,7 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
    <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" style={{display:"none"}} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void importImage(file);}}/>
   </div></RibbonSlot>
   {reuseContext&&<RibbonSlot tab="insert" label="Reuse"><button type="button" aria-expanded={reuseOpen} onClick={()=>setReuseOpen(v=>!v)}>Insert saved content</button></RibbonSlot>}
+  {pageMode&&!previewOpen&&<RibbonSlot tab="home" label="Selection"><button type="button" onPointerDown={e=>e.preventDefault()} onClick={selectAllPage}>Select all</button><button type="button" onPointerDown={e=>e.preventDefault()} onClick={()=>{const selected=pageRange();if(selected)replacePageRange(selected);else if(block.type!=="text")replacePageRange(objectSelection(block.id));else if(selectionRef.current.start!==selectionRef.current.end)editText(value.slice(0,selectionRef.current.start)+value.slice(selectionRef.current.end),selectionRef.current);}}>Delete selection</button></RibbonSlot>}
   {block.type==="text"&&!previewOpen&&<RibbonSlot tab="home" label="Clipboard"><button type="button" aria-label="Cut selected text" disabled={selection.start===selection.end} onPointerDown={e=>e.preventDefault()} onClick={()=>void clipboard("cut")}>Cut</button><button type="button" aria-label="Copy selected text" disabled={selection.start===selection.end} onPointerDown={e=>e.preventDefault()} onClick={()=>void clipboard("copy")}>Copy</button><button type="button" aria-label="Paste plain text" onPointerDown={e=>e.preventDefault()} onClick={()=>void clipboard("paste")}>Paste</button></RibbonSlot>}
   <RibbonSlot tab="home" label="Editing"><div className="rich-toolbar">   <button type="button" aria-label="Undo document change" disabled={!history.current.undo.length} onClick={()=>undo()}>↶</button>
    <button type="button" aria-label="Redo document change" disabled={!history.current.redo.length} onClick={()=>undo(true)}>↷</button>
@@ -391,9 +472,13 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
    {message&&<small role="status">{message}</small>}<button type="button" onClick={()=>setFindOpen(false)}>Close</button>
   </section></AuthoringDialog>}
   {message&&!findOpen&&<div className="rich-status" role="status">{message}</div>}
-  {wrapPaper(<div className={"rich-layout"+(pageMode?" rich-paper-surface"+(fragment?" rich-paper-fragment":"")+(embedded?" rich-embedded":"")+(plainPaper?" rich-plain-paper":""):"")}>
+  {wrapPaper(<div ref={pageRef} tabIndex={pageMode?-1:undefined} data-document-selected={pageSelection==="all"?"true":undefined}
+    className={"rich-layout"+(pageMode?" rich-paper-surface"+(fragment?" rich-paper-fragment":"")+(embedded?" rich-embedded":"")+(plainPaper?" rich-plain-paper":""):"")}
+    onKeyDownCapture={paperKey} onCopyCapture={e=>pageClipboard(e,"copy")} onCutCapture={e=>pageClipboard(e,"cut")} onPasteCapture={e=>pageClipboard(e,"paste")}
+    onPointerDownCapture={e=>{if(!(e.target as HTMLElement).closest("[data-paper-selection-action]"))setPageSelection(null);}}>
+   {pageSelection==="all"&&<div className="rich-selection-actions" data-paper-selection-action="true" style={{order:0}}><button type="button" onPointerDown={e=>e.preventDefault()} onClick={()=>replacePageRange(wholeDocumentSelection(documentRef.current))}>Delete selected content</button><button type="button" onClick={()=>setPageSelection(null)}>Cancel</button></div>}
    {pageMode&&!embedded&&<>{!plainPaper&&<div className="rich-paper-title" ref={setTitleHost}/>}{ribbon?.paperWatermark&&<img className="rich-paper-watermark" alt="" aria-hidden="true" src={ribbon.paperWatermark}/>}</>}
-   <div className={"rich-controls"+(pageMode?" rich-paper-active":"")+(flow?.lastIndex===initial.blocks.length-1?" rich-flow-end":"")} style={pageMode?{order:((flow?.firstIndex??activeIndex)+1)*2+(inlineObjectPreview?1:0),display:previewOpen?"none":undefined}:undefined}>
+   <div data-rich-model-id={pageMode&&block.type==="text"&&!flow?block.id:undefined} className={"rich-controls"+(pageMode?" rich-paper-active":"")+(flow?.lastIndex===initial.blocks.length-1?" rich-flow-end":"")} style={pageMode?{order:((flow?.firstIndex??activeIndex)+1)*2+(inlineObjectPreview?1:0),display:previewOpen?"none":undefined}:undefined}>
     {ribbon&&initial.blocks.length>1&&<RibbonSlot tab="home" label="Go to block"><label className="rich-block-picker">Content block<select value={block.id} onChange={e=>{const next=initial.blocks.find(b=>b.id===e.target.value);if(next)choose(initialTarget(next));}}>{initial.blocks.map((b,i)=><option key={b.id} value={b.id}>{i+1}. {b.type==="text"?richRunText(b.runs).trim().slice(0,44)||"Text":b.type.replace("_"," ")}</option>)}</select></label></RibbonSlot>}
     <RibbonSlot tab="home" label="Content blocks">    <div className="rich-section-head"><strong>Editing {activeIndex+1} of {initial.blocks.length}</strong><div className="rich-order"><button type="button" aria-label="Move block up" disabled={activeIndex===0} onClick={()=>changeOrder(-1)}>↑</button><button type="button" aria-label="Move block down" disabled={activeIndex===initial.blocks.length-1} onClick={()=>changeOrder(1)}>↓</button><button type="button" disabled={initial.blocks.length>=MAX_RICH_BLOCKS} onClick={duplicateBlock}>Duplicate block</button><button type="button" onClick={removeBlock}>Remove</button></div></div></RibbonSlot>
     {block.type==="text"&&<RibbonSlot tab="home" label="Font"><div className="rich-format" role="group" aria-label="Text formatting">
@@ -428,6 +513,7 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
     {block.type==="table"&&<RibbonSlot tab="home" label="Table tools"><div className="rich-format"><button type="button" onClick={()=>openTable()}>Edit table…</button><button type="button" disabled={(effective.row??0)===0&&(effective.col??0)===0} onClick={()=>navigateTable(true)}>← Cell</button><button type="button" disabled={(effective.row??0)===block.rows.length-1&&(effective.col??0)===block.rows[0].length-1} onClick={()=>navigateTable()}>Cell →</button><button type="button" aria-pressed={block.header} className={block.header?"rich-active":""} onClick={()=>updateBlock(block.id,b=>b.type==="table"?{...b,header:!b.header}:b)}>Header row</button></div></RibbonSlot>}
     {block.type==="equation"&&<RibbonSlot tab="home" label="Equation tools"><div className="rich-format"><button type="button" className={block.mode==="linear"?"rich-active":""} onClick={()=>{updateBlock(block.id,b=>b.type==="equation"?{...b,mode:"linear"}:b);choose({id:block.id,field:"expression"});}}>Linear</button><button type="button" className={block.mode==="fraction"?"rich-active":""} onClick={()=>{updateBlock(block.id,b=>b.type==="equation"?{...b,mode:"fraction"}:b);choose({id:block.id,field:"numerator"});}}>Fraction</button>{block.mode==="fraction"&&<><button type="button" className={effective.field==="numerator"?"rich-active":""} onClick={()=>choose({id:block.id,field:"numerator"})}>Numerator</button><button type="button" className={effective.field==="denominator"?"rich-active":""} onClick={()=>choose({id:block.id,field:"denominator"})}>Denominator</button></>}{mathSymbols.map(s=><button type="button" key={s} onPointerDown={e=>e.preventDefault()} onClick={()=>mathInsert(s)}>{s}</button>)}</div></RibbonSlot>}
     {block.type==="image"&&<RibbonSlot tab="home" label="Picture tools"><div className="rich-format" aria-label="Image positioning"><select aria-label="Image width" value={block.layout?.widthPercent??""} onChange={e=>updateBlock(block.id,b=>b.type==="image"?{...b,layout:{align:"center",rotation:0,...b.layout,widthPercent:Number(e.target.value)}}:b)}><option value="" disabled>Original width</option>{Array.from(new Set([25,40,50,65,75,100,block.layout?.widthPercent??100])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n}% width</option>)}</select><select aria-label="Image alignment" value={block.layout?.align??"center"} onChange={e=>updateBlock(block.id,b=>b.type==="image"?{...b,layout:{widthPercent:100,rotation:0,...b.layout,align:e.target.value as RichImageLayout["align"]}}:b)}>{["left","center","right"].map(a=><option key={a}>{a}</option>)}</select><button type="button" onClick={()=>updateBlock(block.id,b=>b.type==="image"?{...b,layout:{widthPercent:100,align:"center",...b.layout,rotation:(((b.layout?.rotation??0)+90)%360) as RichImageLayout["rotation"]}}:b)}>Rotate 90°</button><button type="button" onClick={()=>updateBlock(block.id,b=>b.type==="image"?{...b,layout:undefined}:b)}>Reset position</button></div></RibbonSlot>}
+    {pageMode&&!previewOpen&&(block.type==="math"||block.type==="drawing")&&<div className="rich-object-actions" data-paper-selection-action="true"><button type="button" onClick={()=>replacePageRange(objectSelection(block.id))}>Delete {block.type==="math"?"equation":"drawing"}</button></div>}
     {block.type==="layout_break"?(plainPaper?null:pageMode&&titleHost?createPortal(titleField,titleHost):!pageMode?titleField:null):block.type==="math"?<MathEditor hideTitle={plainPaper} key={block.id} value={block} title={title} onTitleChange={onTitleChange} onChange={v=>updateBlock(block.id,()=>v)} wakEnabled={actualWak} onWakToggle={actualWakToggle} paperTitleHost={pageMode?titleHost:undefined} onUndo={()=>undo()} onRedo={()=>undo(true)}/>:block.type==="drawing"?<DrawingEditor hideTitle={plainPaper} key={block.id} value={block} imageCount={richImageCount(initial)} title={title} onTitleChange={onTitleChange} onChange={v=>updateBlock(block.id,()=>v)} wakEnabled={actualWak} onWakToggle={actualWakToggle} paperTitleHost={pageMode?titleHost:undefined} onUndo={()=>undo()} onRedo={()=>undo(true)}/>:<WakDocumentEditor hideTitle={plainPaper} richRuns={pageMode&&!standardInput&&block.type==="text"?block.runs:undefined} richParagraphs={flow?.entries.map(e=>e.block)} paperListMarker={flow?undefined:listMarker} paperBody={pageMode&&block.type==="text"} paperBodyStyle={flow?undefined:writingStyle} wakEnabled={actualWak} onWakToggle={actualWakToggle} paperTitleHost={pageMode?titleHost:undefined} title={title} body={value} bodyLabel={selectedLabel} bodyIdentity={targetKey(effective)} bodyRows={block.type==="text"?9:4} bodyMaxLength={maxLength} onTitleChange={onTitleChange} onBodyChange={editText} onBodySelection={range=>{if(flow&&(selectionRef.current.start!==range.start||selectionRef.current.end!==range.end)){setTyping(undefined);setTypingFormat(undefined);}setSelection(range);}} onBodyParagraphCommand={block.type==="text"?paragraphCommand:undefined} onBodyTab={block.type==="table"?navigateTable:undefined} onBodyTablePaste={block.type==="table"?text=>{if(!text.includes("\t"))return false;openTable(false,text);return true;}:undefined} onBodyUndo={()=>undo()} onBodyRedo={()=>undo(true)} onBodyFormat={format} bodyInsert={insert} bodySelect={pick}/>}
    </div>
    <div className={"rich-preview"+(pageMode?" rich-paper-flow":"")} aria-label={pageMode?"Document page content":"Document content preview"}>
@@ -438,7 +524,7 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
      if(b.type==="text"){
       if(b.style==="numbered")numbering++;else numbering=0;
       const marker=b.style==="bullet"?"•":b.style==="numbered"?numbering+".":undefined;
-      return <div key={b.id} className={"rich-preview-block rich-style-"+b.style+(selected?" rich-preview-active":"")+(marker?" rich-preview-list":"")} role="button" tabIndex={0} onClick={e=>{const content=e.currentTarget.querySelector<HTMLElement>(".rich-run-content");activate({id:b.id},b,content?inlineOffsetAtPoint(content,e.clientX,e.clientY)??undefined:undefined);}} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activate({id:b.id},b);}}} style={{textAlign:b.align,lineHeight:b.paragraph?.line,marginTop:b.paragraph?.before!==undefined?b.paragraph.before+"pt":undefined,marginBottom:b.paragraph?.after!==undefined?b.paragraph.after+"pt":undefined,paddingLeft:b.paragraph?.indent!==undefined?("calc(5px + "+b.paragraph.indent+"pt)"):undefined,textIndent:!marker&&b.paragraph?.firstLine!==undefined?b.paragraph.firstLine+"pt":undefined}}>
+      return <div key={b.id} className={"rich-preview-block rich-style-"+b.style+(selected?" rich-preview-active":"")+(marker?" rich-preview-list":"")} role="button" tabIndex={0} onClick={e=>{if(pageRef.current&&nativeDocumentSelection(pageRef.current,documentRef.current))return;const content=e.currentTarget.querySelector<HTMLElement>(".rich-run-content");activate({id:b.id},b,content?inlineOffsetAtPoint(content,e.clientX,e.clientY)??undefined:undefined);}} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activate({id:b.id},b);}}} style={{textAlign:b.align,lineHeight:b.paragraph?.line,marginTop:b.paragraph?.before!==undefined?b.paragraph.before+"pt":undefined,marginBottom:b.paragraph?.after!==undefined?b.paragraph.after+"pt":undefined,paddingLeft:b.paragraph?.indent!==undefined?("calc(5px + "+b.paragraph.indent+"pt)"):undefined,textIndent:!marker&&b.paragraph?.firstLine!==undefined?b.paragraph.firstLine+"pt":undefined}}>
        {marker&&<span className="rich-preview-list-marker" aria-hidden="true">{marker}</span>}<span className="rich-run-content" data-empty={!richRunText(b.runs)}>{b.runs.map((r,i)=><StyledRun key={i} {...r}/>)}</span>
       </div>;
      }
@@ -451,7 +537,10 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
      return <button type="button" key={b.id} className={"rich-preview-block rich-image"+(selected?" rich-preview-active":"")} onClick={()=>activate({id:b.id},b)}><img src={imageLayoutDataUrl(b)} alt={b.caption||"Document illustration"} style={b.layout?{width:b.layout.widthPercent+"%",maxHeight:"none",marginLeft:b.layout.align==="left"?0:"auto",marginRight:b.layout.align==="right"?0:"auto"}:undefined}/>{b.caption&&<span>{b.caption}</span>}</button>;
      })();
      if(pageMode&&!previewOpen&&selected&&!inlineObjectPreview)return null;
-     return pageMode?<div key={b.id} className="rich-paper-block" style={{order:(index+1)*2}}>{rendered}</div>:rendered;
+     return pageMode?<div key={b.id} data-rich-model-id={b.id} data-object-selected={pageSelection===b.id?"true":undefined} className="rich-paper-block" style={{order:(index+1)*2}}>
+      {b.type!=="text"&&!previewOpen&&<div className="rich-object-actions" data-paper-selection-action="true">
+       {pageSelection===b.id?<><button type="button" onPointerDown={e=>e.preventDefault()} onClick={()=>replacePageRange(objectSelection(b.id))}>Delete {b.type==="layout_break"?"break":b.type==="math"?"equation":b.type}</button><button type="button" onClick={()=>setPageSelection(null)}>Cancel</button></>:<button type="button" aria-label={"Select "+(b.type==="layout_break"?"break":b.type==="math"?"equation":b.type)} onPointerDown={e=>e.preventDefault()} onClick={()=>selectObject(b.id)}>Select {b.type==="layout_break"?"break":b.type==="math"?"equation":b.type}</button>}
+      </div>}{rendered}</div>:rendered;
     })}
    </div>
   </div>)}
@@ -497,6 +586,11 @@ const css=`
 .rich-paper-surface>.rich-paper-active,.rich-paper-block{position:relative;min-width:0;z-index:1;flex:0 0 auto}
 .rich-paper-watermark{position:absolute;width:56%;max-height:56%;object-fit:contain;top:50%;left:50%;transform:translate(-50%,-50%);opacity:.065;pointer-events:none;z-index:0}
 .rich-paper-surface .rich-preview-block{color:var(--rich-paper-ink,#18212d)!important;background:transparent!important;border-radius:3px;font-size:13px;padding:5px 4px;min-height:25px}
+ .rich-paper-surface:focus{outline:none}
+.rich-paper-surface[data-document-selected=true] .rich-paper-block,.rich-paper-surface[data-document-selected=true] .rich-paper-active,.rich-paper-block[data-object-selected=true]{outline:2px solid #5883cf;outline-offset:1px;background:#dbeafe66}
+.rich-paper-surface .rich-run-content{user-select:text;-webkit-user-select:text}
+.rich-object-actions,.rich-selection-actions{display:flex;justify-content:flex-end;gap:4px;align-items:center;margin:0 0 4px;position:relative;z-index:2}
+.rich-object-actions button,.rich-selection-actions button{font:inherit!important;font-size:11px!important;min-height:28px!important;padding:4px 8px!important;border:1px solid #cbd5e1!important;border-radius:5px!important;background:#f8fafc!important;color:#24334a!important;cursor:pointer}
 .rich-paper-surface .rich-preview-block:hover,.rich-paper-surface .rich-preview-block:focus-visible{border-color:var(--primary-color,#8a38cb)!important;outline:none}
 .rich-paper-surface .rich-style-heading1{font-size:20px}.rich-paper-surface .rich-style-heading2{font-size:17px}.rich-paper-surface .rich-style-heading3{font-size:15px}
 .rich-paper-title .wak-paper-title-field{display:block;margin:0!important}

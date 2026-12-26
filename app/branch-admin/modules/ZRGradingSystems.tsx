@@ -2226,10 +2226,10 @@ function GradeRulesWorkspace() {
         remark: "Excellent",
         order: 1,
       },
-      { grade: "B", minScore: 70, maxScore: 79, remark: "Very Good", order: 2 },
-      { grade: "C", minScore: 60, maxScore: 69, remark: "Good", order: 3 },
-      { grade: "D", minScore: 50, maxScore: 59, remark: "Pass", order: 4 },
-      { grade: "F", minScore: 0, maxScore: 49, remark: "Fail", order: 5 },
+      { grade: "B", minScore: 70, maxScore: 79.99, remark: "Very Good", order: 2 },
+      { grade: "C", minScore: 60, maxScore: 69.99, remark: "Good", order: 3 },
+      { grade: "D", minScore: 50, maxScore: 59.99, remark: "Pass", order: 4 },
+      { grade: "F", minScore: 0, maxScore: 49.99, remark: "Fail", order: 5 },
     ];
 
     try {

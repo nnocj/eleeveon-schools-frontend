@@ -5,7 +5,7 @@ import SchoolsBrandMark from "../branding/SchoolsBrandMark";
 import "./premium-schools.css";
 import ShowcaseColourPicker from "./ShowcaseColourPicker";
 
-// Public marketing receives only fixed, reduced-resolution, watermarked raster
+// Public marketing receives only fixed, reduced-resolution raster
 // previews. Actual report, identity and certificate renderers are not imported
 // into this client bundle. Never expose raw HTML/SVG template exports here.
 const showcasePreviews = [{"id":"classic_formal","label":"Classic Formal","width":794,"height":1123},{"id":"modern_clean","label":"Modern Clean","width":794,"height":1123},{"id":"compact_print","label":"Compact Print","width":794,"height":1123},{"id":"bordered_traditional","label":"Bordered Traditional","width":794,"height":1123},{"id":"letterhead_premium","label":"Letterhead Premium","width":794,"height":1123},{"id":"side_profile","label":"Side Profile","width":794,"height":1123},{"id":"cambridge","label":"Cambridge","width":794,"height":1123},{"id":"ib","label":"IB","width":794,"height":1123},{"id":"kindergarten","label":"Kindergarten","width":794,"height":1123},{"id":"montessori","label":"Montessori","width":794,"height":1123},{"id":"university_transcript","label":"University Transcript","width":794,"height":1123},{"id":"school_bece_results","label":"Basic education results (BECE-style)","width":794,"height":1123},{"id":"school_wassce_results","label":"Senior secondary results (WASSCE-style)","width":794,"height":1123},{"id":"class-broadsheet","label":"Class broadsheet","width":1123,"height":794},{"id":"subject-broadsheet","label":"Subject broadsheet","width":1123,"height":794}];
@@ -16,7 +16,7 @@ function previewShade(color:string){
  const target=rgb(color.slice(1));
  return [...demoColours].sort((a,b)=>rgb(a).reduce((n,v,i)=>n+(v-target[i])**2,0)-rgb(b).reduce((n,v,i)=>n+(v-target[i])**2,0))[0];
 }
-const previewUrl=(id:string,color:string)=>"/marketing/protected-previews/"+id+"-"+previewShade(color)+".webp";
+const previewUrl=(id:string,color:string)=>"/marketing/protected-previews/"+id+"-"+previewShade(color)+".webp?v=8.1";
 function PreviewShade({color}:{color:string}){
  const shade=previewShade(color);return color.toLowerCase()==="#"+shade?null:<small className="ps-quiet" style={{display:"block",marginTop:5}}>Image preview uses the nearest prepared school shade (#{shade}).</small>;
 }
@@ -24,7 +24,7 @@ function SampleReport({kind="classic_formal",eager=false,rotation=0,color="#245b
  const preview=showcasePreviews.find(item=>item.id===kind)||showcasePreviews[0];
  const sideways=rotation%180!==0,viewWidth=sideways?preview.height:preview.width,viewHeight=sideways?preview.width:preview.height;
  return <div className={`ps-real-report ps-protected-document ${viewWidth>viewHeight?"ps-real-report-landscape":""}`} style={{aspectRatio:`${viewWidth} / ${viewHeight}`}} onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}>
-  <img src={previewUrl(preview.id,color)} alt={preview.label+" — actual Eleeveon template with fictional student data and sample watermark"} width={preview.width} height={preview.height} loading={eager?"eager":"lazy"} decoding="async" draggable={false} style={{width:`${preview.width/viewWidth*100}%`,maxWidth:"none",transform:`translate(-50%, -50%) rotate(${rotation}deg)`}}/>
+  <img src={previewUrl(preview.id,color)} alt={preview.label+" — actual Eleeveon template with fictional school and student data"} width={preview.width} height={preview.height} loading={eager?"eager":"lazy"} decoding="async" draggable={false} style={{width:`${preview.width/viewWidth*100}%`,maxWidth:"none",transform:`translate(-50%, -50%) rotate(${rotation}deg)`}}/>
  </div>;
 }
 function SampleIdentity({allowFlip=false,color="#245b9b"}:{allowFlip?:boolean;color?:string}){
@@ -204,7 +204,7 @@ export default function PremiumSchoolsShowcase({color,setColor}:{color:string;se
        <button type="button" onClick={()=>cyclePreview(1)} aria-label="Next report template">→</button>
        <button type="button" onClick={()=>setRotation(value=>(value+90)%360)} aria-label="Rotate preview clockwise">↻ Rotate</button>
      </div>
-     <figcaption>Actual Eleeveon templates · Protected, watermarked samples with fictional data.</figcaption>
+     <figcaption>Actual Eleeveon templates · Fictional sample data.</figcaption>
     </figure>
    </div>
   </section>

@@ -121,6 +121,7 @@ import type {
 } from "./broadsheet-templates";
 
 import { buildReportEngineOutput } from "./engine/report-engine";
+import { reportClassSubjects } from "./engine/report-class-subjects";
 import {
   resolveSubjectBroadsheetAssessmentReportSettings,
 } from "./shared/ReportTemplateUtils";
@@ -1101,21 +1102,7 @@ export default function Broadsheets() {
   ]);
 
   const filteredClassSubjects = useMemo(() => {
-    return classSubjects.filter((row) => {
-      if (filters.classId && row.classId !== filters.classId) return false;
-      if (
-        filters.academicStructureId &&
-        row.academicStructureId !== filters.academicStructureId
-      )
-        return false;
-      if (
-        filters.academicPeriodId &&
-        row.academicPeriodId &&
-        row.academicPeriodId !== filters.academicPeriodId
-      )
-        return false;
-      return true;
-    });
+    return reportClassSubjects(classSubjects,{classId:filters.classId,academicStructureId:filters.academicStructureId,academicPeriodId:filters.academicPeriodId});
   }, [
     classSubjects,
     filters.classId,

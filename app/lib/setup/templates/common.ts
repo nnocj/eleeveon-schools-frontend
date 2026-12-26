@@ -6,6 +6,7 @@ export const defaultPeriods: SeedDefinition[] = [
   { key: "term-3", name: "Term 3", type: "Term 3", order: 3 },
 ];
 
+// Keep the existing six-grade scheme contiguous at hundredth-score precision.
 export const percentageGrades: SeedDefinition[] = [
   { key: "a", minScore: 80, maxScore: 100, grade: "A", remark: "Excellent", order: 1 },
   { key: "b", minScore: 70, maxScore: 79.99, grade: "B", remark: "Very Good", order: 2 },

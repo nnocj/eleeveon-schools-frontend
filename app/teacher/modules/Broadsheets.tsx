@@ -121,6 +121,7 @@ import type {
 } from "../../branch-admin/modules/reports/broadsheet-templates";
 
 import { buildReportEngineOutput } from "../../branch-admin/modules/reports/engine/report-engine";
+import { reportClassSubjects } from "../../branch-admin/modules/reports/engine/report-class-subjects";
 import { buildCumulativeReportEngineOutput } from "../../branch-admin/modules/reports/engine/cumulative-report-engine";
 
 import type {
@@ -1398,20 +1399,8 @@ export default function TeacherBroadsheets() {
   ]);
 
   const filteredClassSubjects = useMemo(() => {
-    return classSubjects.filter((row) => {
+    return reportClassSubjects(classSubjects,{classId:filters.classId,academicStructureId:filters.academicStructureId,academicPeriodId:filters.academicPeriodId}).filter((row)=>{
       if (!teachingClassSubjectIds.has(idOf(row.id))) return false;
-      if (filters.classId && row.classId !== filters.classId) return false;
-      if (
-        filters.academicStructureId &&
-        row.academicStructureId !== filters.academicStructureId
-      )
-        return false;
-      if (
-        filters.academicPeriodId &&
-        row.academicPeriodId &&
-        row.academicPeriodId !== filters.academicPeriodId
-      )
-        return false;
       return true;
     });
   }, [

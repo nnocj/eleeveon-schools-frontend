@@ -87,6 +87,7 @@ import {createPortal} from "react-dom";
  */
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import ShowcaseColourPicker from "../../components/marketing/ShowcaseColourPicker";
 
 import { useAccount } from "../../context/account-context";
 import { useSettings } from "../../context/settings-context";
@@ -6909,16 +6910,22 @@ function AppearanceSheet({
             />
           </Field>
 
-          <Field label="Primary Color">
-            <input
-              className="branch-color-input"
-              type="color"
-              value={form.primaryColor}
-              onChange={(event) =>
-                updateForm("primaryColor", event.target.value)
-              }
-            />
-          </Field>
+          <div className="branch-color-native">
+            <Field label="Primary Color">
+              <input
+                className="branch-color-input"
+                type="color"
+                value={form.primaryColor}
+                onChange={(event) =>
+                  updateForm("primaryColor", event.target.value)
+                }
+              />
+            </Field>
+          </div>
+          <div className="branch-field branch-color-mobile">
+            <span>Primary Color</span>
+            <ShowcaseColourPicker value={form.primaryColor} buttonLabel="" onChange={value=>updateForm("primaryColor",value)} />
+          </div>
 
           
         </div>
@@ -10856,6 +10863,14 @@ const css = `
   padding: 4px !important;
   height: 44px;
 }
+.branch-color-mobile {display:none}
+@media(max-width:679px), (hover:none) and (pointer:coarse) {
+ .branch-color-native {display:none}
+ .branch-color-mobile {display:grid;min-width:0}
+ .branch-color-mobile button {background:var(--input-bg,var(--surface,#fff));color:var(--text,#172033);border:1px solid var(--border,rgba(148,163,184,.35));border-radius:8px;padding:8px 10px;min-height:36px;font:inherit;font-weight:750}
+ .branch-color-mobile input[type=range] {padding:0!important;border:0;min-height:28px;box-shadow:none}
+}
+
 
 .branch-media-grid {
   display: grid;

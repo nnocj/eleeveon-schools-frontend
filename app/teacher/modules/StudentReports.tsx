@@ -89,6 +89,7 @@ import StudentReportCard from "../../branch-admin/modules/reports/components/Stu
 import { printReportTarget } from "../../branch-admin/modules/reports/components/ReportExportTools";
 
 import { buildReportEngineOutput } from "../../branch-admin/modules/reports/engine/report-engine";
+import { reportClassSubjects } from "../../branch-admin/modules/reports/engine/report-class-subjects";
 
 import type {
   ReportEngineDataset,
@@ -1154,21 +1155,7 @@ export default function TeacherStudentReports() {
   }, [classes, filters.classId]);
 
   const filteredClassSubjects = useMemo(() => {
-    return classSubjects.filter((row) => {
-      if (filters.classId && row.classId !== filters.classId) return false;
-      if (
-        filters.academicStructureId &&
-        row.academicStructureId !== filters.academicStructureId
-      )
-        return false;
-      if (
-        filters.academicPeriodId &&
-        row.academicPeriodId &&
-        row.academicPeriodId !== filters.academicPeriodId
-      )
-        return false;
-      return true;
-    });
+    return reportClassSubjects(classSubjects,{classId:filters.classId,academicStructureId:filters.academicStructureId,academicPeriodId:filters.academicPeriodId});
   }, [
     classSubjects,
     filters.classId,

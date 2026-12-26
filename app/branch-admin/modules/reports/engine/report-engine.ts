@@ -28,6 +28,7 @@
  */
 
 import { normalizeGradePoints, calculateGpa, matchGradeBand } from "../../../../lib/grade-points";
+import { reportClassSubjects } from "./report-class-subjects";
 import type {
   AcademicPeriod,
   AssessmentApplicability,
@@ -571,27 +572,8 @@ export function getClassSubjectsForReport(
   dataset: ReportEngineDataset,
   filters: ReportFiltersState,
 ): ClassSubject[] {
-  return dataset.classSubjects
-    .filter((item) => {
-      if (!isActive(item)) return false;
-      if (filters.branchId && item.branchId !== filters.branchId) return false;
-      if (filters.classId && item.classId !== filters.classId) return false;
-      if (
-        filters.academicStructureId &&
-        item.academicStructureId !== filters.academicStructureId
-      ) {
-        return false;
-      }
-      if (
-        filters.academicPeriodId &&
-        item.academicPeriodId !== filters.academicPeriodId
-      ) {
-        return false;
-      }
-      if (filters.classSubjectId && item.id !== filters.classSubjectId)
-        return false;
-      return true;
-    })
+  const periodStructureId=filters.academicPeriodId?dataset.academicPeriods.find(period=>period.id===filters.academicPeriodId)?.academicStructureId:undefined;
+  return reportClassSubjects(dataset.classSubjects,{...filters,academicStructureId:filters.academicStructureId||periodStructureId})
     .sort((a, b) => {
       const orderA = Number(a.orderIndex);
       const orderB = Number(b.orderIndex);
@@ -1260,7 +1242,7 @@ export function buildSubjectBroadsheet(
 ): ComputedSubjectBroadsheet | undefined {
   const lookups = buildLookups(dataset);
   const classSubject = filters.classSubjectId
-    ? lookups.classSubjectMap.get(filters.classSubjectId)
+    ? getClassSubjectsForReport(dataset,filters).find(row=>row.id===filters.classSubjectId)
     : undefined;
 
   if (!classSubject) return undefined;

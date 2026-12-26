@@ -73,11 +73,16 @@ export function calculateGpa(subjects:readonly GpaSubject[],input?:unknown,perce
  return {gpa:Number(value.toFixed(p.decimals)),scaleMax:max,decimals:p.decimals};
 }
 /** Exact inclusive matches first. Fill only the fractional gap in consecutive
- * integer bands (70–79 then 80–100). Never bridge a real/custom gap. */
+ * whole-number bands or conventional hundredth endpoints (70–79.99 then 80–100).
+ * Leave deliberate gaps and all exact custom matches unchanged. */
 export function matchGradeBand<T extends {minScore:number;maxScore:number}>(percentage:number,rules:readonly T[]):T|undefined{
  if(!Number.isFinite(percentage))return undefined;
  const exact=rules.find(r=>percentage>=Number(r.minScore)&&percentage<=Number(r.maxScore));if(exact)return exact;
- return rules.find(r=>Number.isInteger(Number(r.maxScore))&&percentage>Number(r.maxScore)&&percentage<Number(r.maxScore)+1&&rules.some(next=>Number(next.minScore)===Number(r.maxScore)+1));
+ return rules.find(r=>{
+  const end=Number(r.maxScore),nextStart=Number.isInteger(end)?end+1:Math.ceil(end);
+  const adjacent=Number.isInteger(end)||Math.abs(end-(nextStart-.01))<1e-9;
+  return adjacent&&percentage>end&&percentage<nextStart&&rules.some(next=>Number(next.minScore)===nextStart);
+ });
 }
 export function formatGpa(value:unknown,decimals=2,maximum?:number,withScale=false):string{
  const n=normalizeGradePoints(value);if(n===undefined)return "-";

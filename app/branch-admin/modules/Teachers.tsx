@@ -2,6 +2,11 @@
 
 import Usersroles from "./Usersroles";
 import TeacherAssignments from "./TeacherAssignments";
+import TeacherAssignmentFields from "./TeacherAssignmentFields";
+import { readTeacherAssignments, applyTeacherAssignments } from "../../lib/teacher-assignment-local";
+import { assignedSelection, assignmentName, planTeacherAssignments, assignmentDeltas, inAssignmentScope,
+  type AssignmentData, type AssignmentScope, type Selection } from "../../lib/teacher-assignment-plan";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../../lib/auth/sessionGeneration";
 import ProfilePhotoReview from "./ProfilePhotoReview";
 import { verifyPhotoChoice, type PhotoChoice } from "../../lib/media/photoReview";
 
@@ -272,6 +277,13 @@ type FormState = {
   signature: string;
   signatureMediaId?: string;
   active: boolean;
+};
+
+type TeacherAssignmentDraft = {
+  teacherId: string;
+  data: AssignmentData;
+  initial: Selection;
+  selection: Selection;
 };
 
 type TeacherAuthContact = {
@@ -671,6 +683,55 @@ export default function TeachersPage() {
   };
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [assignmentDraft, setAssignmentDraft] = useState<TeacherAssignmentDraft | null>(null);
+  const [assignmentLoading, setAssignmentLoading] = useState(false);
+  const [assignmentError, setAssignmentError] = useState("");
+  const assignmentRequest = useRef(0);
+  const savingRef = useRef(false);
+  const workspaceKey = JSON.stringify([authenticated, accountId, schoolId, branchId, activeMembership?.id, workspace.role]);
+  const currentWorkspaceKey = useRef(workspaceKey);
+  currentWorkspaceKey.current = workspaceKey;
+  useEffect(() => {
+    // Never retain a previous branch's draft after switching workspaces.
+    assignmentRequest.current++;
+    setModalOpen(false);
+    setAssignmentDraft(null);
+    setAssignmentError("");
+    setAssignmentLoading(false);
+    return () => { assignmentRequest.current++; };
+  }, [workspaceKey]);
+
+  const loadAssignmentDraft = async (teacherId = "") => {
+    if (!authenticated || !accountId || !schoolId || !branchId) return;
+    const request = ++assignmentRequest.current;
+    const generation = getSessionGeneration();
+    const valid = () => request === assignmentRequest.current &&
+      currentWorkspaceKey.current === workspaceKey && isSessionGenerationCurrent(generation);
+    setAssignmentLoading(true);
+    setAssignmentError("");
+    setAssignmentDraft(null);
+    try {
+      const data = await readTeacherAssignments({ accountId, schoolId, branchId });
+      if (!valid()) return;
+      if (teacherId && !data.teachers.some(t => t.id === teacherId)) {
+        throw new Error("The teacher is no longer available in this branch.");
+      }
+      const selection = assignedSelection(data, teacherId);
+      setAssignmentDraft({ teacherId, data, initial: selection, selection });
+    } catch (error: any) {
+      if (valid()) setAssignmentError(error?.message || "Could not load teaching assignments.");
+    } finally {
+      if (valid()) setAssignmentLoading(false);
+    }
+  };
+  const closeTeacherForm = () => {
+    if (savingRef.current) return;
+    assignmentRequest.current++;
+    setModalOpen(false);
+    setAssignmentDraft(null);
+    setAssignmentError("");
+    setAssignmentLoading(false);
+  };
   const [toast, setToast] = useState<{
     tone: ToastTone;
     message: string;
@@ -1358,6 +1419,7 @@ export default function TeachersPage() {
       mapVisible: true,
     });
     setModalOpen(true);
+    void loadAssignmentDraft();
   };
 
   const handleCreateAtLocation = (request: MapCreateRequest) => {
@@ -1476,6 +1538,7 @@ export default function TeachersPage() {
       active: isActiveRow(t),
     });
     setModalOpen(true);
+    void loadAssignmentDraft(idOf(t.id));
   };
 
   const clearFilters = () => {
@@ -1527,18 +1590,41 @@ export default function TeachersPage() {
 
   const save = async (event?: React.FormEvent) => {
     event?.preventDefault();
+    if (savingRef.current) return;
     const error = validate();
     if (error) {
       showToast("error", error);
       return;
     }
     if (!authenticated || !accountId || !schoolId || !branchId) return;
-
+    if (assignmentLoading || !assignmentDraft || assignmentDraft.teacherId !== (form.id || "")) {
+      showToast("error", "Load the teaching assignments before saving.");
+      return;
+    }
+    const scope: AssignmentScope = { accountId, schoolId, branchId };
+    const generation = getSessionGeneration();
+    const current = () => currentWorkspaceKey.current === workspaceKey && isSessionGenerationCurrent(generation);
+    const draft = assignmentDraft;
+    let savedProfileId = "";
+    let mediaCommitted = false;
+    savingRef.current = true;
     try {
       setSaving(true);
-      const existing = form.id
-        ? rows.find((row: any) => sameId(row.id, form.id))
-        : undefined;
+      // Preflight all changed assignments before saving the person or media.
+      const latest = await readTeacherAssignments(scope);
+      if (!current()) throw new Error("The selected school branch has changed.");
+      const plan = planTeacherAssignments(draft.data, latest, draft.initial, draft.selection, form.id || "", form.active);
+      const transfers = plan.filter(change => change.replacing.length);
+      if (transfers.length) {
+        const details = transfers.map(change => change.label + " — " + change.replacing.map(id => assignmentName(latest, "teachers", id)).join(", "));
+        const preview = details.slice(0, 8).join("\n");
+        if (!window.confirm("Replace the existing teacher on " + transfers.length + " assignment(s)?\n\n" +
+          preview + (details.length > 8 ? "\n…and " + (details.length - 8) + " more." : ""))) return;
+      }
+      const existing = form.id ? await db.teachers.get(form.id) : undefined;
+      if (!current() || (form.id && (!existing || !inAssignmentScope(existing, scope)))) {
+        throw new Error("The teacher is no longer available in this branch.");
+      }
       const review = form.reviewedPhoto;
       if (review && (!existing || !form.id || !form.photoMediaId || uploadedMediaAssetIds.current.photo ||
           existing.version !== review.personVersion || existing.updatedAt !== review.personTime)) {
@@ -1617,6 +1703,7 @@ export default function TeachersPage() {
         isDeleted: false,
       } as Partial<Teacher>;
 
+      if (!current()) throw new Error("The selected school branch has changed.");
       const savedTeacher =
         form.id && existing
           ? await updateLocal("teachers", String(form.id), payload, expectedPhotoOwner)
@@ -1627,11 +1714,15 @@ export default function TeachersPage() {
         form.id,
       );
 
-      if (!savedTeacherId) {
+      if (!savedTeacherId || !savedTeacher || !current()) {
         throw new Error(
-          "The teacher record was saved, but its permanent ID could not be resolved for media attachment.",
+          "The teacher record could not be confirmed in this workspace.",
         );
       }
+      savedProfileId = savedTeacherId;
+      // Retain the saved ID on a later attachment/assignment failure. A retry
+      // must edit the saved teacher rather than create a duplicate.
+      setForm(previous => ({ ...previous, id: savedTeacherId }));
 
       const stagedPhotoId = cleanId(
         uploadedMediaAssetIds.current.photo,
@@ -1712,18 +1803,38 @@ export default function TeachersPage() {
         );
       }
 
+      mediaCommitted = true;
       uploadedMediaAssetIds.current = {};
       mediaSessionKey.current = makeMediaSessionKey();
+      if (plan.length) {
+        await applyTeacherAssignments(scope, savedTeacherId, draft.data, draft.initial, draft.selection, plan, current);
+      }
+
+      if (!current()) return;
+      assignmentRequest.current++;
+      setAssignmentDraft(null);
       setModalOpen(false);
-      showToast("success", "Teacher saved.");
+      showToast("success", plan.length ? "Teacher and assignments saved." : "Teacher saved.");
       await load();
     } catch (error: any) {
-      console.error("Failed to save teacher and media:", error);
-      showToast(
-        "error",
-        error?.message || "Failed to save teacher.",
-      );
+      console.error("Failed to save teacher or assignments:", error);
+      if (!current()) return;
+      if (savedProfileId) {
+        // Local writes are individually journaled. Be explicit about partial
+        // success, and reload canonical links instead of blindly replaying.
+        setForm(previous => ({
+          ...previous, id: savedProfileId,
+          ...(mediaCommitted ? { reviewedPhoto: undefined } : {}),
+        }));
+        await loadAssignmentDraft(savedProfileId);
+        showToast("error", "Teacher profile saved. " + (mediaCommitted ? "Review the saved assignments and select any remaining changes. " : "Media or assignments still need attention. ") + (error?.message || ""));
+        await load();
+      } else {
+        setAssignmentError(error?.message || "Failed to save teacher.");
+        showToast("error", error?.message || "Failed to save teacher.");
+      }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -2087,7 +2198,7 @@ export default function TeachersPage() {
         </BranchViewportPortal>
       )}
       {modalOpen && !signaturePadOpen && (
-        <BranchViewportPortal themeSourceClass=".ba-page" onEscape={() => setModalOpen(false)}>
+        <BranchViewportPortal themeSourceClass=".ba-page" onEscape={closeTeacherForm}>
         <TeacherModal
           form={form}
           photoReview={authenticated && form.id && accountId && schoolId && branchId && form.photoMediaId &&
@@ -2099,7 +2210,16 @@ export default function TeachersPage() {
           ) : null}
           saving={saving}
           organizations={organizations}
-          setModalOpen={setModalOpen}
+          assignmentDraft={assignmentDraft}
+          assignmentLoading={assignmentLoading}
+          assignmentError={assignmentError}
+          onAssignmentChange={selection => setAssignmentDraft(current => current ? { ...current, selection } : current)}
+          reloadAssignments={() => {
+            if (assignmentDraft && assignmentDeltas(assignmentDraft.initial, assignmentDraft.selection).length &&
+                !window.confirm("Discard the unsaved assignment selections and reload?")) return;
+            void loadAssignmentDraft(form.id || "");
+          }}
+          setModalOpen={open => { if (!open) closeTeacherForm(); }}
           updateForm={updateForm}
           handleImageUpload={handleImageUpload}
           openCameraForField={openCameraForField}
@@ -2633,6 +2753,11 @@ function TeacherModal({
   photoReview,
   saving,
   organizations,
+  assignmentDraft,
+  assignmentLoading,
+  assignmentError,
+  onAssignmentChange,
+  reloadAssignments,
   setModalOpen,
   updateForm,
   handleImageUpload,
@@ -2644,6 +2769,11 @@ function TeacherModal({
   photoReview?: React.ReactNode;
   saving: boolean;
   organizations: Organization[];
+  assignmentDraft: TeacherAssignmentDraft | null;
+  assignmentLoading: boolean;
+  assignmentError: string;
+  onAssignmentChange: (selection: Selection) => void;
+  reloadAssignments: () => void;
   setModalOpen: (open: boolean) => void;
   updateForm: (patch: Partial<FormState>) => void;
   handleImageUpload: (field: CameraField, file?: File) => void | Promise<void>;
@@ -2707,6 +2837,7 @@ function TeacherModal({
             type="button"
             onClick={() => setModalOpen(false)}
             aria-label="Close teacher form"
+            disabled={saving}
           >
             ✕
           </button>
@@ -2815,6 +2946,23 @@ function TeacherModal({
               />
             </label>
           </div>
+        </section>
+        <section className="ba-form-section">
+          <div className="ba-teacher-assignment-heading">
+            <h3>Teaching Assignments</h3>
+            <button type="button" className="ba-media-button secondary" disabled={saving || assignmentLoading} onClick={reloadAssignments}>Reload</button>
+          </div>
+          {assignmentError && <p className="ba-teacher-assignment-error" role="alert">{assignmentError}</p>}
+          {assignmentLoading ? <p className="ba-teacher-assignment-hint" role="status">Loading assignments…</p> :
+            assignmentDraft && <TeacherAssignmentFields
+              key={assignmentDraft.teacherId}
+              data={assignmentDraft.data}
+              value={assignmentDraft.selection}
+              teacherId={assignmentDraft.teacherId}
+              active={form.active}
+              saving={saving}
+              onChange={onAssignmentChange}
+            />}
         </section>
         <section className="ba-form-section">
           <h3>Contact</h3>
@@ -3175,10 +3323,10 @@ function TeacherModal({
           </div>
         </section>
         <div className="ba-modal-actions">
-          <button type="button" onClick={() => setModalOpen(false)}>
+          <button type="button" disabled={saving} onClick={() => setModalOpen(false)}>
             Cancel
           </button>
-          <button type="submit" disabled={saving}>
+          <button type="submit" disabled={saving || assignmentLoading || !assignmentDraft}>
             {saving ? "Saving..." : form.id ? "Save Changes" : "Add Teacher"}
           </button>
         </div>
@@ -4061,6 +4209,35 @@ const css = `
   border-top: 1px solid var(--border,rgba(0,0,0,.08));
 }
 
+.ba-teacher-assignment-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ba-teacher-assignment-heading h3 { margin: 0 !important; }
+.ba-teacher-assignment-column { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.ba-teacher-assignment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border,rgba(0,0,0,.10));
+  background: var(--surface,#fff);
+  border-radius: 12px;
+}
+.ba-teacher-assignment-name { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.ba-teacher-assignment-name strong { font-size: 12px; color: var(--text,#111827); }
+.ba-teacher-assignment-name small, .ba-teacher-assignment-hint { font-size: 11px; color: var(--muted,#64748b); }
+.ba-teacher-assignment-row .ba-media-button, .ba-teacher-assignment-heading .ba-media-button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 10px;
+}
+.ba-teacher-assignment-error { font-size: 12px; color: var(--text,#111827); margin: 0 0 8px; }
 .ba-form-section:first-of-type {
   border-top: 0;
   padding-top: 0;

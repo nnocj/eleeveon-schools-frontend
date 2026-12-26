@@ -1,17 +1,25 @@
 "use client";
-import React,{useEffect,useState,useRef} from 'react';
-import {QRCodeSVG} from 'qrcode.react';
-import {printDesign} from './printDesign';
-import type {Design} from './TemplateDesigner';
-import {useBranchWorkspaceScope} from '../../hooks/useBranchWorkspaceScope';
-export type AcademicData={fields:Record<string,string|number|undefined>;images?:Record<string,string|undefined>;rows:Record<string,string|number|undefined>[]};
-export default function AcademicDesignPreview({kind,data,children}:{kind:string;data:AcademicData;children:React.ReactNode}){
- const paper=useRef<HTMLDivElement>(null);const [printError,setPrintError]=useState('');
- const scope=useBranchWorkspaceScope();
- const key=scope.authenticated&&scope.role==='branch_admin'&&scope.accountId&&scope.schoolId&&scope.branchId?`eleeveon:design-drafts:${scope.accountId}:${scope.schoolId}:${scope.branchId}`:'';
- const [loaded,setLoaded]=useState<{key:string;designs:Design[]}>({key:'',designs:[]});const [selected,setSelected]=useState('');
- useEffect(()=>{setSelected('');try{setLoaded({key,designs:key?JSON.parse(localStorage.getItem(key)||'[]'):[]});}catch{setLoaded({key,designs:[]});}},[key,kind]);
- const designs=loaded.key===key&&key?loaded.designs.filter(d=>d.kind===kind):[];const design=designs.find(d=>d.id===selected);
- if(!designs.length)return <>{children}</>;
- return <><div className="report-no-print"><label>Preview design <select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Existing layout</option>{designs.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label></div>{!design?children:<><style>{'@media print{.academic-custom-preview{display:none!important}.academic-custom-original{display:block!important}} @media screen{.academic-custom-original{display:none}}'}</style><div className="academic-custom-preview"><div role="status" className="report-no-print"><button type="button" onClick={()=>{setPrintError('');if(paper.current)void printDesign(paper.current,design.width,design.height).catch(e=>setPrintError(e instanceof Error?e.message:'Printing failed.'));}}>Print custom design / Save PDF</button> {printError}</div><div ref={paper} style={{position:'relative',aspectRatio:`${design.width}/${design.height}`,containerType:'inline-size',backgroundColor:'white',color:'#222',backgroundImage:design.background?`url(${design.background})`:undefined,backgroundSize:'100% 100%'}}>{design.elements.map(e=>{const columns=(e.columns||'Subject,Score,Grade').split(',').map(c=>c.trim());const src=e.field?data.images?.[e.field]:e.image;return <div key={e.id} style={{position:'absolute',left:`${e.x}%`,top:`${e.y}%`,width:`${e.w}%`,height:`${e.h}%`,overflow:'auto',fontSize:`${e.size*25.4/72/design.width*100}cqw`,color:e.color,background:e.fill||'transparent',border:e.border?`${e.border*25.4/72/design.width*100}cqw solid ${e.borderColor||e.color}`:undefined,boxSizing:'border-box',fontFamily:e.font||'Arial',fontWeight:e.bold?700:400,fontStyle:e.italic?'italic':'normal',textAlign:e.align||'left',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{e.kind==='table'?<table style={{width:'100%',borderCollapse:'collapse'}}><thead><tr>{columns.map((c,i)=><th key={i}>{c}</th>)}</tr></thead><tbody>{data.rows.map((r,i)=><tr key={i}>{columns.map((c,j)=><td key={j} style={{border:'1px solid currentColor'}}>{r[c.toLowerCase()]??'—'}</td>)}</tr>)}</tbody></table>:e.field==='Credential QR'&&data.fields[e.field]?<QRCodeSVG value={String(data.fields[e.field])} size={128} style={{width:'100%',height:'100%'}}/>:src?<img alt={e.field||'Design image'} src={src} style={{width:'100%',height:'100%',objectFit:'contain'}}/>:e.field?data.fields[e.field]??'':e.text}</div>;})}</div></div><div className="academic-custom-original">{children}</div></>}</>;
+import React,{useMemo} from "react";
+import {useAcademicTemplate} from "../../lib/academic-templates/academic-cache";
+import type {AcademicKind} from "../../lib/academic-templates/academic-design";
+import type {AcademicData} from "../../lib/academic-templates/academic-data";
+import {planAcademicPages} from "../../lib/academic-templates/academic-pages";
+import AcademicPaper from "./AcademicPaper";
+import LegacyDesignPreview from "./LegacyDesignPreview";
+export type {AcademicData} from "../../lib/academic-templates/academic-data";
+export default function AcademicDesignPreview({kind,data,children,classId,pageBreakAfter=true}:{kind:string;data:AcademicData;children:React.ReactNode;classId?:string;pageBreakAfter?:boolean}){
+ if(kind==="Student report"||kind==="Class broadsheet"||kind==="Subject broadsheet")return <LiveAcademicDesign kind={kind} data={data} classId={classId} pageBreakAfter={pageBreakAfter}>{children}</LiveAcademicDesign>;
+ // Existing identity and finance templates retain their former independent preview/print path.
+ return <LegacyDesignPreview kind={kind} data={data}>{children}</LegacyDesignPreview>;
+}
+function LiveAcademicDesign({kind,data,children,classId,pageBreakAfter}:{kind:AcademicKind;data:AcademicData;children:React.ReactNode;classId?:string;pageBreakAfter:boolean}){
+ const {key,state,active,missing}=useAcademicTemplate(kind,classId);
+ const output=useMemo(()=>{if(!active)return null;try{return {pages:planAcademicPages(active,data),error:""};}catch(e){return {pages:[],error:e instanceof Error?e.message:"Design could not be rendered."};}},[active,data]);
+ if(key&&!state.ready)return <div data-academic-print-blocked="true" className="report-no-print" aria-busy="true" aria-label="Loading saved report design" style={{height:1}}/>;
+ if(missing)return <div className="report-no-print" data-academic-print-blocked="true" role="alert">{state.error||"Select an available report design in Filter."}</div>;
+ if(!active)return <>{children}</>;
+ if(output?.error)return <div data-academic-print-blocked="true" className="report-no-print" role="alert" style={{padding:12,border:"1px solid var(--border,#ccd2d9)",borderRadius:9,background:"var(--surface,#fff)",fontSize:12}}>{output.error}</div>;
+ return <div className="academic-custom-document" style={{display:"grid",justifyItems:"center",gap:8}}>
+   {output?.pages.map((page,i)=><div key={i} style={{breakAfter:i<output.pages.length-1||pageBreakAfter?"page":"auto"}}><AcademicPaper design={active} data={data} page={page}/></div>)}
+ </div>;
 }

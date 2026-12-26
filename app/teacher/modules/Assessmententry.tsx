@@ -1,4 +1,5 @@
 "use client";
+import {scoreCompletion,assessmentChoices,savedContextProgress} from "../../lib/assessments/contextScoreEntry";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
@@ -21,7 +22,7 @@ import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../.
 import { independentTeacherScope, queuePortalScore } from '../../lib/independent/queuePortalScores';
 import React, { useEffect, useMemo, useState } from "react";
 import ContextScoreEntry, { contextScorePreviewEnabled, type ContextScoreActions } from "../../components/role-portals/assessments/ContextScoreEntry";
-import { prefetchAssessmentEntry } from "../../lib/sync/financeAssessmentPreview";
+import { prefetchAssessmentEntry, readCachedAssessmentEntry } from "../../lib/sync/financeAssessmentPreview";
 import { isIndependentPwaRoute as isContextIndependentRoute } from "../../lib/independent/runtimeMode";
 
 import { useTeacherWorkspaceAccess, verifyTeacherSubjectAssignment, idsEqual } from "../../hooks/useTeacherWorkspaceAccess";
@@ -213,6 +214,8 @@ type ClassSubjectEntryView = {
   entered: number;
   expected: number;
   completion: number;
+  contextCount?: number;
+  contextProgress?: {entered:number;expected:number;completion:number};
 };
 
 const idOf = (v: any): string => {
@@ -364,12 +367,13 @@ export default function AssessmentEntries() {
   // Preload named assessments while the class/subject list is being prepared.
   // The shared cache is scoped to the existing active membership, not this view.
   const entryMembershipId = idOf(workspace.membership?.id);
+  const [contextCacheRevision,setContextCacheRevision]=useState(0);
   useEffect(() => {
     if (!contextScorePreviewEnabled || isContextIndependentRoute() ||
         !authenticated || !accountId || !schoolId || !branchId ||
         workspace.role !== "teacher" || !entryMembershipId || !teacherAccess.permitted) return;
     const scope = {accountId, schoolId, branchId, membershipId:entryMembershipId, role:"teacher"};
-    const warm = () => {void prefetchAssessmentEntry(scope).catch(() => {/* Keep the last safe catalogue; never block Continuous. */});};
+    const warm = () => {void prefetchAssessmentEntry(scope).then(()=>setContextCacheRevision(n=>n+1)).catch(() => {/* Keep the last safe catalogue; never block Continuous. */});};
     warm();
     window.addEventListener("online", warm);
     
@@ -825,10 +829,16 @@ export default function AssessmentEntries() {
       const itemIds = new Set(optionItems.map(column => column.itemId));
       const expected = studentCount * itemIds.size;
       const entered = new Set(entries.filter((entry: any) => !!app && sameId(entry.classSubjectId, option.id) && sameId(entry.classId, option.row.classId) && sameId(entry.subjectId, option.row.subjectId) && sameId(entry.academicStructureId || "", option.row.academicStructureId) && sameId(entry.academicPeriodId || "", idOf(option.row.academicPeriodId)) && sameId(entry.assessmentStructureId, app.assessmentStructureId) && (!app.gradingStructureId || sameId(entry.gradingStructureId, app.gradingStructureId)) && studentIds.has(idOf(entry.studentId)) && itemIds.has(idOf(entry.assessmentStructureItemId)) && !entry.isDeleted && entry.score !== undefined && entry.score !== null && entry.score !== "").map((entry: any) => scoreKey(idOf(entry.studentId), idOf(entry.assessmentStructureItemId)))).size;
-      const completion = expected
-        ? Math.round((Math.min(entered, expected) / expected) * 100)
-        : 0;
+      const completion = scoreCompletion(entered,expected);
+      const contextScope=accountId&&schoolId&&branchId&&entryMembershipId?{accountId,schoolId,branchId,membershipId:entryMembershipId,role:"teacher" as const}:undefined;
+      const cached=contextScorePreviewEnabled&&!isContextIndependentRoute()&&contextScope?readCachedAssessmentEntry(contextScope):undefined;
+      const choices=cached&&contextScope?assessmentChoices(cached.records,contextScope,{classId:idOf(option.row.classId),classSubjectId:option.id,subjectId:idOf(option.row.subjectId),academicPeriodId:periodId}):[];
+      const named=cached?.complete&&contextScope?choices.map(c=>savedContextProgress(students.filter(s=>studentIds.has(idOf(s.id))),items,cached.records,contextScope,c)):undefined;
+      const contextProgress=named?.length&&named.every(x=>x!==undefined)?{entered:named.reduce((n,p)=>n+p!.entered,0),expected:named.reduce((n,p)=>n+p!.expected,0),completion:0}:undefined;
+      if(contextProgress)contextProgress.completion=scoreCompletion(contextProgress.entered,contextProgress.expected);
       return {
+        contextCount:choices.length,
+        contextProgress,
         id: option.id,
         option,
         studentCount,
@@ -848,6 +858,7 @@ export default function AssessmentEntries() {
     eligibleStudentIds,
     cardRosterPeriodId,
     activeEnrolledIds,
+    accountId,schoolId,branchId,entryMembershipId,classSubjectId,contextCacheRevision,
   ]);
 
   const classCards = useMemo<ClassEntryView[]>(() => {
@@ -1222,7 +1233,7 @@ export default function AssessmentEntries() {
     const expected = studentScoreRows.length * structureItems.length;
     let entered = 0;
     studentScoreRows.forEach((row) => (entered += row.rowEntered));
-    const completion = expected ? Math.round((entered / expected) * 100) : 0;
+    const completion = scoreCompletion(entered,expected);
     const completeStudents = studentScoreRows.filter(
       (row) => row.rowExpected > 0 && row.rowEntered >= row.rowExpected,
     ).length;
@@ -2627,7 +2638,7 @@ function ClassPickerRow({item,onOpen}:{item:ClassEntryView;onOpen:()=>void}){
 }
 function ClassSubjectPickerRow({item,onOpen}:{item:ClassSubjectEntryView;onOpen:()=>void}){
  const ready=item.option.ready&&item.itemCount>0;
- return <WorkspacePickerCard kind="subject" title={item.option.subjectName} detail={`${item.option.teacherName} · ${item.option.academicPeriodName}`} note={ready?`${item.studentCount} students · ${item.itemCount} items · ${item.completion}% done`:"Needs applicability or assessment items"} status={ready?(item.completion>=100?"green":"orange"):"red"} onOpen={onOpen}/>;
+ return <WorkspacePickerCard kind="subject" title={item.option.subjectName} detail={`${item.option.teacherName} · ${item.option.academicPeriodName}`} note={item.contextCount?item.contextProgress?`${item.contextCount} assessment(s) · ${item.contextProgress.entered}/${item.contextProgress.expected} saved · ${item.contextProgress.completion}% done`:`${item.contextCount} assessment(s) · Open to view progress`:ready?`${item.studentCount} students · ${item.itemCount} items · ${item.completion}% done`:"Needs applicability or assessment items"} status={item.contextCount?(item.contextProgress?.completion===100?"green":"orange"):ready?(item.completion>=100?"green":"orange"):"red"} onOpen={onOpen}/>;
 }
 
 function State({

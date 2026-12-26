@@ -27,6 +27,7 @@
  *   -> Student Reports / Broadsheets / Analytics
  */
 
+import { normalizeGradePoints, calculateGpa, matchGradeBand } from "../../../../lib/grade-points";
 import type {
   AcademicPeriod,
   AssessmentApplicability,
@@ -858,17 +859,14 @@ export function resolveGrade(
     };
   }
 
-  const rule = dataset.gradeRules
-    .filter(
-      (item) => gradingStructureIdOf(item as any) === gradingStructureId && isActive(item),
-    )
-    .sort((a, b) => b.minScore - a.minScore)
-    .find((item) => percentage >= item.minScore && percentage <= item.maxScore);
+  const rule = matchGradeBand(percentage,dataset.gradeRules
+    .filter(item => gradingStructureIdOf(item as any) === gradingStructureId && isActive(item))
+    .sort((a,b)=>b.minScore-a.minScore));
 
   return {
     grade: rule?.grade || "N/A",
     remark: rule?.remark || "No remark defined",
-    gpa: rule?.gpa,
+    gpa: normalizeGradePoints(rule?.gpa),
     color: rule?.color,
   };
 }
@@ -1069,9 +1067,19 @@ export function buildStudentReport(
   );
 
   const percentages = subjectResults.map((item) => item.percentage);
-  const gpas = subjectResults
-    .map((item) => item.gpa)
-    .filter((item): item is number => item != null);
+  const branchSetting=(dataset.schoolBranchSettings||[]).filter(row=>isActive(row)&&String(row.branchId)===String(filters.branchId??student.branchId)).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0))[0];
+  const scaleFor=(systemId?:string)=>{
+    if(!systemId)return undefined;
+    const rules=dataset.gradeRules.filter(r=>isActive(r)&&gradingStructureIdOf(r)===systemId);
+    const points=rules.map(r=>normalizeGradePoints(r.gpa));
+    return points.length&&points.every(p=>p!==undefined)?Math.max(...points as number[])||undefined:undefined;
+  };
+  const gpa=calculateGpa(subjectResults.map(item=>{
+    const classSubject=lookups.classSubjectMap.get(item.classSubjectId),subject=lookups.subjectMap.get(item.subjectId);
+    const complete=!!item.assessmentProjection?.roots.length&&item.assessmentProjection.roots.every(root=>root.complete);
+    return {subjectId:item.subjectId,percentage:item.percentage,gpa:item.gpa,scaleMax:scaleFor(item.gradingStructureId),credits:classSubject?.credits??subject?.credits,outcome:item.assessmentOutcomeStatus??(complete?"complete":"incomplete")};
+  }),branchSetting?.gpaPolicy,(percentage,systemId)=>({gpa:resolveGrade(dataset,percentage,systemId).gpa,scaleMax:scaleFor(systemId)}));
+  const overallGPA=gpa.gpa;
 
   const classId = String(filters.classId ?? student.currentClassId ?? "");
 
@@ -1107,7 +1115,9 @@ export function buildStudentReport(
       2,
     ),
     average: round(average(percentages), 2),
-    overallGPA: gpas.length ? round(average(gpas), 2) : undefined,
+    overallGPA,
+    gpaMaximum:gpa.scaleMax,
+    gpaDecimals:gpa.decimals,
     overallPosition: undefined,
 
     attendance: getStudentAttendance(dataset, String(student.id ?? ""), filters),
@@ -1361,6 +1371,8 @@ export function buildClassBroadsheet(
       total: report.total,
       average: report.average,
       gpa: report.overallGPA,
+      gpaMaximum:report.gpaMaximum,
+      gpaDecimals:report.gpaDecimals,
       position: report.overallPosition,
       attendancePercent: report.attendance.attendancePercent,
     };

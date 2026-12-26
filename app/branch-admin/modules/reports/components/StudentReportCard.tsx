@@ -23,6 +23,7 @@
 
 import React, { useMemo } from "react";
 import AcademicDesignPreview from "../../../../components/templates/AcademicDesignPreview";
+import {studentAcademicData} from "../../../../lib/academic-templates/academic-data";
 
 import type { StudentReportCardDataset } from "../engine/report-types";
 
@@ -252,9 +253,8 @@ export default function StudentReportCard({
     },
   };
 
-  const r=dataset.report;
   return (
-    <AcademicDesignPreview kind="Student report" data={{fields:{"Recipient name":r.studentName,"School name":dataset.header.branding.schoolName,"Admission number":r.admissionNumber,Class:r.className,Total:r.total,Average:r.average,GPA:r.overallGPA,Position:r.overallPosition,Attendance:`${r.attendance.presentDays}/${r.attendance.totalDays}`,"Teacher remark":r.classTeacherRemark,"Headteacher remark":r.headTeacherRemark},images:{"Student photo":dataset.resolvedStudentPhotoUrl||r.resolvedStudentPhotoUrl,"School logo":dataset.resolvedLogoUrl||dataset.header.branding.resolvedLogoUrl},rows:r.subjectResults.map(x=>({subject:x.subjectName,score:x.percentage,grade:x.grade,remark:x.remark,position:x.subjectPosition,teacher:x.teacherName}))}}>
+    <AcademicDesignPreview kind="Student report" classId={assessmentAwareDataset.report?.classId} data={studentAcademicData(assessmentAwareDataset,resolved.settings,showWatermark)} pageBreakAfter={pageBreakAfter}>
     <TemplateComponent
       dataset={assessmentAwareDataset}
       template={resolved.template}

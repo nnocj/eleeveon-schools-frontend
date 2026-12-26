@@ -1,0 +1,18 @@
+"use client";
+import React,{useEffect,useState} from "react";
+import {db,type Class} from "../../lib/db/db";
+import {useBranchWorkspaceScope} from "../../hooks/useBranchWorkspaceScope";
+import {academicApi,type AcademicAssignment,type AcademicScope} from "../../lib/academic-templates/academic-api";
+import type {AcademicKind} from "../../lib/academic-templates/academic-design";
+export default function AcademicAssignments({kind,scope,templateId,onClose}:{kind:AcademicKind;scope:AcademicScope;templateId:string;onClose:()=>void}){
+ const workspace=useBranchWorkspaceScope();
+ const [classes,setClasses]=useState<Class[]>([]),[assignments,setAssignments]=useState<AcademicAssignment[]>([]),[selected,setSelected]=useState<string[]>([]),[query,setQuery]=useState(""),[busy,setBusy]=useState(true),[error,setError]=useState("");
+ useEffect(()=>{let live=true;void Promise.all([db.classes.where("branchId").equals(scope.branchId).toArray(),academicApi.assignments(scope,kind)]).then(([rows,list])=>{if(live){const allowed=rows.filter(c=>!c.isDeleted&&c.active!==false&&String(c.accountId)===String(workspace.accountId)&&String(c.schoolId)===scope.schoolId&&String(c.branchId)===scope.branchId);setClasses(allowed.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})));setAssignments(list);}}).catch(e=>{if(live)setError(e instanceof Error?e.message:String(e));}).finally(()=>{if(live)setBusy(false);});return()=>{live=false;};},[templateId,kind,scope.schoolId,scope.branchId,workspace.accountId]);
+ const visible=classes.filter(c=>c.name.toLowerCase().includes(query.trim().toLowerCase()));
+ const save=async(clear=false)=>{if(busy||!selected.length)return;setBusy(true);setError("");try{setAssignments(await academicApi.assign(scope,kind,selected,clear?null:templateId));setSelected([]);}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}};
+ return <div role="dialog" aria-modal="true" aria-label="Class template assignments" style={{position:"fixed",inset:0,zIndex:1200,background:"#0005",display:"grid",placeItems:"center",padding:12}}><section style={{width:"min(560px,100%)",maxHeight:"85dvh",overflowY:"auto",background:"var(--surface,#fff)",border:"1px solid var(--border,#ddd)",color:"var(--text,#243345)",borderRadius:14,padding:14}}><div className="td-tools"><strong style={{flex:1,fontSize:14}}>Class assignments</strong><button type="button" disabled={busy} onClick={onClose}>✕</button></div>
+ <div className="td-tools"><input aria-label="Search classes" placeholder="Search classes" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" onClick={()=>setSelected(visible.map(c=>String(c.id)))} disabled={busy}>Select shown</button></div>
+ {error&&<p role="alert">{error}</p>}{busy&&<p role="status">Loading…</p>}
+ {visible.map(c=>{const id=String(c.id),current=assignments.find(a=>a.classId===id);return <label key={id} style={{display:"flex",alignItems:"center",gap:8,borderBottom:"1px solid var(--border,#ddd)",padding:"9px 4px"}}><input type="checkbox" checked={selected.includes(id)} disabled={busy} onChange={e=>setSelected(s=>e.target.checked?[...s,id]:s.filter(x=>x!==id))}/><span style={{flex:1,fontSize:13,fontWeight:650}}>{c.name}</span><small>{current?.template.name||"Existing layout"}</small></label>;})}
+ <div className="td-tools" style={{marginTop:10}}><button type="button" disabled={busy||!selected.length} onClick={()=>void save(true)}>Clear assignment</button><button type="button" className="td-primary" disabled={busy||!selected.length} onClick={()=>void save(false)}>Assign selected</button></div></section></div>;
+}

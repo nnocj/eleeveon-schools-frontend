@@ -7,7 +7,7 @@ import {financeActionMessage} from '../../../lib/sync/financePortalRequests';
 import {readFinanceAssessmentPreview,readCachedAssessmentEntry,prefetchAssessmentEntry} from '../../../lib/sync/financeAssessmentPreview';
 import {drainAssessmentDrafts} from '../../../lib/sync/financeAssessmentAutoDrain';
 import {openFinanceAssessmentScoreOutbox} from '../../../lib/sync/financeAssessmentOutboxPreview';
-import {assessmentChoices,canEnter,eligibleRoster,directItems,scoreRows,draftRows,displayValue,makeScoreCommand,cellKey,text,type RecordRow,type SubjectScope} from '../../../lib/assessments/contextScoreEntry';
+import {assessmentChoices,canEnter,eligibleRoster,directItems,scoreRows,draftRows,displayValue,makeScoreCommand,cellKey,text,savedContextProgress,type RecordRow,type SubjectScope} from '../../../lib/assessments/contextScoreEntry';
 import ExcelExportSheet from '../../excel/ExcelExportSheet';
 import {buildScoreWorkbook,planScoreWorkbook,type WorkbookContext} from '../../../lib/assessments/contextScoreWorkbook';
 import {downloadContextScoreExcel,readContextScoreExcel} from '../../../lib/assessments/contextScoreExcel';
@@ -98,9 +98,11 @@ export default forwardRef<ContextScoreActions,Props>(function ContextScoreEntry(
   <WorkspacePickerTrail back={{label:"Class subjects",onClick:back}} context={`${p.className} · ${p.subjectName}`} onContext={()=>void refresh()}/>
   <WorkspacePickerGrid label="Assessments">
     <WorkspacePickerCard kind="subject" title={p.legacyName} onOpen={p.onLegacy}/>
-    {choices.filter(c=>`${text(c.context.name)} ${text(c.context.shortName)}`.toLowerCase().includes(query)).map(c=>
-      <WorkspacePickerCard key={text(c.assignment.id)} kind="subject" title={text(c.context.name)} detail={text(c.context.shortName)||text(c.context.status)}
-        status={canEnter(c,p.allowed,Date.now())?"green":"orange"} onOpen={()=>{setChoiceId(text(c.assignment.id));setStarted(false);setMessage('');}}/>)}
+    {choices.filter(c=>`${text(c.context.name)} ${text(c.context.shortName)}`.toLowerCase().includes(query)).map(c=>{
+      const progress=ready?savedContextProgress(p.students,p.items,records,p.scope,c):undefined;
+      return <WorkspacePickerCard key={text(c.assignment.id)} kind="subject" title={text(c.context.name)} detail={text(c.context.shortName)||text(c.context.status)}
+        note={progress?progress.entered+"/"+progress.expected+" saved · "+progress.completion+"% done":undefined}
+        status={progress?.expected&&progress.completion===100?"green":canEnter(c,p.allowed,Date.now())?"orange":"red"} onOpen={()=>{setChoiceId(text(c.assignment.id));setStarted(false);setMessage('');}}/>;})}
   </WorkspacePickerGrid>
   {!catalogReady&&!message&&<WorkspacePickerEmpty>Preparing assessments…</WorkspacePickerEmpty>}
   {message&&<div className="ae-entry-projection-warning" role="status">{message}</div>}

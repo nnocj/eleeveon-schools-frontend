@@ -33,11 +33,17 @@ export type SupportPresence={online:boolean;people:{userId:string;activity:strin
 export type SupportCallSignal={id:string;feedbackId:string;fromUserId:string;sessionId:string;kind:string;payload:any;createdAt:string};
 export type SupportDirectory={accounts:{id:string;name:string;email?:string|null}[];users:{id:string;fullName:string;email:string}[];memberships:{userId:string;role:string;schoolId?:string|null;branchId?:string|null}[]};
 const enc=(value:string)=>encodeURIComponent(value);
-export type HelpTutorial={id:string;title:string;category:string;instructions:string;video:string;roles:string[];published:boolean};
+export type HelpResource={id:string;tutorialId:string;name:string;mimeType:string;sizeBytes:number;status:"pending"|"ready"|"deleting";createdAt:string;expiresAt:string};
+export type HelpTutorial={id:string;title:string;category:string;instructions:string;video:string;roles:string[];published:boolean;resources?:HelpResource[]};
 export const supportApi={
- tutorials:(admin=false)=>request<{tutorials:HelpTutorial[]}>(`/support/tutorials${admin?"?admin=true":""}`),
- deleteTutorial:(id:string)=>request<{ok:boolean}>(`/support/tutorials/${enc(id)}`,{method:"DELETE"}),
+ tutorials:(admin=false)=>request<{tutorials:HelpTutorial[];maxBytes?:number}>(`/support/tutorials${admin?"?admin=true":""}`),
+ deleteTutorial:(id:string)=>request<{ok:boolean;pendingCleanup?:boolean}>(`/support/tutorials/${enc(id)}`,{method:"DELETE"}),
  saveTutorial:(data:HelpTutorial)=>request<{id:string}>("/support/tutorials",{method:"POST",body:JSON.stringify(data)}),
+ reserveTutorialResource:(id:string,file:{name:string;mimeType:string;sizeBytes:number})=>request<{resource:HelpResource;signedUrl:string}>(`/support/tutorials/${enc(id)}/resources`,{method:"POST",body:JSON.stringify(file)}),
+ confirmTutorialResource:(id:string,rid:string)=>request<{ok:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/confirm`,{method:"POST"}),
+ tutorialResourceUrl:(id:string,rid:string,download=false)=>request<{url:string}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/url?download=${download}`),
+ deleteTutorialResource:(id:string,rid:string)=>request<{removed:boolean;pendingCleanup?:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}`,{method:"DELETE"}),
+
  beginDirectUpload:(id:string,messageId:string,sizeBytes:number)=>request<{uploadId:string;signedUrl:string;maxBytes:number}>(`/support/conversations/${enc(id)}/direct-uploads`,{method:"POST",body:JSON.stringify({messageId,sizeBytes})}),
  directory:(accountId?:string)=>request<SupportDirectory>(`/support/directory${accountId?`?accountId=${enc(accountId)}`:""}`),
  invite:(data:{accountId:string;scope:"account"|"user"|"role";userId?:string;role?:string;schoolId?:string;branchId?:string})=>request<{conversation:SupportConversation}>("/support/invitations",{method:"POST",body:JSON.stringify(data)}),

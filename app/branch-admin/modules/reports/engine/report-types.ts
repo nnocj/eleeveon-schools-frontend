@@ -379,6 +379,8 @@ export interface ComputedStudentReport {
   total: number;
   average: number;
   overallGPA?: number;
+  gpaMaximum?: number;
+  gpaDecimals?: number;
   overallPosition?: number;
 
   attendance: AttendanceSummary;
@@ -510,6 +512,8 @@ export interface ClassBroadsheetStudentRow {
   total: number;
   average: number;
   gpa?: number;
+  gpaMaximum?: number;
+  gpaDecimals?: number;
   position?: number;
   attendancePercent: number;
 }

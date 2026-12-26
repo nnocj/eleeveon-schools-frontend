@@ -18,7 +18,7 @@ export default function DocumentPaperCanvas({children,fragment=false}:{children:
   return()=>{observer?.disconnect();window.removeEventListener("resize",measure);};
  },[]);
  const style={
-  "--rich-paper-width":metrics.width+"px","--rich-paper-height":metrics.height+"px",
+  "--rich-paper-color":layout.paperColor??"#FFFFFF","--rich-paper-ink":layout.textColor??"#18212D","--rich-paper-width":metrics.width+"px","--rich-paper-height":metrics.height+"px",
   "--rich-paper-top":(fragment?Math.min(metrics.top,24):metrics.top)+"px","--rich-paper-right":metrics.right+"px",
   "--rich-paper-bottom":(fragment?Math.min(metrics.bottom,24):metrics.bottom)+"px","--rich-paper-left":metrics.left+"px"
  } as React.CSSProperties;
@@ -41,6 +41,7 @@ const css=`
 .document-paper-width{box-sizing:border-box;width:var(--rich-paper-width);max-width:none;margin-inline:auto;min-width:0}
 .document-paper-viewport[data-paper-view="actual"] .document-paper-width{margin-inline:auto}
 .document-paper-viewport .rich-layout.rich-paper-surface,.document-paper-viewport .question-paper-field{width:100%;max-width:none;min-width:0;box-sizing:border-box;padding:var(--rich-paper-top) var(--rich-paper-right) var(--rich-paper-bottom) var(--rich-paper-left)}
+.document-paper-viewport .question-paper-field{background:var(--rich-paper-color,#fff);color:var(--rich-paper-ink,#18212d)}
 .document-paper-viewport .rich-layout.rich-paper-surface:not(.rich-paper-fragment){min-height:var(--rich-paper-height)}
 .document-paper-viewport .rich-layout.rich-paper-fragment{min-height:260px}
 .document-paper-ruler{background:var(--surface,#fff);color:var(--muted,#64748b);height:25px;position:relative;margin-bottom:5px;overflow:hidden;border:1px solid var(--border,#d4dae3);border-radius:2px;font-size:10px}

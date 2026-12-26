@@ -1,9 +1,10 @@
 "use client";
 import React,{useEffect,useState,useRef} from 'react';
-import {supportApi,type HelpTutorial} from '../../lib/support/supportApi';
+import {supportApi,type HelpTutorial,type HelpResource} from '../../lib/support/supportApi';
 import {getSessionGeneration,isSessionGenerationCurrent,subscribeToSessionGeneration} from '../../lib/auth/sessionGeneration';
 import {getStoredActiveMembership} from '../../lib/auth/activeMembership';
 import {getAccountId} from '../../lib/sync/syncConfig';
+import {offlineTutorials,saveOfflineTutorial,getOfflineResource,removeOfflineTutorial,reconcileOfflineTutorials} from '../../lib/support/tutorial-offline';
 import {IS_INDEPENDENT_RUNTIME} from '../../lib/independent/runtimeMode';
 const roles=['developer','platform_team','owner','super_admin','branch_admin','admin','teacher','student','accountant','parent'];
 const blank=():HelpTutorial=>({id:'',title:'',category:'',instructions:'',video:'',roles:[],published:false});
@@ -16,41 +17,126 @@ function TutorialContent({item}:{item:HelpTutorial}){
  const heading=line.match(/^#{1,3}\s+(.+)$/);if(heading){blocks.push(<h4 key={i}><Inline value={heading[1]}/></h4>);continue;}
  const ordered=/^\d+\.\s+/.test(line),bullet=/^[-*]\s+/.test(line);if(ordered||bullet){const start=i,pattern=ordered?/^\d+\.\s+/:/^[-*]\s+/;const items=[];while(i<lines.length&&pattern.test(lines[i])){items.push(<li key={i}><Inline value={lines[i].replace(pattern,'')}/></li>);i++;}i--;blocks.push(ordered?<ol key={start}>{items}</ol>:<ul key={start}>{items}</ul>);continue;}
  blocks.push(<p key={i}><Inline value={line}/></p>);}
- const video=safeUrl(item.video);return <>{blocks}{video&&<a href={video} target="_blank" rel="noopener noreferrer">Watch video</a>}</>;
+ const video=safeUrl(item.video);return <>{blocks}{video&&<p><a href={video} target="_blank" rel="noopener noreferrer">Watch linked video</a></p>}</>;
+}
+const size=(n:number)=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+const MIME_BY_EXT:Record<string,string>={mp4:"video/mp4",webm:"video/webm",mov:"video/quicktime",mp3:"audio/mpeg",m4a:"audio/mp4",ogg:"audio/ogg",wav:"audio/wav",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",pdf:"application/pdf",txt:"text/plain",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",zip:"application/zip"};
+const offlineScope=()=>{const m=getStoredActiveMembership(),account=getAccountId(),generation=getSessionGeneration();return !IS_INDEPENDENT_RUNTIME&&account&&m?.id&&m.role&&isSessionGenerationCurrent(generation)?JSON.stringify([account,m.id,m.role,generation]):"";};
+function transfer(url:string,file:File,mime:string,progress:(pct:number)=>void,signal:AbortSignal){
+ return new Promise<void>((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();xhr.open("PUT",url);xhr.setRequestHeader("Content-Type",mime);xhr.setRequestHeader("Cache-Control","max-age=0");xhr.setRequestHeader("x-upsert","false");
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)progress(Math.round(e.loaded/e.total*100));};
+  const cancel=()=>xhr.abort();signal.addEventListener("abort",cancel,{once:true});
+  xhr.onloadend=()=>signal.removeEventListener("abort",cancel);
+  xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error("Storage rejected the upload ("+xhr.status+"). Check the configured bucket size and file type."));
+  xhr.onerror=()=>reject(Error("The upload connection failed."));xhr.onabort=()=>reject(Error("Upload cancelled."));
+  if(signal.aborted){reject(Error("Upload cancelled."));return;}xhr.send(file);
+ });
+}
+function download(url:string,name:string){
+ const a=document.createElement("a");a.href=url;a.download=name;a.rel="noopener noreferrer";a.target="_blank";document.body.appendChild(a);a.click();a.remove();
 }
 export default function HelpTutorials({manage=false}:{manage?:boolean}){
- const [rows,setRows]=useState<HelpTutorial[]>([]),[draft,setDraft]=useState(blank),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
- const [query,setQuery]=useState(''),[categoryFilter,setCategoryFilter]=useState(''),[preview,setPreview]=useState(false);
- const visible=rows.filter(r=>(!categoryFilter||r.category===categoryFilter)&&[r.title,r.category,r.instructions].some(v=>v.toLowerCase().includes(query.trim().toLowerCase())));
- const remove=async(r:HelpTutorial)=>{if(busy||!window.confirm(`Delete ${r.title}?`))return;setBusy(true);setError('');try{await supportApi.deleteTutorial(r.id);if(draft.id===r.id)setDraft(blank());await load();}catch(e){setError(String(e));}finally{setBusy(false);}};
- const requestId=useRef(0);
- const [offline,setOffline]=useState(false);
- const cacheKey=()=>{const m=getStoredActiveMembership(),account=getAccountId(),generation=getSessionGeneration();return !manage&&!IS_INDEPENDENT_RUNTIME&&account&&m?.id&&m.role&&isSessionGenerationCurrent(generation)?'eleeveon_help_session_v1:'+JSON.stringify([account,m.id,m.role,generation]):null;};
- const load=async()=>{
-  const id=++requestId.current,generation=getSessionGeneration(),key=cacheKey();
-  const current=()=>id===requestId.current&&isSessionGenerationCurrent(generation)&&key===cacheKey();
-  setLoading(true);setError('');setOffline(false);
+ const [rows,setRows]=useState<HelpTutorial[]>([]),[draft,setDraft]=useState(blank),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
+ const [query,setQuery]=useState(""),[category,setCategory]=useState(""),[selected,setSelected]=useState(""),[editing,setEditing]=useState(false),[preview,setPreview]=useState(false);
+ const [offline,setOffline]=useState(false),[offlineOnly,setOfflineOnly]=useState(false),[savedIds,setSavedIds]=useState<string[]>([]),[savedTutorials,setSavedTutorials]=useState<string[]>([]);
+ const [playing,setPlaying]=useState<{id:string;url:string;mime:string;name:string}|null>(null),[maxBytes,setMaxBytes]=useState(50*1048576),[progress,setProgress]=useState<number|null>(null);
+ const operation=useRef<AbortController|null>(null),revision=useRef(0),urlRef=useRef("");
+ const closePlayer=()=>{if(urlRef.current.startsWith("blob:"))URL.revokeObjectURL(urlRef.current);urlRef.current="";setPlaying(null);};
+ const current=(rev:number,scope:string,generation:number)=>rev===revision.current&&scope===offlineScope()&&isSessionGenerationCurrent(generation);
+ const refreshSaved=async(scope:string)=>{if(!scope)return;const saved=await offlineTutorials(scope);if(scope===offlineScope()){setSavedIds(saved.savedIds);setSavedTutorials(saved.tutorials.map(t=>t.id));}return saved;};
+ const load=async(forceOffline=false)=>{
+  const rev=++revision.current,scope=offlineScope(),generation=getSessionGeneration();setLoading(true);setError("");setOffline(false);
+  const valid=()=>current(rev,scope,generation);
   try{
-   if(!navigator.onLine){
-    if(!key)throw new Error('Tutorials require an online connection.');
-    const cached=JSON.parse(sessionStorage.getItem(key)||'null');
-    if(!cached||!Array.isArray(cached.rows)||Date.now()-cached.savedAt>86400000)throw new Error('No recent tutorials available offline.');
-    if(current()){setRows(cached.rows.filter((r:HelpTutorial)=>r.published));setOffline(true);}return;
-   }
-   const result=(await supportApi.tutorials(manage)).tutorials;
-   if(!current())return;
-   setRows(result);
-   if(key){try{sessionStorage.setItem(key,JSON.stringify({savedAt:Date.now(),rows:result.filter(r=>r.published)}));}catch{}}
-  }catch(e){if(current()){setRows([]);setError(String(e));if(key&&navigator.onLine){try{sessionStorage.removeItem(key);}catch{}}}}
-  finally{if(current())setLoading(false);}
+   if(!manage&&(!navigator.onLine||forceOffline)){if(!scope)throw Error("Connect to Eleeveon online services to view tutorials.");const saved=await refreshSaved(scope);if(valid()){setRows(saved?.tutorials||[]);setOffline(true);}return;}
+   const result=await supportApi.tutorials(manage);if(!valid())return;
+   setRows(result.tutorials);if(result.maxBytes)setMaxBytes(result.maxBytes);
+   // Reconcile only with a fresh authorized catalogue; no resources auto-download.
+   if(!manage&&scope){try{await reconcileOfflineTutorials(scope,result.tutorials);await refreshSaved(scope);}catch{/* allow online use if device storage is unavailable */}}
+   if(manage)setDraft(d=>{const next=result.tutorials.find(t=>t.id===d.id);return next?{...d,resources:next.resources}:d;});
+  }catch(e){if(valid()){setRows([]);setError(e instanceof Error?e.message:String(e));}}
+  finally{if(valid())setLoading(false);}
  };
- useEffect(()=>{void load();const invalidate=()=>{requestId.current++;setRows([]);setDraft(blank());setLoading(false);setOffline(false);};const unsub=subscribeToSessionGeneration(invalidate);const storage=(e:StorageEvent)=>{if(!e.key||['activeMembership','eleeveon_session_generation','eleeveon_logout_in_progress'].includes(e.key))invalidate();};window.addEventListener('storage',storage);return()=>{requestId.current++;unsub();window.removeEventListener('storage',storage);};},[manage]);
- const save=async()=>{setBusy(true);setError('');try{await supportApi.saveTutorial(draft);setDraft(blank());await load();}catch(e){setError(String(e));}finally{setBusy(false);}};
- const field=(key:'title'|'category'|'video'|'instructions',value:string)=>setDraft(d=>({...d,[key]:value}));
- return <section className="center-grid help-tutorials"><style>{`.help-tutorials{display:grid;gap:10px}.help-tutorials article{border:1px solid var(--border,#ddd);border-radius:10px;padding:12px;background:var(--surface,#fff);color:var(--text,#222);min-width:0}.help-tutorials label{display:block;margin:6px 0}.help-tutorials input:not([type=checkbox]),.help-tutorials textarea{display:block;width:100%;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid var(--border,#ddd);border-radius:6px;padding:8px}.help-tutorials p{white-space:pre-wrap;overflow-wrap:anywhere}.help-tutorials button{font:inherit;padding:6px 12px;margin:4px;border:1px solid var(--border,#ddd);border-radius:6px;background:var(--surface,#fff);color:inherit}`}</style>
- {offline&&<p>Offline · Previously retrieved tutorials</p>}{!manage&&<button type="button" disabled={loading} onClick={()=>void load()}>Refresh</button>}{error&&<p role="alert">{error}</p>}{loading&&<p>Loading tutorials…</p>}
- <article className="center-card"><label>Search<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search tutorials"/></label><label>Category<select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}><option value="">All categories</option>{Array.from(new Set(rows.map(r=>r.category))).map(c=><option key={c}>{c}</option>)}</select></label></article>
- {manage&&<article className="center-card"><form onSubmit={e=>{e.preventDefault();void save();}}><h3>{draft.id?'Edit tutorial':'New tutorial'}</h3>{(['title','category','video'] as const).map(k=><label key={k}>{k==='video'?'HTTPS video link':k}<input required={k!=='video'} value={draft[k]} onChange={e=>field(k,e.target.value)}/></label>)}<label>Instructions<textarea rows={8} placeholder="## Heading, **bold**, - list, 1. step, [link](https://…), ![image](https://…)" value={draft.instructions} onChange={e=>field('instructions',e.target.value)}/></label><fieldset><legend>Audience (none selected = all roles)</legend>{roles.map(r=><label key={r}><input type="checkbox" checked={draft.roles.includes(r)} onChange={e=>setDraft(d=>({...d,roles:e.target.checked?[...d.roles,r]:d.roles.filter(x=>x!==r)}))}/>{r.replaceAll('_',' ')}</label>)}</fieldset><label><input type="checkbox" checked={draft.published} onChange={e=>setDraft(d=>({...d,published:e.target.checked}))}/>Published</label><button disabled={busy} type="submit">Save</button><button type="button" onClick={()=>setPreview(v=>!v)}>{preview?"Close preview":"Preview"}</button>{preview&&<div><h4>{draft.title}</h4><TutorialContent item={draft}/></div>}<button type="button" onClick={()=>setDraft(blank())}>New</button></form></article>}
- {!loading&&!rows.length&&!error&&<p>No tutorials available.</p>}{Array.from(new Set(visible.map(r=>r.category))).map(category=><article className="center-card" key={category}><h3>{category}</h3>{visible.filter(r=>r.category===category).map(r=><div key={r.id}><h4>{r.title}</h4><TutorialContent item={r}/>{manage&&<><p>{r.published?'Published':'Draft'} · {r.roles.join(', ')||'All roles'}</p><button disabled={busy} onClick={()=>{setDraft(r);setPreview(false);}}>Edit</button><button disabled={busy} onClick={()=>void remove(r)}>Delete</button></>}</div>)}</article>)}
+ useEffect(()=>{
+  void load();
+  const invalidate=()=>{revision.current++;operation.current?.abort();closePlayer();setRows([]);setDraft(blank());setSelected("");setEditing(false);setSavedIds([]);setSavedTutorials([]);setLoading(false);setBusy(false);setOffline(false);};
+  const unsub=subscribeToSessionGeneration(invalidate);
+  const storage=(e:StorageEvent)=>{if(!e.key||["activeMembership","eleeveon_session_generation","eleeveon_logout_in_progress"].includes(e.key))invalidate();};window.addEventListener("storage",storage);
+  return()=>{revision.current++;operation.current?.abort();if(urlRef.current.startsWith("blob:"))URL.revokeObjectURL(urlRef.current);unsub();window.removeEventListener("storage",storage);};
+ },[manage]);
+ const run=async(action:(signal:AbortSignal,valid:()=>boolean)=>Promise<void>)=>{
+  if(operation.current)return;const controller=new AbortController();operation.current=controller;const scope=offlineScope(),generation=getSessionGeneration();
+  const valid=()=>!controller.signal.aborted&&scope===offlineScope()&&isSessionGenerationCurrent(generation);
+  setBusy(true);setError("");setNotice("");
+  try{await action(controller.signal,valid);}catch(e){if(valid())setError(e instanceof Error?e.message:String(e));}
+  finally{if(operation.current===controller){operation.current=null;setBusy(false);setProgress(null);}}
+ };
+ const save=()=>run(async(_signal,valid)=>{const result=await supportApi.saveTutorial(draft);if(!valid())return;setDraft(d=>({...d,id:result.id}));setNotice(draft.published?"Tutorial published.":"Draft saved.");await load();});
+ const upload=(file:File)=>run(async(signal,valid)=>{
+  if(!draft.id)throw Error("Save the tutorial as a draft before adding files.");
+  const mime=file.type&&file.type!=="application/octet-stream"?file.type:MIME_BY_EXT[file.name.split(".").pop()?.toLowerCase()||""];
+  if(!mime||file.size>maxBytes||!file.size)throw Error("Choose a supported file up to "+size(maxBytes)+".");
+  const {resource,signedUrl}=await supportApi.reserveTutorialResource(draft.id,{name:file.name,mimeType:mime,sizeBytes:file.size});
+  if(!valid())return;
+  setDraft(d=>({...d,resources:[...(d.resources||[]),resource]}));
+  setProgress(0);await transfer(signedUrl,file,mime,p=>{if(valid())setProgress(p);},signal);
+  if(!valid())return;await supportApi.confirmTutorialResource(draft.id,resource.id);if(!valid())return;
+  setNotice("Resource uploaded.");await load();
+ });
+ const removeResource=(r:HelpResource)=>{if(window.confirm("Remove "+r.name+"?"))void run(async(_s,valid)=>{const result=await supportApi.deleteTutorialResource(r.tutorialId,r.id);if(!valid())return;setNotice(result.pendingCleanup?"Resource hidden. Finish storage cleanup after the upload reservation expires.":"Resource removed.");await load();});};
+ const openResource=(t:HelpTutorial,r:HelpResource,mode:"play"|"download"|"offline")=>run(async(signal,valid)=>{
+  const scope=offlineScope();let blob:Blob|undefined;try{if(scope)blob=await getOfflineResource(scope,t.id,r.id);}catch{/* online use remains available */}if(!valid())return;
+  if(mode==="offline"){if(!scope)throw Error("Offline copies require a signed-in school workspace.");if(!navigator.onLine)throw Error("Connect to authorize an offline download.");const {url}=await supportApi.tutorialResourceUrl(t.id,r.id);if(!blob){const res=await fetch(url,{signal,cache:"no-store",credentials:"omit"});if(!res.ok)throw Error("Unable to download resource.");blob=await res.blob();}
+   if(!valid())return;await saveOfflineTutorial(scope,t,r,blob);await refreshSaved(scope);if(valid())setNotice("Saved on this device.");return;}
+  if(offline||!navigator.onLine){if(!blob)throw Error("Save this file offline first.");}
+  // Online link authorization is checked again; saved files are only read directly offline.
+  let url:string;if(offline||!navigator.onLine){url=URL.createObjectURL(blob!);}else{const link=await supportApi.tutorialResourceUrl(t.id,r.id,mode==="download");if(!valid())return;url=link.url;}
+  if(!valid()){if(url.startsWith("blob:"))URL.revokeObjectURL(url);return;}
+  if(mode==="download"){download(url,r.name);if(url.startsWith("blob:"))setTimeout(()=>URL.revokeObjectURL(url),60000);return;}
+  closePlayer();urlRef.current=url;setPlaying({id:r.id,url,mime:r.mimeType,name:r.name});
+ });
+ const textDownload=(t:HelpTutorial)=>{const url=URL.createObjectURL(new Blob([t.title+"\n\n"+t.instructions+(t.video?"\n\nVideo: "+t.video:"")],{type:"text/plain;charset=utf-8"}));download(url,t.title.replace(/[\\/:*?"<>|]/g,"_")+".txt");setTimeout(()=>URL.revokeObjectURL(url),60000);};
+ const open=(t:HelpTutorial)=>{closePlayer();setSelected(t.id);if(manage){setDraft({...t,resources:t.resources||[]});setEditing(true);setPreview(false);}};
+ const visible=rows.filter(t=>(!category||t.category===category)&&(!offlineOnly||savedTutorials.includes(t.id))&&[t.title,t.category,t.instructions].some(s=>s.toLowerCase().includes(query.toLowerCase().trim())));
+ const active=rows.find(t=>t.id===selected);
+ const resources=(t:HelpTutorial,admin=false)=><div className="help-resources">{(t.resources||[]).filter(r=>admin||r.status==="ready").map(r=><div className="help-resource" key={r.id}><div className="help-file"><strong>{r.name}</strong><small>{size(r.sizeBytes)}{admin&&r.status!=="ready"?" · "+r.status:savedIds.includes(r.id)?" · Saved offline":""}</small></div><div className="help-actions">
+ {r.status==="ready"&&<>{/^(video|audio|image)\//.test(r.mimeType)&&<button disabled={busy||offline&&!savedIds.includes(r.id)} onClick={()=>void openResource(t,r,"play")}>{r.mimeType.startsWith("image")?"View":"Play"}</button>}<button disabled={busy||offline&&!savedIds.includes(r.id)} onClick={()=>void openResource(t,r,"download")}>Download</button>{!admin&&<button disabled={busy||offline||savedIds.includes(r.id)} onClick={()=>void openResource(t,r,"offline")}>{savedIds.includes(r.id)?"Saved":"Save offline"}</button>}</>}
+ {admin&&r.status==="pending"&&<button disabled={busy} onClick={()=>void run(async(_s,valid)=>{await supportApi.confirmTutorialResource(t.id,r.id);if(valid())await load();})}>Confirm upload</button>}
+ {admin&&<button disabled={busy} onClick={()=>removeResource(r)}>{r.status==="deleting"?"Finish cleanup":"Remove"}</button>}</div>
+ {playing?.id===r.id&&<div className="help-player">{playing.mime.startsWith("video")?<video controls playsInline preload="metadata" src={playing.url}/>:playing.mime.startsWith("audio")?<audio controls preload="metadata" src={playing.url}/>:<img src={playing.url} alt={playing.name}/>}<button onClick={closePlayer}>Close</button></div>}</div>)}</div>;
+ return <section className="help-tutorials center-list" aria-label="Help and Support">
+ <style>{`
+ .help-tutorials{display:grid;gap:10px;min-width:0;color:var(--text,#243345)}
+ .help-tutorials .center-card{min-width:0;padding:12px;border:1px solid var(--border,#dce6e8);border-radius:12px;background:var(--surface,#fff);color:inherit}
+ .help-tutorials .help-bar,.help-tutorials .help-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+ .help-tutorials .help-bar input{flex:1;min-width:100px}.help-tutorials .help-bar select{max-width:210px;min-width:100px}
+ .help-tutorials button,.help-tutorials input:not([type=checkbox]),.help-tutorials textarea,.help-tutorials select{font:inherit;color:inherit;border:1px solid var(--border,#dce6e8);border-radius:8px;background:var(--surface,#fff);box-sizing:border-box;padding:8px}
+ .help-tutorials button{font-size:12px;font-weight:650;min-height:34px;cursor:pointer}.help-tutorials button.primary{background:var(--dashboard-primary,var(--primary-color,#147d79));color:white;border-color:transparent}
+ .help-tutorials button:disabled{opacity:.55;cursor:default}.help-tutorials input:not([type=checkbox]),.help-tutorials textarea,.help-tutorials select{width:100%}
+ .help-tutorials label{display:grid;gap:5px;font-size:12px;font-weight:700;margin:7px 0}.help-tutorials label.check{display:flex;gap:6px;align-items:center}.help-tutorials p{white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0}
+ .help-tutorials h3{font-size:15px;margin:0 0 8px}.help-tutorials small{font-size:11px;color:var(--muted,#64748b)}
+ .help-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.help-tutorials .help-tile{display:flex;text-align:left;align-items:center;gap:10px;min-height:112px;width:100%;background:color-mix(in srgb,var(--surface,#fff) 93%,var(--text,#243345));border-radius:12px;padding:16px}
+ .help-tile>span:nth-child(2){display:grid;gap:4px;min-width:0;flex:1}.help-tile strong,.help-file strong{font-size:13px;overflow-wrap:anywhere}.help-tile small{font-weight:400}
+ .help-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.help-form .wide{grid-column:1/-1}.help-roles{display:flex;flex-wrap:wrap;gap:4px 12px;border:1px solid var(--border,#dce6e8);border-radius:8px}.help-roles label{margin:2px 0}
+ .help-resource{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--border,#dce6e8)}.help-file{display:grid;gap:3px;flex:1;min-width:130px}.help-player{width:100%;margin-top:6px}.help-player video,.help-player img{display:block;max-width:100%;max-height:65vh;width:auto;margin:auto;background:#000}.help-player audio{width:100%}.help-player button{margin-top:6px}
+ .help-tutorials .help-alert{padding:9px;border:1px solid var(--border,#dce6e8);border-radius:8px;background:var(--surface,#fff)}.help-tutorials progress{width:100%}
+ @media(max-width:1000px){.help-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.help-cards,.help-form{grid-template-columns:1fr}.help-tutorials .help-tile{min-height:92px}.help-tutorials .help-bar select{max-width:100%}}
+ `}</style>
+ <div className="help-bar center-card"><input aria-label="Search tutorials" placeholder="Search tutorials" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Category" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{[...new Set(rows.map(t=>t.category))].map(c=><option key={c}>{c}</option>)}</select>
+ {manage?<button className="primary" disabled={busy} onClick={()=>{closePlayer();setDraft(blank());setEditing(true);setSelected("");setPreview(false);}}>+ New tutorial</button>:<button onClick={()=>{const next=!offlineOnly;setOfflineOnly(next);setSelected("");closePlayer();void load(next);}}>{offlineOnly?"All tutorials":"Downloaded"}</button>}
+ <button disabled={loading||busy} onClick={()=>void load(offlineOnly)}>Refresh</button></div>
+ {error&&<div role="alert" className="help-alert">{error}</div>}{notice&&<div role="status" className="help-alert">{notice}</div>}
+ {offline&&<div className="help-alert">Saved offline tutorials</div>}
+ {manage&&editing&&<article className="center-card"><div className="help-bar"><h3 style={{flex:1}}>{draft.id?"Edit tutorial":"New tutorial"}</h3><button disabled={busy} onClick={()=>{setEditing(false);closePlayer();}}>Close</button></div>
+ <form onSubmit={e=>{e.preventDefault();void save();}} className="help-form"><label>Title<input required value={draft.title} onChange={e=>setDraft(d=>({...d,title:e.target.value}))}/></label><label>Category<input required value={draft.category} onChange={e=>setDraft(d=>({...d,category:e.target.value}))}/></label>
+ <label className="wide">Instructions<textarea rows={7} value={draft.instructions} onChange={e=>setDraft(d=>({...d,instructions:e.target.value}))} placeholder="Write the tutorial…"/></label><label className="wide">External video link (optional)<input type="url" value={draft.video} onChange={e=>setDraft(d=>({...d,video:e.target.value}))}/></label>
+ <fieldset className="wide help-roles"><legend>Available to</legend><label className="check"><input type="checkbox" checked={!draft.roles.length} onChange={()=>setDraft(d=>({...d,roles:[]}))}/>All roles</label>{roles.map(role=><label className="check" key={role}><input type="checkbox" checked={draft.roles.includes(role)} onChange={e=>setDraft(d=>({...d,roles:e.target.checked?[...d.roles,role]:d.roles.filter(x=>x!==role)}))}/>{role.replaceAll("_"," ")}</label>)}</fieldset>
+ <label className="check"><input type="checkbox" checked={draft.published} onChange={e=>setDraft(d=>({...d,published:e.target.checked}))}/>Published</label><div className="help-actions"><button className="primary" disabled={busy} type="submit">{draft.published?"Publish / Save":"Save draft"}</button><button type="button" onClick={()=>setPreview(x=>!x)}>Preview</button></div></form>
+ <div style={{marginTop:10}}><label>Resource files · up to {size(maxBytes)} each<input type="file" accept={Object.keys(MIME_BY_EXT).map(x=>"."+x).join(",")} disabled={busy||!draft.id} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void upload(file);}}/></label>{!draft.id&&<small>Save draft to enable uploads.</small>}{progress!==null&&<><progress max={100} value={progress}/><small>{progress}% uploaded</small><button onClick={()=>operation.current?.abort()}>Cancel</button></>}{resources(draft,true)}</div>
+ {preview&&<div className="center-card"><h3>{draft.title}</h3><TutorialContent item={draft}/></div>}</article>}
+ {!manage&&active&&<article className="center-card"><div className="help-bar"><button onClick={()=>{setSelected("");closePlayer();}}>← Tutorials</button><h3 style={{flex:1,margin:0}}>{active.title}</h3></div><TutorialContent item={active}/>{resources(active)}<div className="help-actions">{active.instructions&&<button onClick={()=>textDownload(active)}>Download instructions</button>}{!offline&&<button disabled={busy} onClick={()=>void run(async(_s,valid)=>{const scope=offlineScope();if(!scope)throw Error("Sign into a school workspace first.");await saveOfflineTutorial(scope,active);await refreshSaved(scope);if(valid())setNotice("Instructions saved offline.");})}>Save instructions offline</button>}{savedTutorials.includes(active.id)&&<button disabled={busy} onClick={()=>void run(async(_s,valid)=>{const scope=offlineScope();await removeOfflineTutorial(scope,active.id);await refreshSaved(scope);if(valid()){setNotice("Offline copy removed.");if(offline){setSelected("");await load(true);}}})}>Remove offline copy</button>}</div></article>}
+ {(manage||!active)&&<div className="help-cards">{visible.map(t=><article key={t.id} style={{minWidth:0}}><button className="help-tile" onClick={()=>open(t)}><span aria-hidden="true" style={{fontSize:23}}>📘</span><span><strong>{t.title}</strong><small>{t.category} · {(t.resources||[]).filter(r=>r.status==="ready").length} file(s){manage?" · "+(t.published?"Published":"Draft"):savedTutorials.includes(t.id)?" · Saved":""}</small></span><span aria-hidden="true">›</span></button>{manage&&<div className="help-actions"><button disabled={busy} onClick={()=>open(t)}>Edit</button><button disabled={busy} onClick={()=>{if(window.confirm("Delete "+t.title+"?"))void run(async(_s,valid)=>{const result=await supportApi.deleteTutorial(t.id);if(valid()){setNotice(result.pendingCleanup?"Tutorial unpublished. Finish cleanup after the upload reservation expires.":"Tutorial deleted.");if(draft.id===t.id){setEditing(false);setDraft(blank());}await load();}});}}>Delete</button></div>}</article>)}</div>}
+ {!loading&&!visible.length&&!active&&!error&&<div className="center-card" role="status">No {offline?"downloaded ":""}tutorials found.</div>}{loading&&<div role="status" className="help-alert">Loading tutorials…</div>}
  </section>;
 }

@@ -28,12 +28,12 @@ export function AuthoringRibbon({kind,disabled=false,reviewing=false}:{kind:Docu
  const [collapsed,setCollapsed]=useState(false);
  if(!context)return null;
  const labels:Record<AuthoringTab,string>={file:"File",home:"Home",insert:"Insert",layout:"Layout",content:contentLabel(kind),review:"Review",view:"View"};
- return <div className="author-ribbon">
+ return <div className="author-ribbon" data-collapsed={collapsed}>
   <div className="author-ribbon-nav">
    <nav aria-label="Document ribbon" className="author-ribbon-tabs">
     {tabs.map(tab=><button type="button" key={tab} aria-pressed={context.active===tab} aria-controls={"author-panel-"+tab} className={context.active===tab?"is-active":""} onClick={()=>{context.setActive(tab);setCollapsed(false);}}>{labels[tab]}</button>)}
    </nav>
-   <fieldset className="author-quick-tools" hidden={collapsed} style={collapsed?{display:"none"}:undefined} disabled={disabled}><div ref={context.refs.quick}/></fieldset>
+   <fieldset className="author-quick-tools" disabled={disabled} hidden={collapsed} style={collapsed?{display:"none"}:undefined}><div ref={context.refs.quick}/></fieldset>
    <button type="button" className="author-ribbon-collapse" aria-label={collapsed?"Expand ribbon":"Collapse ribbon"} aria-expanded={!collapsed} onClick={()=>setCollapsed(v=>!v)}>{collapsed?"⌄":"⌃"}</button>
   </div>
   {reviewing&&<small className="author-review-status" role="status">Question selection is open. Finish or close the review before saving.</small>}

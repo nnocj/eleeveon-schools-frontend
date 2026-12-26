@@ -322,3 +322,9 @@
 .ps-phone-light .ps-class-icon{background:color-mix(in srgb,var(--ps-demo-color,#245b9b) 20%,white);color:#172033}
 .ps-phone .ps-phone-toolbar{border-bottom:3px solid var(--ps-demo-color,#245b9b)}
 .ps-phone .ps-phone-card{border-left:3px solid var(--ps-demo-color,#245b9b)}
+
+/* Marketing-only deterrents: raster previews, not editable template markup. */
+.ps-protected-document{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ps-protected-document img{user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none}
+.ps-actual-identity-frame.ps-protected-document img{width:100%;height:auto;display:block;object-fit:contain}
+@media print{.ps-protected-document{visibility:hidden!important}}

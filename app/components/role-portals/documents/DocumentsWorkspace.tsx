@@ -254,8 +254,12 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   if(group&&documentGroupDenied(scope,group)){setMessage("Access to this subject changed. Refresh after access is restored.");return;}
   const g={classId:pair.classId,subjectId:pair.subjectId,kind};
   const fields=emptyFields(kind,kind==="question_bank"?"":defaultPeriod);
-  if(kind!=="material")fields.pageLayout={...DEFAULT_PAGE_LAYOUT,showWatermark:false};
   if(kind==="material")fields.materialInfo=emptyMaterialInfo();
+  else{
+   fields.title="Untitled "+kinds.find(k=>k.kind===kind)!.singular;
+   fields.richContent=richFromPlain("");
+   fields.pageLayout={...DEFAULT_PAGE_LAYOUT};
+  }
   beginEdit({group:g,fields},"new:"+groupKey(g));
  }
  function open(record:SchoolDocument){if(!canCreateDocument(scope,record,relations))return;beginEdit({group:{classId:record.classId,subjectId:record.subjectId,kind:record.kind},fields:{...documentFields(record),...(record.kind==="material"&&!record.materialInfo?{materialInfo:emptyMaterialInfo()}:{})},existing:record},"edit:"+record.id);}
@@ -274,29 +278,29 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   if(!edit||edit.group.kind!=="lesson_note"||edit.fields.lessonPlan)return;
   try{
    const lessonPlan=organizeLesson(edit.fields.richContent??richFromPlain(edit.fields.body),()=>crypto.randomUUID());
-   setEdit({...edit,fields:{...edit.fields,richContent:undefined,lessonPlan,body:lessonPlanPlainText(lessonPlan)}});setMessage("");
+   setEdit({...edit,fields:{...edit.fields,richContent:undefined,lessonPlan,body:lessonPlanPlainText(lessonPlan),pageLayout:{...(edit.fields.pageLayout??legacyPageLayout()),firstPageHeading:true}}});setMessage("");
   }catch(error){setMessage(msg(error));}
  }
  function useFreeformLesson(){
   if(!edit||edit.existing||edit.group.kind!=="lesson_note"||!edit.fields.lessonPlan||lessonHasWork(edit.fields.lessonPlan))return;
-  setEdit({...edit,fields:{...edit.fields,lessonPlan:undefined,richContent:undefined,body:""}});setMessage("");
+  setEdit({...edit,fields:{...edit.fields,lessonPlan:undefined,richContent:richFromPlain(""),body:"",pageLayout:{...(edit.fields.pageLayout??DEFAULT_PAGE_LAYOUT),firstPageHeading:false}}});setMessage("");
  }
  function useStructuredTest(){
-  if(!edit||(edit.group.kind!=="test"&&edit.group.kind!=="question_bank")||edit.fields.questionSet)return;
+  if(!edit||!["test","question_bank"].includes(edit.group.kind)||edit.fields.questionSet)return;
   try{
    const old=edit.fields.richContent??richFromPlain(edit.fields.body);
    // Convert an older freeform test into a theory question without discarding
    // its existing text formatting, math, images or tables.
    let set={...emptyQuestionSet(crypto.randomUUID()),...(edit.group.kind==="test"?{layout:{...DEFAULT_EXAM_LAYOUT}}:{})} as ReturnType<typeof emptyQuestionSet>;
-   if(edit.fields.body.trim()||edit.fields.richContent)set=appendQuestion(set,set.sections[0].id,{...emptyQuestion(crypto.randomUUID(),"theory"),prompt:old});
-   const questionSet=validateQuestionSet(set),fields={...edit.fields,richContent:undefined,questionSet,body:questionSetPlainText(questionSet)};
+   if(richPlainText(old).trim()||old.blocks.some(b=>b.type!=="text"))set=appendQuestion(set,set.sections[0].id,{...emptyQuestion(crypto.randomUUID(),"theory"),prompt:old});
+   const questionSet=validateQuestionSet(set),fields={...edit.fields,richContent:undefined,questionSet,body:questionSetPlainText(questionSet),pageLayout:{...(edit.fields.pageLayout??legacyPageLayout(questionSet.layout)),firstPageHeading:true}};
    setEdit({...edit,fields});setMessage("");
   }catch(error){setMessage(msg(error));}
  }
  function useFreeformTest(){
-  if(!edit||edit.existing||edit.group.kind!=="test"||!edit.fields.questionSet||questionCount(edit.fields.questionSet)!==0)return;
+  if(!edit||edit.existing||!["test","question_bank"].includes(edit.group.kind)||!edit.fields.questionSet||questionCount(edit.fields.questionSet)!==0)return;
   const instructions=[edit.fields.questionSet.instructions,...edit.fields.questionSet.sections.flatMap(s=>[s.title,s.instructions])].filter(Boolean).join("\n");
-  setEdit({...edit,fields:{...edit.fields,questionSet:undefined,body:instructions,richContent:undefined}});
+  setEdit({...edit,fields:{...edit.fields,questionSet:undefined,body:instructions,richContent:richFromPlain(instructions),pageLayout:{...(edit.fields.pageLayout??DEFAULT_PAGE_LAYOUT),firstPageHeading:false}}});
  }
  async function attachFile(file:File){
   const current=editRef.current;if(!current||current.group.kind!=="material"||fileBusy||saving)return;
@@ -481,7 +485,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   </>}
   {pageOpen&&edit&&!editAllowed&&<section className="docs-editor-page"><p className="docs-message" role="status">This class subject is no longer available. Local drafts are retained, but access is required to open them.</p><button type="button" onClick={finishClose}>← Documents</button></section>}
   {modal==="edit"&&edit&&editAllowed&&<section className="docs-editor-page" aria-label="Document editor">
-   <AuthoringRibbonProvider key={edit.draftKey} initial={edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material"?"content":"home"} suspended={false} paperLayout={edit.fields.pageLayout??legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:edit.group.kind==="test"?"classic_formal":"modern_clean",pageNumbers:true})} paperWatermark={edit.fields.pageLayout?.showWatermark===false?undefined:(branding.watermark??branding.logo)?.data}>
+   <AuthoringRibbonProvider key={edit.draftKey} initial={edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material"?"content":"home"} suspended={false} paperLayout={edit.fields.pageLayout??legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:edit.group.kind==="test"?"classic_formal":"modern_clean",pageNumbers:true})} paperWatermark={edit.fields.pageLayout?.showWatermark===true?(branding.watermark??branding.logo)?.data:undefined}>
    <form className="docs-editor-form" onSubmit={e=>{e.preventDefault();void save();}} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!saving&&!fileBusy)void save();}}}>
     <header className="docs-editor-bar">
      <div className="author-titlebar">
@@ -500,6 +504,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
       <button type="button" aria-expanded={exportsOpen} aria-controls="docs-editor-downloads" onClick={()=>toggleEditorPanel("downloads")}>More downloads</button>
      </RibbonSlot>
      <RibbonSlot tab="home" label="Document"><button type="button" aria-expanded={propertiesOpen} aria-controls="docs-editor-properties" disabled={pasteReviewOpen} onClick={()=>toggleEditorPanel("details")}>Details</button></RibbonSlot>
+     {!edit.fields.questionSet&&["test","question_bank"].includes(edit.group.kind)&&<RibbonSlot tab="content" label="Questions"><button type="button" onClick={useStructuredTest}>Organize as questions</button></RibbonSlot>}
+     {!edit.fields.lessonPlan&&edit.group.kind==="lesson_note"&&<RibbonSlot tab="content" label="Lesson"><button type="button" onClick={useStructuredLesson}>Organize as lesson plan</button></RibbonSlot>}
      <RibbonSlot tab="layout" label="Page setup"><button type="button" aria-expanded={layoutOpen} onClick={()=>toggleEditorPanel("layout")}>Page layout</button></RibbonSlot>
      <RibbonSlot tab="view" label="Preview"><button type="button" onClick={()=>exportCurrent("preview")}>Print layout</button><button type="button" onClick={()=>exportCurrent("pdf")}>Print / PDF</button></RibbonSlot>
      {edit.fields.questionSet&&<RibbonSlot tab="review" label="Teacher copy"><button type="button" onClick={()=>exportCurrent("preview",edit,"key")}>Preview marking scheme</button><button type="button" onClick={()=>exportCurrent("word",edit,"key")}>Marking scheme (.docx)</button><button type="button" aria-expanded={exportsOpen} onClick={()=>toggleEditorPanel("downloads")}>Versions &amp; downloads</button></RibbonSlot>}
@@ -507,18 +513,18 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
     </header>
     <fieldset className="docs-edit-fields" disabled={saving||closing}>
      {propertiesOpen&&!pasteReviewOpen&&<AuthoringDialog id="docs-editor-properties" title="Document details" onClose={()=>setPropertiesOpen(false)}><section className="docs-editor-properties">
-    <div className="docs-form-grid"><label>Class<select value={edit.group.classId} disabled={!!edit.existing} onChange={e=>{const id=e.target.value;setEdit({...edit,group:{...edit.group,classId:id,subjectId:activePairs.find(p=>p.classId===id)?.subjectId??""}});}}>{classes.filter(([id])=>edit.existing?id===edit.group.classId:activePairs.some(p=>p.classId===id)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+    <div className="docs-form-grid"><label>Title<input required maxLength={160} value={edit.fields.title} onChange={e=>setEdit({...edit,fields:{...edit.fields,title:e.target.value}})}/></label><label>Class<select value={edit.group.classId} disabled={!!edit.existing} onChange={e=>{const id=e.target.value;setEdit({...edit,group:{...edit.group,classId:id,subjectId:activePairs.find(p=>p.classId===id)?.subjectId??""}});}}>{classes.filter(([id])=>edit.existing?id===edit.group.classId:activePairs.some(p=>p.classId===id)).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label>Subject<select value={edit.group.subjectId} disabled={!!edit.existing} onChange={e=>setEdit({...edit,group:{...edit.group,subjectId:e.target.value}})}>{pairs.filter(p=>p.classId===edit.group.classId&&(!edit.existing||p.subjectId===edit.group.subjectId)).map(p=><option key={p.subjectId} value={p.subjectId}>{p.subjectName}</option>)}</select></label>
     <label>Academic period<select value={edit.fields.academicPeriodId} onChange={e=>setEdit({...edit,fields:{...edit.fields,academicPeriodId:e.target.value}})}><option value="">Any period</option>{edit.fields.academicPeriodId&&!periods.some(p=>p.id===edit.fields.academicPeriodId)&&<option value={edit.fields.academicPeriodId}>Previous period (retained)</option>}{periods.map(p=><option key={String(p.id)} value={String(p.id)}>{periodName(String(p.id))}</option>)}</select></label>
     {edit.group.kind==="test"&&<label>Test type<select value={edit.fields.category} onChange={e=>setEdit({...edit,fields:{...edit.fields,category:e.target.value}})}>{TEST_TYPES.map(t=><option key={t}>{t}</option>)}</select></label>}</div>
     {edit.existing&&<div className="docs-authorship"><span>Created by <strong>{authorName(edit.existing)}</strong> · {dateLabel(edit.existing.createdAt)}</span><span>Last edited by <strong>{editorName(edit.existing)}</strong> · {dateLabel(edit.existing.updatedAt)}</span></div>}
-    {(edit.group.kind==="test"||edit.group.kind==="question_bank")&&!edit.fields.questionSet&&<div className="docs-actions docs-mode"><button type="button" onClick={useStructuredTest}>Organize as questions</button></div>}
-    {edit.group.kind==="test"&&edit.fields.questionSet&&!edit.existing&&questionCount(edit.fields.questionSet)===0&&<div className="docs-actions docs-mode"><button type="button" onClick={useFreeformTest}>Use freeform editor</button></div>}
+    {["test","question_bank"].includes(edit.group.kind)&&!edit.fields.questionSet&&<div className="docs-actions docs-mode"><button type="button" onClick={()=>{useStructuredTest();setPropertiesOpen(false);}}>Organize as questions</button></div>}
+    {["test","question_bank"].includes(edit.group.kind)&&edit.fields.questionSet&&!edit.existing&&questionCount(edit.fields.questionSet)===0&&<div className="docs-actions docs-mode"><button type="button" onClick={useFreeformTest}>Use freeform editor</button></div>}
     {edit.group.kind==="lesson_note"&&!edit.fields.lessonPlan&&<div className="docs-actions docs-mode"><button type="button" onClick={useStructuredLesson}>Organize as lesson plan</button></div>}
     {edit.group.kind==="lesson_note"&&edit.fields.lessonPlan&&!edit.existing&&!lessonHasWork(edit.fields.lessonPlan)&&<div className="docs-actions docs-mode"><button type="button" onClick={useFreeformLesson}>Use freeform editor</button></div>}
     {edit.draftKey?.startsWith("copy:")&&<p className="docs-muted">Choose the destination class, subject and academic period. The original document is unchanged.</p>}
      </section></AuthoringDialog>}
-     {layoutOpen&&<AuthoringDialog title="Page layout" onClose={()=>setLayoutOpen(false)}><PageLayoutEditor key={edit.draftKey} value={edit.fields.pageLayout} defaults={legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:edit.group.kind==="test"?"classic_formal":"modern_clean",pageNumbers:true})} sectionColumns={[edit.fields.richContent,...(edit.fields.questionSet?.sections.flatMap(s=>s.questions.map(q=>q.prompt))??[]),...(edit.fields.lessonPlan?.sections.map(s=>s.content)??[])].flatMap(d=>d?.blocks.flatMap(b=>b.type==="layout_break"&&b.kind==="section"?[b.columns]:[])??[]) as ColumnCount[]} onChange={pageLayout=>setEdit(current=>current?{...current,fields:{...current.fields,pageLayout}}:current)} onClose={()=>setLayoutOpen(false)}/></AuthoringDialog>}
+     {layoutOpen&&<AuthoringDialog title="Page layout" onClose={()=>setLayoutOpen(false)}><PageLayoutEditor key={edit.draftKey} value={edit.fields.pageLayout??legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:edit.group.kind==="test"?"classic_formal":"modern_clean",pageNumbers:true})} structured={!!(edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material")} defaults={edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material"?legacyPageLayout(edit.fields.questionSet?.layout):DEFAULT_PAGE_LAYOUT} sectionColumns={[edit.fields.richContent,...(edit.fields.questionSet?.sections.flatMap(s=>s.questions.map(q=>q.prompt))??[]),...(edit.fields.lessonPlan?.sections.map(s=>s.content)??[])].flatMap(d=>d?.blocks.flatMap(b=>b.type==="layout_break"&&b.kind==="section"?[b.columns]:[])??[]) as ColumnCount[]} onChange={pageLayout=>setEdit(current=>current?{...current,fields:{...current.fields,pageLayout}}:current)} onClose={()=>setLayoutOpen(false)}/></AuthoringDialog>}
      {exportsOpen&&<AuthoringDialog id="docs-editor-downloads" title="Document downloads" onClose={()=>setExportsOpen(false)}><section className="docs-editor-downloads">{exportActions()}</section></AuthoringDialog>}
     {recovery&&!pasteReviewOpen&&<div className="docs-actions docs-draft-recovery"><span>Another local draft is available.</span><button type="button" onClick={restoreDraftCopy}>Open as copy</button><button type="button" onClick={()=>void discardRecovery()}>Discard local draft</button></div>}
      <div className="docs-editor-canvas">
@@ -531,8 +537,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
       onTitleChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,title:value}}:current)}
       onChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,richContent:undefined,body:lessonPlanPlainText(value),lessonPlan:value}}:current)}/>:edit.fields.questionSet?<QuestionPaperEditor key={edit.draftKey} school={brandInfo.school} branch={brandInfo.branch} branding={branding} scope={scope} group={edit.group} relations={relations} currentDocumentId={edit.existing?.id} pageLayoutOverride={!!edit.fields.pageLayout} title={edit.fields.title} value={edit.fields.questionSet} onPasteReviewChange={setPasteReviewOpen}
       onTitleChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,title:value}}:current)}
-      onChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,richContent:undefined,body:questionSetPlainText(value),questionSet:value}}:current)}/>:<RichDocumentEditor key={edit.draftKey} reuseContext={{scope,group:edit.group,relations,currentDocumentId:edit.existing?.id}} title={edit.fields.title} body={edit.fields.body} content={edit.fields.richContent}
-      bodyLabel={edit.group.kind==="test"?"Questions":edit.group.kind==="lesson_note"?"Lesson notes":"Description"}
+      onChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,richContent:undefined,body:questionSetPlainText(value),questionSet:value}}:current)}/>:<RichDocumentEditor key={edit.draftKey} plainPaper={edit.group.kind!=="material"&&edit.fields.pageLayout?.firstPageHeading===false} reuseContext={{scope,group:edit.group,relations,currentDocumentId:edit.existing?.id}} title={edit.fields.title} body={edit.fields.body} content={edit.fields.richContent}
+      bodyLabel={edit.group.kind==="test"||edit.group.kind==="question_bank"?"Questions":edit.group.kind==="lesson_note"?"Lesson notes":"Description"}
       onTitleChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,title:value}}:current)}
       onContentChange={value=>setEdit(current=>current?{...current,fields:{...current.fields,body:richPlainText(value),richContent:value}}:current)}/>}
     {edit.group.kind==="material"&&safeResourceUrl(edit.fields.url)&&<a href={safeResourceUrl(edit.fields.url)} target="_blank" rel="noopener noreferrer">Open resource</a>}

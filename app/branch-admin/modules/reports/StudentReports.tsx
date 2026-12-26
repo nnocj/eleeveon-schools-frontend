@@ -77,6 +77,7 @@ import {
 
 import ReportAnalytics from "./components/ReportAnalytics";
 import StudentReportCard from "./components/StudentReportCard";
+import AcademicTemplateFilter from "../../../components/templates/AcademicTemplateFilter";
 import { printReportTarget } from "./components/ReportExportTools";
 
 import { buildReportEngineOutput } from "./engine/report-engine";
@@ -1771,6 +1772,7 @@ function FilterSheet({
         <div className="ba-form compact">
           {assessmentControls}
           {!assessmentActive && <>
+          <AcademicTemplateFilter kind="Student report"/>
           <label className="ba-v4-find"><span>Search</span>
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a student, subject or class" />
           </label>

@@ -7285,7 +7285,7 @@ function ReportTemplateSheet({
       label: "Promotion Status",
       note: "Show promote/repeat/graduate status when available.",
     },
-    { key: "showGPA", label: "GPA", note: "Show GPA summary field." },
+    { key: "showGPA", label: "GPA", note: "Show GPA calculated from points entered in Setup → Grading Systems → Grade Rules." },
     {
       key: "showAverage",
       label: "Average",

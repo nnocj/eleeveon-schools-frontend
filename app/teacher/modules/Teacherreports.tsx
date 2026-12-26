@@ -75,6 +75,7 @@ import {
 
 import ReportAnalytics from "../../branch-admin/modules/reports/components/ReportAnalytics";
 import StudentReportCard from "../../branch-admin/modules/reports/components/StudentReportCard";
+import AcademicTemplateFilter from "../../components/templates/AcademicTemplateFilter";
 import { printReportTarget } from "../../branch-admin/modules/reports/components/ReportExportTools";
 
 import { buildReportEngineOutput } from "../../branch-admin/modules/reports/engine/report-engine";
@@ -1872,6 +1873,7 @@ function FilterSheet({
         <div className="ba-form compact">
           {assessmentControls}
           {!assessmentActive && <>
+          <AcademicTemplateFilter kind="Student report"/>
           <label className="ba-v4-find"><span>Search</span>
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a student, subject or class" />
           </label>

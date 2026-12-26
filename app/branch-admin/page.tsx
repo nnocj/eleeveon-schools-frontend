@@ -42,6 +42,7 @@ import Organizations from "./modules/Organizations";
 import ReportCardSettings from "./modules/ReportCardSettings";
 import CurriculumSystems from "./modules/CurriculumSystems";
 import TemplateDesigner from "../components/templates/TemplateDesigner";
+import CertificatesWorkspace from "./modules/certificates/CertificatesWorkspace";
 import SubjectSetup from "./modules/SubjectSetup";
 import AssessmentSystems from "./modules/AssessmentSystems";
 import Assessmentapplicability from "./modules/Assessmentapplicability";
@@ -483,6 +484,7 @@ export const NAV_SECTIONS: RoleNavSection[] = [
       { key: "teachers", label: "Teachers", icon: "👩‍🏫" },
       { key: "financeWorkspace", label: "Finance", icon: "💰" },
       { key: "documentsWorkspace", label: "Documents", icon: "📁" },
+      { key: "certificatesWorkspace", label: "Certificates", icon: "🎓" },
       { key: "setupWorkspace", label: "Setup", icon: "⚙️" },
     ],
   },
@@ -503,6 +505,7 @@ const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
   teachers: Teachers,
   setupWorkspace: BranchSetupWorkspace,
   documentsWorkspace: DocumentsWorkspace,
+  certificatesWorkspace: CertificatesWorkspace,
 
   // Kept for any existing contextual calls to navigate("...").
   parents: Parents,
@@ -618,7 +621,7 @@ export default function BranchAdminPage() {
 
       allowedRoles={BRANCH_ADMIN_ROLES}
 
-      navSections={IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute() ? NAV_SECTIONS.map(section => ({...section, items: section.items.filter(item => item.key !== "documentsWorkspace")})) : NAV_SECTIONS}
+      navSections={IS_INDEPENDENT_RUNTIME || isIndependentPwaRoute() ? NAV_SECTIONS.map(section => ({...section, items: section.items.filter(item => item.key !== "documentsWorkspace" && item.key !== "certificatesWorkspace")})) : NAV_SECTIONS}
       navigationMode="branch-workspace"
 
       routes={ROUTES}

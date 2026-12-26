@@ -25,7 +25,7 @@ type Props={title:string;body:string;bodyLabel:string;onTitleChange:(value:strin
  onBodySelection?:(selection:{start:number;end:number})=>void;
  onBodyUndo?:()=>void;onBodyRedo?:()=>void;bodyInsert?:{serial:number;text:string};
  bodySelect?:{serial:number;start:number;end:number};
- paperTitleHost?:HTMLElement|null;paperBody?:boolean;paperBodyStyle?:React.CSSProperties;
+ paperTitleHost?:HTMLElement|null;hideTitle?:boolean;paperBody?:boolean;paperBodyStyle?:React.CSSProperties;
  /** Present only when the body is an actual rich text block. */
  richRuns?:readonly RichRun[];richParagraphs?:readonly RichTextBlock[];paperListMarker?:string;
  onBodyTab?:(backwards:boolean)=>boolean;
@@ -36,7 +36,7 @@ type Props={title:string;body:string;bodyLabel:string;onTitleChange:(value:strin
 const snapshot=(value:string):WakEdit=>({value,selection:{start:value.length,end:value.length}});
 const MAX_HISTORY=80;
 const symbols=[["1","2","3","4","5","6","7","8","9","0"],["@", "#", "₵", "$", "%", "&", "(", ")", "-", "+"],["!", "?", "'", '"', ",", ".", ":", ";", "/", "="]];
-export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,bodySelect,onBodyFormat,wakEnabled,onWakToggle,paperTitleHost,paperBody=false,paperBodyStyle,richRuns,richParagraphs,paperListMarker,onBodyParagraphCommand,onBodyTab,onBodyTablePaste}:Props){
+export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,bodySelect,onBodyFormat,wakEnabled,onWakToggle,paperTitleHost,hideTitle=false,paperBody=false,paperBodyStyle,richRuns,richParagraphs,paperListMarker,onBodyParagraphCommand,onBodyTab,onBodyTablePaste}:Props){
  const titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),inlineRef=useRef<HTMLDivElement>(null),editorRef=useRef<HTMLDivElement>(null),dockRef=useRef<HTMLDivElement>(null);
  const [mobile,setMobile]=useState(false),[dockOpen,setDockOpen]=useState(false);
  const [dockStyle,setDockStyle]=useState<React.CSSProperties>({});
@@ -483,7 +483,7 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
    {enabled&&!settingsOpen&&<button type="button" className="wak-shortcuts" onClick={showShortcutSettings}>Configure shortcuts</button>}
   </div></RibbonSlot>
   {enabled&&settingsOpen&&<AuthoringDialog title="Configure Daregine shortcuts" onClose={()=>{if(!settingsDirty||window.confirm("Discard unsaved keyboard shortcut changes?"))closeShortcutSettings();}}><WakShortcutSettingsPanel key={profileId} profileId={profileId} applied={shortcutSettings} onSave={applyShortcutSettings} onDirty={setSettingsDirty} onClose={closeShortcutSettings}/></AuthoringDialog>}
-  {paperTitleHost?createPortal(titleField,paperTitleHost):titleField}
+  {!hideTitle&&(paperTitleHost?createPortal(titleField,paperTitleHost):titleField)}
   {richRuns?<div className={"wak-paper-body-field"+(listInPaper?" wak-paper-list":"")} style={listStyle}>{listMarker}<div ref={inlineRef} className={"wak-rich-body"+(richParagraphs?" wak-continuous-body":"")} role="textbox" aria-label={bodyLabel} aria-multiline="true" tabIndex={0} contentEditable suppressContentEditableWarning inputMode={enabled?"none":undefined} spellCheck={!enabled} style={bodyStyle}
    onFocus={e=>activateOnMobile("body",e.currentTarget)} onClick={e=>activateOnMobile("body",e.currentTarget)} onBlur={e=>{if(composing.current){composing.current=false;inlineInput(e.currentTarget);}fieldBlur(e);}} onKeyDown={e=>physical(e,"body")}
    onInput={e=>inlineInput(e.currentTarget,(e.nativeEvent as InputEvent).inputType)}

@@ -31,7 +31,12 @@ export function documentFileName(title:string,extension:"docx"|"txt"|"pdf"):stri
 export function documentHeaderLines(source:DocumentExportContent):string[]{
  return [source.school,source.branch,source.documentType,[source.className,source.subjectName,source.period].filter(Boolean).join(" · ")].filter(Boolean);
 }
+function firstPageHeading(source:DocumentExportContent){
+ return !!(source.questionSet||source.lessonPlan||source.materialInfo)||source.pageLayout?.firstPageHeading!==false;
+}
 function paperLayout(source:DocumentExportContent):ExamLayout|undefined{
+ // Explicit freeform page settings do not turn a blank sheet into an exam form.
+ if(!source.questionSet&&!source.lessonPlan&&!source.materialInfo&&source.pageLayout?.firstPageHeading!==undefined)return undefined;
  if(source.lessonPlan||source.documentType==="Lesson Note"||source.documentType==="Learning Material"||source.documentType==="Handover Register"||source.documentType==="Question collection")return {...DEFAULT_EXAM_LAYOUT,template:"modern_clean",showCandidateName:false,showCandidateNumber:false,showCandidateClass:false,showContact:true};
  if(source.questionSet?.layout)return validateExamLayout(source.questionSet.layout);
  if(TEST_TYPES.some(type=>type===source.documentType))return {...DEFAULT_EXAM_LAYOUT};
@@ -58,7 +63,7 @@ function schoolDetailLines(source:DocumentExportContent,layout:ExamLayout){
 }
 export function documentPlainText(source:DocumentExportContent):string{
  const layout=paperLayout(source);
- return [...documentHeaderLines(source),...(layout?schoolDetailLines(source,layout):[]),source.title,...(layout?[...paperMetadata(source,layout),...(source.questionAudience==="key"?[]:candidateFields(layout).map(v=>v+": __________________________"))]:[]),"",source.lessonPlan?lessonPlanPlainText(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportParts(source.questionSet,source.questionAudience).map(richPlainText).join("\n"):source.richContent?richPlainText(validateRichDocument(source.richContent)):source.body,...(source.url?["","Resource: "+source.url]:[])].join("\n");
+ return [...(firstPageHeading(source)?[...documentHeaderLines(source),...(layout?schoolDetailLines(source,layout):[]),source.title,...(layout?[...paperMetadata(source,layout),...(source.questionAudience==="key"?[]:candidateFields(layout).map(v=>v+": __________________________"))]:[]),""]:[]),source.lessonPlan?lessonPlanPlainText(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportParts(source.questionSet,source.questionAudience).map(richPlainText).join("\n"):source.richContent?richPlainText(validateRichDocument(source.richContent)):source.body,...(source.url?["","Resource: "+source.url]:[])].join("\n");
 }
 const crcTable=Uint32Array.from({length:256},(_,n)=>{
  let c=n;for(let bit=0;bit<8;bit++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);return c>>>0;
@@ -238,12 +243,12 @@ function examWordHeader(source:DocumentExportContent,layout:ExamLayout,accent:st
 export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
  const layout=paperLayout(source),accent=layout?examAccent(layout,source.examBranding?.primaryColor):"#25364C";
  const page=activePageLayout(source),running=!!page&&page.header!=="none",footer=page?!!page.footerText||page.pageNumbers!=="none":!!layout?.pageNumbers;
- const watermark=examWatermark(source.examBranding,source.pageLayout?.showWatermark!==false),hasHeader=running||!!watermark;
+ const watermark=examWatermark(source.examBranding,page.showWatermark===true),hasHeader=running||!!watermark;
  const flow=page?wordPageFlow(page,hasHeader,footer):undefined;
- const premium=layout?examWordHeader(source,layout,accent,page?pageDimensions(page).contentWidth:undefined):undefined;
- const header=premium?.xml??([source.school,source.branch].filter(Boolean).map((v,i)=>paragraph(v,{bold:i===0,size:i===0?28:22,center:true,after:45})).join("")+
+ const premium=firstPageHeading(source)&&layout?examWordHeader(source,layout,accent,page?pageDimensions(page).contentWidth:undefined):undefined;
+ const header=firstPageHeading(source)?(premium?.xml??([source.school,source.branch].filter(Boolean).map((v,i)=>paragraph(v,{bold:i===0,size:i===0?28:22,center:true,after:45})).join("")+
  paragraph(source.title,{bold:true,size:30,center:true,after:140})+
- [source.documentType,[source.className,source.subjectName,source.period].filter(Boolean).join(" · ")].filter(Boolean).map(v=>paragraph(v,{center:true,size:20,after:90})).join(""));
+ [source.documentType,[source.className,source.subjectName,source.period].filter(Boolean).join(" · ")].filter(Boolean).map(v=>paragraph(v,{center:true,size:20,after:90})).join(""))):"";
  const groups=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):undefined;
  const lists:WordLists={next:0,instances:[]};
  const startBody=flow&&page&&page.columns>1?flow.section(page.columns,"continuous"):"";
@@ -252,13 +257,15 @@ export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
  const resource=source.url?paragraph("Resource: "+source.url,{size:20}):"";
  const dimensions=layout?examDimensions(layout):{width:11906,height:16838,margin:1134};
  const namespaces=' xmlns:w="'+mainNamespace+'" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
- const word=declaration+'<w:document'+namespaces+'><w:body>'+header+startBody+body+resource+
+ const paperColor=page.paperColor?.slice(1),textColor=page.textColor?.slice(1);
+ const word=declaration+'<w:document'+namespaces+'>'+(paperColor&&paperColor!=="FFFFFF"?'<w:background w:color="'+paperColor+'"/>':"")+'<w:body>'+header+startBody+body+resource+
  (flow?flow.finish():'<w:sectPr>'+(hasHeader?'<w:headerReference w:type="default" r:id="rIdHeader"/>':"")+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+'<w:pgSz w:w="'+dimensions.width+'" w:h="'+dimensions.height+'"/><w:pgMar w:top="'+dimensions.margin+'" w:right="'+dimensions.margin+'" w:bottom="'+dimensions.margin+'" w:left="'+dimensions.margin+'" w:header="480" w:footer="480" w:gutter="0"/></w:sectPr>')+'</w:body></w:document>';
  const images=[...(premium?.parts??[]),...(rich?.parts??[])];
- const types=declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+((images.length||watermark)?'<Default Extension="jpeg" ContentType="image/jpeg"/>':"")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'+(lists.instances.length?'<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>':"")+(hasHeader?'<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>':"")+(footer?'<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+'</Types>';
+ const types=declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+((images.length||watermark)?'<Default Extension="jpeg" ContentType="image/jpeg"/>':"")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'+(textColor?'<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>':"")+(lists.instances.length?'<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>':"")+(hasHeader?'<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>':"")+(footer?'<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+'</Types>';
  const relationships=declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
- const parts:BinaryPart[]=[{name:"[Content_Types].xml",content:types},{name:"_rels/.rels",content:relationships},{name:"word/document.xml",content:word},{name:"word/settings.xml",content:declaration+'<w:settings xmlns:w="'+mainNamespace+'"><w:updateFields w:val="true"/></w:settings>'}];
- parts.push({name:"word/_rels/document.xml.rels",content:declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+'<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'+(premium?.imageRels??"")+(rich?.imageRels??"")+(lists.instances.length?'<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>':"")+(hasHeader?'<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>':"")+(footer?'<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>':"")+'</Relationships>'},...images);
+ const parts:BinaryPart[]=[{name:"[Content_Types].xml",content:types},{name:"_rels/.rels",content:relationships},{name:"word/document.xml",content:word},{name:"word/settings.xml",content:declaration+'<w:settings xmlns:w="'+mainNamespace+'">'+(paperColor&&paperColor!=="FFFFFF"?'<w:displayBackgroundShape/>':"")+'<w:updateFields w:val="true"/></w:settings>'}];
+ parts.push({name:"word/_rels/document.xml.rels",content:declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+'<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'+(textColor?'<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>':"")+(premium?.imageRels??"")+(rich?.imageRels??"")+(lists.instances.length?'<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>':"")+(hasHeader?'<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>':"")+(footer?'<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>':"")+'</Relationships>'},...images);
+ if(textColor)parts.push({name:"word/styles.xml",content:declaration+'<w:styles xmlns:w="'+mainNamespace+'"><w:docDefaults><w:rPrDefault><w:rPr><w:color w:val="'+textColor+'"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'});
  if(lists.instances.length)parts.push({name:"word/numbering.xml",content:wordNumbering(lists)});
  if(hasHeader){
   let mark="";
@@ -316,7 +323,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  .toolbar{position:sticky;top:0;background:#fff;border-bottom:1px solid #d8dee7;padding:10px;display:flex;align-items:center;justify-content:flex-end;gap:8px}
  button{font:inherit;border:1px solid #c7cdd6;border-radius:7px;background:#fff;padding:9px 13px;cursor:pointer}
  button.primary{background:#18243a;color:white;border-color:#18243a}
- main{width:${geometry?geometry.widthMm+"mm":'min('+(layout?.paperSize==="Letter"?"216mm":"210mm")+',100%)'};min-height:${geometry?geometry.heightMm+"mm":layout?.paperSize==="Letter"?"279mm":"297mm"};margin:12px auto;background:#fff;padding:${page?[page.top,page.right,page.bottom,page.left].map(n=>n+"mm").join(" "):(dimensions?.marginMm??18)+"mm"};box-shadow:0 2px 12px #0002}
+ main{width:${geometry?geometry.widthMm+"mm":'min('+(layout?.paperSize==="Letter"?"216mm":"210mm")+',100%)'};min-height:${geometry?geometry.heightMm+"mm":layout?.paperSize==="Letter"?"279mm":"297mm"};margin:12px auto;background:${page.paperColor??"#FFFFFF"};color:${page.textColor??"#18212D"};print-color-adjust:exact;-webkit-print-color-adjust:exact;padding:${page?[page.top,page.right,page.bottom,page.left].map(n=>n+"mm").join(" "):(dimensions?.marginMm??18)+"mm"};box-shadow:0 2px 12px #0002}
  header{text-align:center;border-bottom:1px solid #9ca3af;padding-bottom:12px;margin-bottom:18px}
  h1{font-size:18pt;line-height:1.25;margin:7px 0;overflow-wrap:anywhere}
  .school{font-size:16pt;font-weight:700;margin:0 0 4px;overflow-wrap:anywhere}
@@ -353,7 +360,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
  const status=doc.createElement("span");status.className="page-status";status.setAttribute("role","status");status.textContent="Preparing print layout…";
  toolbar.append(status,print,close);
  const sheet=doc.createElement("main"),head=doc.createElement("header");
- const watermark=examWatermark(source.examBranding,source.pageLayout?.showWatermark!==false);
+ const watermark=examWatermark(source.examBranding,page.showWatermark===true);
  if(watermark){const img=doc.createElement("img");img.className="document-watermark";img.alt="";img.src=watermark.data;sheet.appendChild(img);}
  const add=(parent:HTMLElement,tag:string,text:string,className="")=>{const el=doc.createElement(tag);el.textContent=text;if(className)el.className=className;parent.appendChild(el);};
  if(layout){
@@ -381,7 +388,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
   }
  }
  if(page&&page.header!=="none")add(sheet,"div",runningHeader(source,page),"preview-running");
- sheet.appendChild(head);
+ if(firstPageHeading(source))sheet.appendChild(head);
  let cols:ColumnCount=page?.columns??1,flow:HTMLElement=sheet;
  const newFlow=(count:ColumnCount,nextPage=false)=>{
   if(page&&!columnsFit(page,count))throw Error("A section has columns too narrow for this paper.");

@@ -34,3 +34,17 @@ export function makeScoreCommand(choice:Choice,studentId:string,itemId:string,ma
  if(status==='scored'&&(!/^\d+(?:\.\d+)?$/.test(raw)||!Number.isFinite(score)||score!<0||!Number.isFinite(max)||score!>max))throw Error(`Enter a score from 0 to ${max}, Absent or Exempt.`);
  return validateScoreCommand({tableName:'contextScores',localId:draft?.command.localId??(previous?text(previous.id):newId()),expectedVersion:draft?.command.expectedVersion??(previous?Number(previous.version):0),payload:{...payload,status,...(score===undefined?{}:{score})}});
 }
+
+/** Calculate progress from the same scoped candidates, direct items and saved
+ * score cells used by the named assessment entry screen. Zero is a score. */
+export function scoreCompletion(entered:number,expected:number){
+ return expected>0?entered>=expected?100:Math.min(99,Math.max(0,Math.round(100*entered/expected))):0;
+}
+export function savedContextProgress<T extends {id:unknown},I extends {id:unknown}>(students:T[],items:I[],records:RecordRow[],scope:Scope,choice:Choice){
+ try{
+  const roster=eligibleRoster(students,records,scope,choice),columns=directItems(items,scope,choice),scores=scoreRows(records,scope,choice);
+  const expected=roster.length*columns.length;
+  let entered=0;for(const s of roster)for(const i of columns){const r=scores.get(cellKey(String(s.id),String(i.id)));if(displayValue(r)!=="")entered++;}
+  return {entered,expected,completion:scoreCompletion(entered,expected),studentCount:roster.length,itemCount:columns.length};
+ }catch{return undefined;}
+}

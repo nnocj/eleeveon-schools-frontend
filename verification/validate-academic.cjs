@@ -1,0 +1,46 @@
+const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict"),ts=require("typescript"),{randomUUID}=require("node:crypto");
+require("reflect-metadata");
+for(const ext of [".ts",".tsx"])require.extensions[ext]=(mod,file)=>mod._compile(ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true,emitDecoratorMetadata:true,esModuleInterop:true}}).outputText,file);
+const f=path.resolve(process.argv[2]||"latest/frontend"),b=path.resolve(process.argv[3]||"latest/backend");
+const base=f+"/app/lib/academic-templates/",d=require(base+"academic-design.ts"),bd=require(b+"/src/academic-templates/academic-design.ts"),{academicPreset}=require(base+"academic-presets.ts"),{sampleAcademicData,resultScore,studentAcademicData}=require(base+"academic-data.ts"),{planAcademicPages}=require(base+"academic-pages.ts");
+const {normalizeGradePoints,averageGradePoints}=require(f+"/app/lib/grade-points.ts"),{resolveGrade}=require(f+"/app/branch-admin/modules/reports/engine/report-engine.ts");
+const {parseTemplate}=require(f+"/app/components/templates/templateTransfer.ts");
+const prismaPath=b+"/src/prisma/prisma.service.ts";require.cache[prismaPath]={id:prismaPath,filename:prismaPath,loaded:true,exports:{PrismaService:class PrismaService{}}};
+const {AcademicTemplatesService,academicTemplateScope}=require(b+"/src/academic-templates/academic-templates.service.ts");
+let checks=0;const eq=(a,b)=>{assert.deepEqual(a,b);checks++},ok=a=>{assert(a);checks++},bad=fn=>{assert.throws(fn);checks++},reject=async fn=>{await assert.rejects(fn);checks++};
+eq(fs.readFileSync(base+"academic-design.ts"),fs.readFileSync(b+"/src/academic-templates/academic-design.ts"));
+for(const kind of d.ACADEMIC_KINDS){
+ const design=academicPreset(kind),data=sampleAcademicData(kind);
+ eq(d.validateAcademicDesign(design),bd.validateAcademicDesign(design));
+ const comparable=({id,elements,...rest})=>({...rest,elements:elements.map(({id,...e})=>e)});
+ eq(comparable(d.validateAcademicDesign(parseTemplate(JSON.stringify({version:1,design})))),comparable(d.validateAcademicDesign(design)));
+ const pages=planAcademicPages(design,data);ok(pages.length);eq(new Set(pages.flatMap(p=>p.rows)).size,data.rows.length);
+ bad(()=>d.validateAcademicDesign({...design,elements:design.elements.filter(e=>e.field!=="School name")}));
+ bad(()=>d.validateAcademicDesign({...design,background:"data:image/svg+xml;base64,PHN2Zz4="}));
+ bad(()=>d.validateAcademicDesign({...design,background:"data:image/png;base64,QUJDREVGR0g="}));
+ bad(()=>d.validateAcademicDesign({...design,elements:design.elements.filter(e=>e.kind!=="table")}));
+ bad(()=>planAcademicPages(design,{...data,requiredFields:["Nonexistent field"]}));
+ const png="data:image/png;base64,"+fs.readFileSync(f+"/public/marketing/report-previews/sample-school-crest.png").toString("base64");ok(d.validateAcademicDesign({...design,background:png}));
+}
+const classDesign=academicPreset("Class broadsheet"),classData=sampleAcademicData("Class broadsheet");
+const subjects=Array.from({length:23},(_,i)=>({key:"score:"+i,label:"Subject "+i,weight:1.25}));
+const rows=Array.from({length:60},(_,i)=>({student:"Student "+i,"admission number":"EDCS-"+i,total:1200,average:"80%",position:i+1,...Object.fromEntries(subjects.map((s,j)=>[s.key,i*100+j]))}));
+const pages=planAcademicPages(classDesign,{...classData,rows,subjectColumns:subjects});
+ok(pages.length>4);ok(pages.every(p=>p.columns.length<=12&&p.columns.some(c=>c.key==="student")));
+const cells=new Map();
+for(const p of pages)for(const row of p.rows)for(const column of p.columns.filter(c=>c.key.startsWith("score:"))){const key=row.student+"|"+column.key;ok(!cells.has(key));cells.set(key,row[column.key]);}
+eq(cells.size,60*23);for(const row of rows)for(const s of subjects)eq(cells.get(row.student+"|"+s.key),row[s.key]);
+bad(()=>planAcademicPages(classDesign,{...classData,requiredColumns:["Outcome"]}));
+eq(resultScore(80,"absent"),"Absent");eq(resultScore(80,"exempt"),"Exempt");eq(resultScore(80,"incomplete"),"Incomplete");eq(resultScore(80,"complete"),"80%");
+for(const missing of [undefined,null,"",NaN,Infinity,-1,false,"bad"])eq(normalizeGradePoints(missing),undefined);
+eq(normalizeGradePoints(0),0);eq(normalizeGradePoints("3.5"),3.5);eq(averageGradePoints([4,3,0]),2.33);eq(averageGradePoints([0,0]),0);eq(averageGradePoints([4,undefined]),undefined);eq(averageGradePoints([]),undefined);
+const grading={gradeRules:[{gradingStructureId:"school-scale",minScore:80,maxScore:100,grade:"A",gpa:4},{gradingStructureId:"school-scale",minScore:0,maxScore:49,grade:"F",gpa:0},{gradingStructureId:"school-scale",minScore:50,maxScore:79,grade:"B"}, {gradingStructureId:"other",minScore:0,maxScore:100,grade:"X",gpa:7}]};
+eq(resolveGrade(grading,90,"school-scale").gpa,4);eq(resolveGrade(grading,20,"school-scale").gpa,0);eq(resolveGrade(grading,60,"school-scale").gpa,undefined);eq(resolveGrade(grading,90,"missing").gpa,undefined);
+const studentDesign=academicPreset("Student report");ok(studentDesign.elements.some(e=>e.field==="GPA"));
+const scope={accountId:"account",schoolId:"school",branchId:"branch"};
+const admin={id:"admin",accountId:"account",memberships:[{...scope,role:"branch_admin",active:true,status:"active"}]},teacher={...admin,id:"teacher",memberships:[{...scope,role:"teacher",active:true,status:"active"}]};
+eq(academicTemplateScope(admin,"school","branch",true),scope);eq(academicTemplateScope(teacher,"school","branch"),scope);bad(()=>academicTemplateScope(teacher,"school","branch",true));bad(()=>academicTemplateScope(admin,"school","wrong"));bad(()=>academicTemplateScope({...admin,memberships:[{...admin.memberships[0],active:false}]},"school","branch"));
+const saved=[];const subset=(r,w)=>Object.entries(w).every(([k,v])=>r[k]===v);
+const db={schoolAcademicTemplate:{findMany:async({where})=>saved.filter(r=>subset(r,where)),findFirst:async({where})=>saved.find(r=>subset(r,where)),findUnique:async({where})=>saved.find(r=>subset(r,where.accountId_schoolId_branchId_designId)),count:async({where})=>saved.filter(r=>subset(r,where)).length,upsert:async({where,create,update})=>{let row=saved.find(r=>subset(r,where.accountId_schoolId_branchId_designId));if(row)Object.assign(row,update);else{row={id:randomUUID(),...create};saved.push(row)}return row},updateMany:async({where,data})=>{const r=saved.find(r=>subset(r,where));if(r)Object.assign(r,data);return{count:r?1:0}}}};
+(async()=>{const svc=new AcademicTemplatesService(db),payload={...scope,design:studentDesign};const row=await svc.publish(admin,payload);ok(row.id);eq((await svc.get(teacher,"school","branch",row.id)).design,d.validateAcademicDesign(studentDesign));eq((await svc.list(teacher,"school","branch","Student report")).length,1);eq((await svc.publish(admin,payload)).id,row.id);eq(saved.length,1);await reject(()=>svc.publish(teacher,payload));await reject(()=>svc.archive(teacher,{...scope,id:row.id}));await reject(()=>svc.get(admin,"school","other",row.id));await svc.archive(admin,{...scope,id:row.id});eq((await svc.list(teacher,"school","branch","Student report")).length,0);await reject(()=>svc.get(teacher,"school","branch",row.id));
+console.log("Phase 6: "+checks+" assertions passed (validation, import, 1,380 student/subject cells, GPA including zero/missing, tenant permissions and publication).");})().catch(e=>{console.error(e);process.exitCode=1});

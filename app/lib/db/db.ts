@@ -4119,6 +4119,7 @@ export interface AdmissionNumberConfiguration {
 }
 
 export interface SchoolBranchSetting extends BaseSync {
+  gpaPolicy?: import("../grade-points").GpaPolicy;
   admissionNumbers?: AdmissionNumberConfiguration;
   schoolId: string;
   branchId: string;

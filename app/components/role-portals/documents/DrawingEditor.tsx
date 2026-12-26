@@ -8,7 +8,7 @@ import {rotateDrawingByAngle} from "../../../lib/documents/drawing-angle";
 import {MAX_DRAWING_OBJECTS,MAX_RICH_IMAGES,alignDrawingObjects,drawingBounds,drawingSelection,fitDrawingObject,groupDrawingObjects,layerDrawingObjects,makeDrawingObject,moveDrawingObjects,penDrawingObject,resizeDrawingObjects,type DrawingKind,type DrawingObject,type DrawingPoint,type RichDrawingBlock} from "../../../lib/documents/rich-document";
 import {drawingPathData,drawingTransform} from "../../../lib/documents/drawing-render";
 import {importRichIllustration} from "../../../lib/documents/rich-image";
-type Props={value:RichDrawingBlock;imageCount:number;title:string;onTitleChange:(v:string)=>void;onChange:(v:RichDrawingBlock)=>boolean|void;wakEnabled?:boolean;onWakToggle?:(v:boolean)=>void;onUndo:()=>void;onRedo:()=>void;paperTitleHost?:HTMLElement|null};
+type Props={value:RichDrawingBlock;imageCount:number;title:string;onTitleChange:(v:string)=>void;onChange:(v:RichDrawingBlock)=>boolean|void;wakEnabled?:boolean;onWakToggle?:(v:boolean)=>void;onUndo:()=>void;onRedo:()=>void;paperTitleHost?:HTMLElement|null;hideTitle?:boolean};
 type Gesture={mode:"move"|"resize"|"rotate"|"pen";pointer:number;start:DrawingPoint;scene:RichDrawingBlock;ids:string[];points:DrawingPoint[];id:string};
 const shapes:{kind:Exclude<DrawingKind,"pen"|"image">;label:string}[]=[{kind:"rect",label:"Rectangle"},{kind:"ellipse",label:"Oval"},{kind:"triangle",label:"Triangle"},{kind:"line",label:"Line"},{kind:"arrow",label:"Arrow"},{kind:"text",label:"Text box"}];
 function Visual({o}:{o:DrawingObject}){
@@ -20,7 +20,7 @@ function Visual({o}:{o:DrawingObject}){
  if(o.kind==="text")return <svg width={w} height={h} overflow="hidden"><rect width={w} height={h} fill={o.fill}/><text fill={o.stroke} fontFamily="Arial, Noto Sans, sans-serif" fontSize={o.fontSize} fontWeight={o.bold?700:400} xmlSpace="preserve">{o.text.split(/\r?\n/).map((line,i)=><tspan key={i} x={3} y={o.fontSize+3+i*o.fontSize*1.2}>{line}</tspan>)}</text></svg>;
  return <path d={drawingPathData(o)} {...paint} fill="none"/>;
 }
-export default function DrawingEditor({value,imageCount,title,onTitleChange,onChange,wakEnabled,onWakToggle,onUndo,onRedo,paperTitleHost}:Props){
+export default function DrawingEditor({value,imageCount,title,onTitleChange,onChange,wakEnabled,onWakToggle,onUndo,onRedo,paperTitleHost,hideTitle=false}:Props){
  const [selected,setSelected]=useState<string[]>([]),[multi,setMulti]=useState(false),[pen,setPen]=useState(false),[color,setColor]=useState("#283548"),[weight,setWeight]=useState(3),[draft,setDraft]=useState<RichDrawingBlock>(),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const [rotation,setRotation]=useState<{angle:string;mode:"absolute"|"relative";ids:string[]}|null>(null),[rotationError,setRotationError]=useState("");
  const [snap,setSnap]=useState(false),[geometry,setGeometry]=useState<{ids:string[];x:string;y:string;width:string;height:string;lock:boolean}|null>(null),[geometryError,setGeometryError]=useState(""),[turn,setTurn]=useState<{point:DrawingPoint;angle:number}|null>(null),[toolsDialog,setToolsDialog]=useState<"arrange"|"appearance"|null>(null);
@@ -179,6 +179,6 @@ export default function DrawingEditor({value,imageCount,title,onTitleChange,onCh
  {rotationError&&<small role="alert">{rotationError}</small>}<button type="submit">Apply rotation</button>
  </form></AuthoringDialog>}
  {message&&!toolsDialog&&<p role="status">{message}</p>}
- <WakDocumentEditor paperTitleHost={paperTitleHost} title={title} onTitleChange={onTitleChange} body={one?.kind==="text"&&!pen?one.text:value.caption} bodyLabel={one?.kind==="text"&&!pen?"Text box":"Drawing caption"} bodyIdentity={value.id+":"+(one?.kind==="text"&&!pen?one.id:"caption")} bodyRows={3} bodyMaxLength={500} wakEnabled={wakEnabled} onWakToggle={onWakToggle} onBodyChange={v=>one?.kind==="text"&&!pen?patch({text:v}):commit({...value,caption:v})} onBodyUndo={onUndo} onBodyRedo={onRedo}/>
+ <WakDocumentEditor hideTitle={hideTitle} paperTitleHost={paperTitleHost} title={title} onTitleChange={onTitleChange} body={one?.kind==="text"&&!pen?one.text:value.caption} bodyLabel={one?.kind==="text"&&!pen?"Text box":"Drawing caption"} bodyIdentity={value.id+":"+(one?.kind==="text"&&!pen?one.id:"caption")} bodyRows={3} bodyMaxLength={500} wakEnabled={wakEnabled} onWakToggle={onWakToggle} onBodyChange={v=>one?.kind==="text"&&!pen?patch({text:v}):commit({...value,caption:v})} onBodyUndo={onUndo} onBodyRedo={onRedo}/>
  </section>;
 }

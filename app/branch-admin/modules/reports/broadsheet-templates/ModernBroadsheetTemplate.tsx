@@ -701,7 +701,7 @@ function SubjectMode({
                 )}
                 {settings.showBroadsheetGPA !== false && (
                   <td style={{ ...styles.td, textAlign: "center" }}>
-                    {student.gpa != null ? formatNumber(student.gpa, 2) : "-"}
+                    {student.gpa != null ? formatNumber(student.gpa, "gpaDecimals" in student ? Number(student.gpaDecimals ?? 2) : 2) : "-"}
                   </td>
                 )}
                 {settings.showBroadsheetPosition !== false && (
@@ -891,7 +891,7 @@ function ClassMode({
                 )}
                 {settings.showBroadsheetGPA !== false && (
                   <td style={{ ...styles.td, textAlign: "center" }}>
-                    {student.gpa != null ? formatNumber(student.gpa, 2) : "-"}
+                    {student.gpa != null ? formatNumber(student.gpa, "gpaDecimals" in student ? Number(student.gpaDecimals ?? 2) : 2) : "-"}
                   </td>
                 )}
                 {settings.showBroadsheetClassPosition !== false && (
@@ -1094,7 +1094,7 @@ function AnnualMode({
                 )}
                 {settings.showBroadsheetAnnualGPA !== false && (
                   <td style={{ ...styles.td, textAlign: "center" }}>
-                    {student.gpa != null ? formatNumber(student.gpa, 2) : "-"}
+                    {student.gpa != null ? formatNumber(student.gpa, "gpaDecimals" in student ? Number(student.gpaDecimals ?? 2) : 2) : "-"}
                   </td>
                 )}
                 {settings.showBroadsheetAnnualPosition !== false && (

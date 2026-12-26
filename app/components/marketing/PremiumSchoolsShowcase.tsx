@@ -1,107 +1,39 @@
 "use client";
 
-import {useEffect, useRef, useState} from "react";
+import {useState} from "react";
 import SchoolsBrandMark from "../branding/SchoolsBrandMark";
-import IdentityCredentialCard from "../../branch-admin/modules/identity/IdentityCredentialCard";
 import "./premium-schools.css";
 import ShowcaseColourPicker from "./ShowcaseColourPicker";
-import {CertificatePreview} from "../templates/CertificateIssuance";
-import type {Design} from "../templates/TemplateDesigner";
-import { STUDENT_REPORT_TEMPLATE_REGISTRY, ASSESSMENT_RESULT_TEMPLATE_REGISTRY } from "../../branch-admin/modules/reports/student-report-templates";
-import type { StudentReportCardDataset } from "../../branch-admin/modules/reports/engine/report-types";
 
-import { computeContextAggregate } from "../../lib/assessments/contextAggregate";
-
-const reportPreviews = [
-  {id:"student-classic", label:"Classic Formal", alt:"Eleeveon Classic Formal student report", width:794, height:1123},
-  {id:"student-modern", label:"Modern Clean", alt:"Eleeveon Modern Clean student report", width:794, height:1123},
-  {id:"class-broadsheet", label:"Class broadsheet", alt:"Eleeveon Classic class broadsheet", width:1123, height:794},
-  {id:"subject-broadsheet", label:"Subject broadsheet", alt:"Eleeveon Classic subject broadsheet", width:1123, height:794},
-] as const;
-const allLiveTemplates = [...STUDENT_REPORT_TEMPLATE_REGISTRY, ...ASSESSMENT_RESULT_TEMPLATE_REGISTRY];
-const livePreviews = allLiveTemplates.map(t=>({id:t.code,label:t.name}));
-const showcasePreviews = [...livePreviews, ...reportPreviews.slice(2)];
-type DocumentType = typeof reportPreviews[number]["id"];
-function LiveStudentReport({code,color,rotation}:{code:string;color:string;rotation:number}) {
- const ref=useRef<HTMLDivElement>(null); const [scale,setScale]=useState(.5);
- const sideways=rotation%180!==0; const w=sideways?1123:794; const h=sideways?794:1123;
- useEffect(()=>{const node=ref.current;if(!node)return;const update=()=>setScale(node.clientWidth/w);update();const observer=new ResizeObserver(update);observer.observe(node);return()=>observer.disconnect();},[w]);
- const item=allLiveTemplates.find(t=>t.code===code)||STUDENT_REPORT_TEMPLATE_REGISTRY[0]; const Template=item.component;
- const logo="/marketing/report-previews/sample-school-crest.png", photo="/marketing/report-previews/sample-student.jpg";
- const exam=code==="school_bece_results"||code==="school_wassce_results";
- const wassce=code==="school_wassce_results";
- const names=wassce?["English Language","Core Mathematics","Integrated Science","Social Studies","Elective Mathematics","Physics","Chemistry","Biology"]:["English Language","Mathematics","Science","Social Studies","Computing","Creative Arts"];
- const results=names.map((name,i)=>{const score=88-i*3;return {assessmentOutcomeStatus:exam?"complete" as const:undefined,classSubjectId:`cs${i}`,subjectId:`s${i}`,subjectName:name,teacherName:"Sample Teacher",breakdown:["Class Score","Exams"].map((name,j)=>({assessmentStructureItemId:`a${j}`,name,pathLabels:[name],depth:0,order:j,weight:50,effectiveWeight:50,maxScore:100,isParent:false,isLeaf:true,calculatedFromChildren:false,complete:true,score,rawScore:score,weightedScore:score/2,normalizedPercentage:score,enteredDirectly:true})),rawTotal:score*2,rawMaxTotal:200,weightedTotal:score,totalWeight:100,percentage:score,grade:exam?(wassce?(score>=80?"A1":score>=75?"B2":score>=70?"B3":"C4"):(score>=80?"1":score>=75?"2":score>=70?"3":"4")):(score>=80?"A":"B"),remark:score>=80?"Excellent":"Very good",gpa:score>=80?4:3,subjectPosition:i+1};});
- const dataset:StudentReportCardDataset={header:{branding:{schoolName:"Eleeveon Example School",motto:"Arise and shine",logo,resolvedLogoUrl:logo,primaryColor:color,reportPrimaryColor:color,branchName:"Main Campus",address:"Accra, Ghana"},primaryColor:color,reportPrimaryColor:color,resolvedLogoUrl:logo,academicStructure:{name:"2026/2027 Academic Year"} as NonNullable<StudentReportCardDataset["header"]["academicStructure"]>,academicPeriod:{name:"Term 1"} as NonNullable<StudentReportCardDataset["header"]["academicPeriod"]>},resolvedLogoUrl:logo,primaryColor:color,reportPrimaryColor:color,report:{studentId:"demo",studentName:"Ama Example",admissionNumber:"DEMO-001",gender:"Female",studentPhoto:photo,resolvedStudentPhotoUrl:photo,classId:"demo-class",className:wassce?"SHS 3":exam?"Basic 9":"Basic 8",subjectResults:results,total:results.reduce((n,r)=>n+r.percentage,0),average:results.reduce((n,r)=>n+r.percentage,0)/results.length,overallPosition:3,overallGPA:3.7,attendance:{totalDays:73,presentDays:69,absentDays:4,lateDays:0,attendancePercent:94.5},classTeacherRemark:"Keep up the good work.",headTeacherRemark:"Very good progress."}};
- if(exam){
- const inputs=results.map(r=>({subjectId:r.subjectId,status:"complete" as const,gradePoints:Number(r.grade.slice(-1))}));
- const core=results.slice(0,wassce?3:4).map(r=>r.subjectId);
- const electives=results.slice(wassce?4:4).map(r=>r.subjectId);
- const aggregate=computeContextAggregate({metric:"gradePoints",direction:"lowest",operation:"sum",groups:[{id:"core",mode:"all",subjectIds:core},{id:"electives",mode:"best",subjectIds:electives,count:wassce?3:2}]},inputs);
- dataset.assessmentDocument={contextId:"demo-mock",title:wassce?"WASSCE Mock Examination Report":"BECE Mock Examination Report",statusLabel:"Assessment preview",aggregates:[{id:"demo-aggregate",label:"Sample school aggregate",value:aggregate.value,countedSubjects:aggregate.selectedSubjectIds.map(id=>results.find(r=>r.subjectId===id)!.subjectName)}]};
- }
- return <div ref={ref} className="ps-live-report" style={{width:"100%",maxWidth:sideways?"100%":450,height:h*scale,position:"relative",overflow:"hidden",background:"white"}}><div style={{position:"absolute",left:"50%",top:"50%",width:794,height:1123,transform:`translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})`,transformOrigin:"center",color:"#142238","--primary-color":color} as React.CSSProperties}><Template dataset={dataset} template={item} settings={{templateCode:item.code}} mobilePreview={false} pageBreakAfter={false}/></div></div>;
+// Public marketing receives only fixed, reduced-resolution, watermarked raster
+// previews. Actual report, identity and certificate renderers are not imported
+// into this client bundle. Never expose raw HTML/SVG template exports here.
+const showcasePreviews = [{"id":"classic_formal","label":"Classic Formal","width":794,"height":1123},{"id":"modern_clean","label":"Modern Clean","width":794,"height":1123},{"id":"compact_print","label":"Compact Print","width":794,"height":1123},{"id":"bordered_traditional","label":"Bordered Traditional","width":794,"height":1123},{"id":"letterhead_premium","label":"Letterhead Premium","width":794,"height":1123},{"id":"side_profile","label":"Side Profile","width":794,"height":1123},{"id":"cambridge","label":"Cambridge","width":794,"height":1123},{"id":"ib","label":"IB","width":794,"height":1123},{"id":"kindergarten","label":"Kindergarten","width":794,"height":1123},{"id":"montessori","label":"Montessori","width":794,"height":1123},{"id":"university_transcript","label":"University Transcript","width":794,"height":1123},{"id":"school_bece_results","label":"Basic education results (BECE-style)","width":794,"height":1123},{"id":"school_wassce_results","label":"Senior secondary results (WASSCE-style)","width":794,"height":1123},{"id":"class-broadsheet","label":"Class broadsheet","width":1123,"height":794},{"id":"subject-broadsheet","label":"Subject broadsheet","width":1123,"height":794}];
+const demoColours=["245b9b","753ea0","287353","a1353f","007d83","9b671e"] as const;
+function previewShade(color:string){
+ if(!/^#[0-9a-f]{6}$/i.test(color))return demoColours[0];
+ const rgb=(v:string)=>[0,2,4].map(i=>parseInt(v.slice(i,i+2),16));
+ const target=rgb(color.slice(1));
+ return [...demoColours].sort((a,b)=>rgb(a).reduce((n,v,i)=>n+(v-target[i])**2,0)-rgb(b).reduce((n,v,i)=>n+(v-target[i])**2,0))[0];
 }
-// Public preview assets are rendered from the actual report templates with
-// fictional data at build preparation time. Loading them cannot access school data.
-function SampleReport({kind="student-classic", eager=false, rotation=0}:{kind?:DocumentType; eager?:boolean; rotation?:number}) {
-  const preview = reportPreviews.find(item => item.id === kind) || reportPreviews[0];
-  const sideways = rotation % 180 !== 0;
-  const viewWidth = sideways ? preview.height : preview.width;
-  const viewHeight = sideways ? preview.width : preview.height;
-  return <a className={`ps-real-report ${viewWidth > viewHeight ? "ps-real-report-landscape" : ""}`}
-    style={{aspectRatio:`${viewWidth} / ${viewHeight}`}}
-    href={`/marketing/report-previews/${preview.id}.html`} target="_blank" rel="noopener noreferrer"
-    aria-label={`Open ${preview.label} at full size (new tab)`}>
-    <img src={`/marketing/report-previews/${preview.id}.svg`} alt={preview.alt + " with fictional data"}
-      width={preview.width} height={preview.height} loading={eager ? "eager" : "lazy"} decoding="async"
-      style={{width:`${preview.width / viewWidth * 100}%`, maxWidth:"none", transform:`translate(-50%, -50%) rotate(${rotation}deg)`}} />
-  </a>;
+const previewUrl=(id:string,color:string)=>"/marketing/protected-previews/"+id+"-"+previewShade(color)+".webp";
+function PreviewShade({color}:{color:string}){
+ const shade=previewShade(color);return color.toLowerCase()==="#"+shade?null:<small className="ps-quiet" style={{display:"block",marginTop:5}}>Image preview uses the nearest prepared school shade (#{shade}).</small>;
 }
-
-// Reuse the same identity renderer and QR component as the issuing portal.
- // These are fixed fictional records; no credential services are invoked.
-function SampleIdentity({allowFlip=false,color="#245b9b"}:{allowFlip?:boolean;color?:string}){
- const wrapperRef=useRef<HTMLDivElement>(null);
- const [side,setSide]=useState<"front"|"back">("front");
- const [scale,setScale]=useState(0.75);
- useEffect(()=>{
-   const node=wrapperRef.current;
-   if(!node)return;
-   const resize=()=>setScale(Math.max(0.01,node.clientWidth/380));
-   resize();
-   if(typeof ResizeObserver!=="undefined"){
-     const observer=new ResizeObserver(resize);observer.observe(node);
-     return ()=>observer.disconnect();
-   }
-   window.addEventListener("resize",resize);
-   return ()=>window.removeEventListener("resize",resize);
- },[]);
- return <div className="ps-actual-identity">
-   <div className="ps-actual-identity-frame" ref={wrapperRef}>
-     <IdentityCredentialCard
-       side={side} scale={scale}
-       subject={{fullName:"Ama Example",admissionNumber:"DEMO-001",className:"Basic 8",academicYear:"2026 / 2027",photoUrl:"/marketing/report-previews/sample-student.jpg"}}
-       branding={{schoolName:"Eleeveon Example School",schoolLogoUrl:"/marketing/report-previews/sample-school-crest.png",branchName:"Main Campus",motto:"Arise and shine",address:"Demonstration school • Accra, Ghana"}}
-       credential={{credentialReference:"DEMO-ONLY-001",metadata:{qrValue:"Eleeveon Schools demonstration only. Not a valid school identity credential."},expiresAt:Date.UTC(2027,7,31)}}
-       design={{templateKey:"premium_gradient",orientation:"landscape",sides:"front_and_back",primaryColor:color,secondaryColor:color,accentColor:color,
-         showSchoolLogo:true,showSchoolName:true,showBranchName:true,showPhoto:true,showQrCode:true,showMotto:true,
-         qrPosition:"front_right",qrSize:"medium",showExpiryDate:true,showCredentialReference:true,
-         visibleFields:{fullName:true,admissionNumber:true,className:true,academicYear:true},
-         watermarkText:"SAMPLE",watermarkOpacity:0.07,footerText:"Demonstration only · Not a valid credential"}}
-     />
-   </div>
-   {allowFlip && <button type="button" className="ps-identity-flip" onClick={()=>setSide(value=>value==="front"?"back":"front")}>{side==="front"?"View back":"View front"}</button>}
+function SampleReport({kind="classic_formal",eager=false,rotation=0,color="#245b9b"}:{kind?:string;eager?:boolean;rotation?:number;color?:string}) {
+ const preview=showcasePreviews.find(item=>item.id===kind)||showcasePreviews[0];
+ const sideways=rotation%180!==0,viewWidth=sideways?preview.height:preview.width,viewHeight=sideways?preview.width:preview.height;
+ return <div className={`ps-real-report ps-protected-document ${viewWidth>viewHeight?"ps-real-report-landscape":""}`} style={{aspectRatio:`${viewWidth} / ${viewHeight}`}} onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}>
+  <img src={previewUrl(preview.id,color)} alt={preview.label+" — actual Eleeveon template with fictional student data and sample watermark"} width={preview.width} height={preview.height} loading={eager?"eager":"lazy"} decoding="async" draggable={false} style={{width:`${preview.width/viewWidth*100}%`,maxWidth:"none",transform:`translate(-50%, -50%) rotate(${rotation}deg)`}}/>
  </div>;
 }
+function SampleIdentity({allowFlip=false,color="#245b9b"}:{allowFlip?:boolean;color?:string}){
+ const [side,setSide]=useState<"front"|"back">("front");
+ return <div className="ps-actual-identity"><div className="ps-actual-identity-frame ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={previewUrl("identity-"+side,color)} alt={"Eleeveon sample identity card, "+side+", fictional student"} draggable={false} width={380} height={240}/></div>{allowFlip&&<button type="button" className="ps-identity-flip" onClick={()=>setSide(s=>s==="front"?"back":"front")}>{side==="front"?"View back":"View front"}</button>}</div>;
+}
 function SampleCertificate({color,setColor}:{color:string;setColor:(value:string)=>void}){
- const [testimonial,setTestimonial]=useState(true);
- const line=(id:string,text:string,y:number,size:number,field="",bold=false):Design["elements"][number]=>({id,text,field,x:10,y,w:80,h:12,size,color,bold,align:"center",font:"Georgia"});
- const design:Design={id:"demo",name:"Sample certificate",kind:"Certificate",width:297,height:210,background:"",elements:[
- {id:"frame",text:"",field:"",x:3,y:4,w:94,h:90,size:12,color,bold:false,border:3,borderColor:color},
- {id:"crest",text:"",field:"",x:44,y:7,w:12,h:15,size:12,color,bold:false,image:"/marketing/report-previews/sample-school-crest.png"},
- line("school","",24,24,"School name",true),line("title",testimonial?"SCHOOL TESTIMONIAL":"CERTIFICATE OF ACHIEVEMENT",36,27,"",true),line("intro","This is to certify that",48,16),line("name","",57,32,"Recipient name",true),line("award","",70,16,"Award"),line("date","",84,14,"Date") ]};
- return <div style={{width:"100%",minWidth:0}}><CertificatePreview sample record={{id:"DEMO",name:"Ama Example",school:"Eleeveon Example School",award:testimonial?"Completed the programme with diligence and good conduct.":"In recognition of outstanding academic achievement.",date:"22 December 2026",design,revoked:false}}/><div className="ps-report-navigation"><button type="button" onClick={()=>setTestimonial(v=>!v)}>{testimonial?"View achievement certificate":"View testimonial"}</button><ShowcaseColourPicker value={color} onChange={setColor}/></div></div>;
+ const [kind,setKind]=useState("achievement");
+ return <div style={{width:"100%",minWidth:0}}><div className="ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={previewUrl("certificate-"+kind,color)} alt={"Eleeveon sample "+kind+" certificate, fictional recipient"} width={1123} height={794} draggable={false} loading="lazy" style={{display:"block",width:"100%",height:"auto",borderRadius:3}}/></div><div className="ps-report-navigation"><select aria-label="Choose certificate sample" value={kind} onChange={e=>setKind(e.target.value)}><option value="achievement">Achievement</option><option value="graduation">Graduation</option><option value="testimonial">Testimonial</option></select><ShowcaseColourPicker value={color} onChange={setColor}/></div><PreviewShade color={color}/></div>;
 }
 function SampleWorkspace({color}:{color:string}){
  const [appearance,setAppearance]=useState<"dark"|"light">("dark");
@@ -234,7 +166,7 @@ export function PremiumHero({color="#245b9b"}:{color?:string}){
   </div>
   <figure className="ps-hero-figure">
    <div className="ps-hero-art">
-    <div className="ps-hero-paper"><SampleReport eager/></div>
+    <div className="ps-hero-paper"><SampleReport eager color={color}/></div>
     <div className="ps-hero-id"><SampleIdentity color={color}/></div>
     <div className="ps-art-caption"><SchoolsBrandMark size={26}/> <strong>Made for your school</strong></div>
    </div>
@@ -261,18 +193,18 @@ export default function PremiumSchoolsShowcase({color,setColor}:{color:string;se
      <div className="ps-preview-controls" aria-label="Report sample">
       <p>Your school, your design. Import a compatible template or create your own document layout in the integrated designer.</p><span className="ps-control-label">Explore sample designs</span>
       <div className="ps-report-navigation"><select aria-label="Choose report template" value={kind} onChange={e=>selectPreview(e.target.value)} style={{maxWidth:"100%",minWidth:0,font:"inherit",padding:"8px",borderRadius:8}}>{showcasePreviews.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select><button type="button" onClick={()=>cyclePreview(1+Math.floor(Math.random()*(showcasePreviews.length-1)))} aria-label="Shuffle report template">Shuffle</button></div>
-      {livePreviews.some(t=>t.id===kind)&&<ShowcaseColourPicker value={color} onChange={setColor}/>}
+      <ShowcaseColourPicker value={color} onChange={setColor}/><PreviewShade color={color}/>
      </div>
     </div>
     <figure className="ps-report-figure">
-     <div className="ps-preview-stage">{livePreviews.some(t=>t.id===kind)?<LiveStudentReport code={kind} color={color} rotation={rotation}/>:<SampleReport kind={kind as DocumentType} rotation={rotation}/>}</div>
+     <div className="ps-preview-stage"><SampleReport kind={kind} color={color} rotation={rotation}/></div>
      <div className="ps-report-navigation" aria-label="Report preview controls">
        <button type="button" onClick={()=>cyclePreview(-1)} aria-label="Previous report template">←</button>
        <span aria-live="polite">{showcasePreviews[currentPreviewIndex].label}</span>
        <button type="button" onClick={()=>cyclePreview(1)} aria-label="Next report template">→</button>
        <button type="button" onClick={()=>setRotation(value=>(value+90)%360)} aria-label="Rotate preview clockwise">↻ Rotate</button>
      </div>
-     <figcaption>Actual Eleeveon templates · Fictional student data. Choose a template and school colour.</figcaption>
+     <figcaption>Actual Eleeveon templates · Protected, watermarked samples with fictional data.</figcaption>
     </figure>
    </div>
   </section>
@@ -291,7 +223,7 @@ export default function PremiumSchoolsShowcase({color,setColor}:{color:string;se
      <article className="ps-essential-card"><div className="ps-essential-art ps-identity-art"><SampleIdentity allowFlip color={color}/></div><div className="ps-essential-copy"><h3>An identity that belongs to your school</h3><p>Give students premium school-branded identity cards with QR-code verification for issued credentials. Configure automatic admission numbering to keep identity records consistent.</p><p className="ps-quiet">Actual card template with a demonstration QR code; it is not an issued identity credential.</p></div></article>
      <article className="ps-essential-card"><div className="ps-essential-art ps-notice-art"><SampleNotice/></div><div className="ps-essential-copy"><h3>Keep the financial essentials organised</h3><p>Prepare professional class-wide or individual term notices, list fees and items required, record payments and review payment history in one focused finance workspace.</p></div></article>
     </div>
-    <article className="ps-essential-card" style={{marginTop:20}}><div className="ps-essential-art"><SampleCertificate color={color} setColor={setColor}/></div><div className="ps-essential-copy"><h3>Certificates and testimonials</h3><p>Create school-branded testimonials, completion certificates and achievement awards using the document designer. Personalise recipients and print individual or batch certificates.</p><p className="ps-quiet">Live sample using the certificate renderer. Issuance history is stored locally; public certificate verification is not enabled.</p></div></article>
+    <article className="ps-essential-card" style={{marginTop:20}}><div className="ps-essential-art"><SampleCertificate color={color} setColor={setColor}/></div><div className="ps-essential-copy"><h3>Certificates and testimonials</h3><p>Create school-branded testimonials, completion certificates and achievement awards using the document designer. Personalise recipients and print individual or batch certificates.</p><p className="ps-quiet">Actual certificate design with fictional data. Issued certificates can be checked using their unique QR verification link.</p></div></article>
    </div>
   </section>
   <FutureWorkspaces/>

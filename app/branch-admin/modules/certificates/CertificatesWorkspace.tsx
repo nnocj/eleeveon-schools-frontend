@@ -1,0 +1,225 @@
+"use client";
+
+import React,{useEffect,useMemo,useRef,useState} from "react";
+import {db} from "../../../lib/db/db";
+import {useBranchWorkspaceScope} from "../../../hooks/useBranchWorkspaceScope";
+import {useActiveBranch} from "../../../context/active-branch-context";
+import {useDataRevision} from "../../../hooks/useDataRevision";
+import {useIdentityCardPresentation} from "../identity/identityCardPresentation";
+import {WorkspacePickerCard,WorkspacePickerEmpty,WorkspacePickerGrid,WorkspacePickerTrail} from "../../../components/role-portals/assessments/WorkspacePickerCards";
+import {useRegisterBranchWorkspaceToolbar} from "../../../components/role-portals/shell/BranchWorkspaceToolbar";
+import BranchViewportPortal from "../../../components/role-portals/shell/BranchViewportPortal";
+import {branchWorkspaceCss} from "../finance/branchWorkspaceCss";
+import {CertificatePreview,recordVisual,type CertificateVisual} from "../../../components/templates/CertificateIssuance";
+import {certificateApi,certificateDraftKey,type CertificatePrint,type CertificateRecord,type CertificateRecipient,type CertificateScope,type CertificateTemplateMeta} from "../../../lib/certificates/certificate-api";
+import {validateCertificateDesign,type CertificateDesign} from "../../../lib/certificates/certificate-design";
+import {awardExample,certificatePreset,certificatePresetNames,type CertificatePresetName} from "../../../lib/certificates/certificate-presets";
+
+type Scope=CertificateScope&{accountId:string};
+type Person={id:string;name:string;type:"student"|"teacher";classId:string;className:string;number:string;status:string};
+type Group={id:string;name:string;kind:"class"|"teacher"|"guest";count:number};
+const message=(error:unknown)=>error instanceof Error?error.message:"Could not complete this action.";
+const shortDate=(value:string)=>new Date(value.length===10?value+"T12:00:00Z":value).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+function formatDateInput(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
+const subTabs=[["issued","Issued"],["issue","Issue Certificates"]] as const;
+const string=(v:unknown)=>String(v??"").trim();
+const personKey=(p:Person)=>p.type+":"+p.id;
+const hasLogo=(d:CertificateDesign)=>d.elements.some(e=>e.field==="School logo"&&!e.image);
+
+export default function CertificatesWorkspace({navigate}:{navigate:(key:string)=>void}){
+ const scope=useBranchWorkspaceScope();
+ if(!scope.accountId||!scope.schoolId||!scope.branchId||!scope.authenticated||scope.role!=="branch_admin")return null;
+ return <CertificateWorkspace key={[scope.accountId,scope.schoolId,scope.branchId].join(":")} scope={{accountId:scope.accountId,schoolId:scope.schoolId,branchId:scope.branchId}} navigate={navigate}/>;
+}
+function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string)=>void}){
+ const {schoolId,branchId,accountId}=scope;
+ const {activeSchool,activeBranch}=useActiveBranch();
+ const {branding}=useIdentityCardPresentation({accountId,schoolId,branchId,school:activeSchool,branch:activeBranch});
+ const revision=useDataRevision();
+ const [view,setView]=useState<"issued"|"issue">("issued"),[group,setGroup]=useState<Group|null>(null),[step,setStep]=useState<"people"|"details">("people");
+ const [people,setPeople]=useState<Person[]>([]),[classes,setClasses]=useState<{id:string;name:string}[]>([]);
+ const [picked,setPicked]=useState<string[]>([]),[guestNames,setGuestNames]=useState(""),[peopleSearch,setPeopleSearch]=useState("");
+ const [records,setRecords]=useState<CertificateRecord[]>([]),[historySelection,setHistorySelection]=useState<string[]>([]),[search,setSearch]=useState(""),[status,setStatus]=useState("all"),[page,setPage]=useState(0),[hasMore,setHasMore]=useState(false),[refresh,setRefresh]=useState(0);
+ const [filterSearch,setFilterSearch]=useState(""),[filterStatus,setFilterStatus]=useState("all");
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[historyError,setHistoryError]=useState("");
+ const [panel,setPanel]=useState<"filter"|"more"|"preview"|"revoke"|"legacy"|null>(null),[preview,setPreview]=useState<CertificatePrint|null>(null),[revoking,setRevoking]=useState<CertificateRecord|null>(null),[reason,setReason]=useState("");
+ const [templates,setTemplates]=useState<CertificateTemplateMeta[]>([]),[localDesigns,setLocalDesigns]=useState<CertificateDesign[]>([]),[legacy,setLegacy]=useState<CertificateVisual[]>([]),[templateError,setTemplateError]=useState("");
+ const [template,setTemplate]=useState("preset:Achievement"),[design,setDesign]=useState<CertificateDesign>(()=>certificatePreset("Achievement")),[designLoading,setDesignLoading]=useState(false);
+ const [award,setAward]=useState(awardExample("Achievement")),[awardDate,setAwardDate]=useState(formatDateInput),[publicName,setPublicName]=useState(false),[logo,setLogo]=useState("");
+ const [issueError,setIssueError]=useState("");
+ const printRef=useRef<HTMLDivElement>(null),lock=useRef(false),pending=useRef<{hash:string;requestId:string}|null>(null);
+ const draftKey=certificateDraftKey(accountId,schoolId,branchId);
+ const schoolName=string(branding.schoolName||activeSchool?.name)||"School",branchName=string(branding.branchName||activeBranch?.name);
+ const colour=string((activeBranch as {primaryColor?:string}|null)?.primaryColor)||"#245B9B";
+ // Local catalogue is read only; no new background sync or membership refresh.
+ useEffect(()=>{
+  let current=true;const scoped=(r:{accountId?:string;schoolId?:string;branchId?:string;isDeleted?:boolean})=>!r.isDeleted&&r.accountId===accountId&&r.schoolId===schoolId&&r.branchId===branchId;
+  void Promise.all([db.students.where("accountId").equals(accountId).toArray(),db.teachers.where("accountId").equals(accountId).toArray(),db.classes.where("accountId").equals(accountId).toArray(),db.studentEnrollments.where("accountId").equals(accountId).toArray()]).then(([students,teachers,classRows,enrollments])=>{
+   if(!current)return;const cs=classRows.filter(scoped).map(r=>({id:string(r.id),name:string(r.name)}));const cm=new Map(cs.map(c=>[c.id,c.name]));
+   const enrollment=new Map<string,string>();for(const e of enrollments.filter(scoped).filter(e=>e.status==="active").sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)))if(!enrollment.has(string(e.studentId)))enrollment.set(string(e.studentId),string(e.classId));
+   setClasses(cs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})));
+   setPeople([...students.filter(scoped).filter(r=>string(r.fullName)).map(r=>{const classId=enrollment.get(string(r.id))||string(r.currentClassId);return {id:string(r.id),type:"student" as const,name:string(r.fullName),classId,className:cm.get(classId)||"Unassigned",number:string(r.admissionNumber),status:string(r.status)||"active"};}),...teachers.filter(scoped).filter(r=>string(r.fullName)).map(r=>({id:string(r.id),type:"teacher" as const,name:string(r.fullName),classId:"",className:"",number:"",status:string(r.active===false?"inactive":"active")}))].sort((a,b)=>a.name.localeCompare(b.name)));
+  }).catch(e=>{if(current)setNotice(message(e));});return()=>{current=false;};
+ },[accountId,schoolId,branchId,revision]);
+ // Explicit workspace visit and filter/pagination only. No polling.
+ useEffect(()=>{
+  if(view!=="issued")return;let current=true;setLoading(true);setHistoryError("");setHistorySelection([]);
+  void certificateApi.list(scope,search,status,page).then(data=>{if(current){setRecords(data.records);setHasMore(data.hasMore);}}).catch(e=>{if(current){setRecords([]);setHasMore(false);setHistoryError(message(e));}}).finally(()=>{if(current)setLoading(false);});
+  return()=>{current=false;};
+ },[accountId,schoolId,branchId,view,search,status,page,refresh]);
+ useEffect(()=>{
+  if(view!=="issue")return;let current=true;
+  try{const list=JSON.parse(localStorage.getItem(draftKey)||"[]");setLocalDesigns(Array.isArray(list)?list.filter((d:CertificateDesign)=>d&&d.kind==="Certificate"):[]);}catch{setLocalDesigns([]);}
+  setTemplateError("");void certificateApi.templates(scope).then(list=>{if(current)setTemplates(list);}).catch(e=>{if(current)setTemplateError(message(e));});
+  return()=>{current=false;};
+ },[accountId,schoolId,branchId,view,refresh,draftKey]);
+ useEffect(()=>{try{const data=JSON.parse(localStorage.getItem(draftKey+":certificates")||"[]");setLegacy(Array.isArray(data)?data.filter(r=>r&&typeof r.id==="string"&&r.design&&Array.isArray(r.design.elements)):[]);}catch{setLegacy([]);}},[draftKey]);
+ // Keep an embedded, bounded snapshot of the branch logo so reprints never depend on a remote logo URL.
+ useEffect(()=>{
+  if(view!=="issue")return;const url=branding.branchLogoUrl||branding.schoolLogoUrl;
+  if(!url){setLogo("");return;}let alive=true;
+  void (async()=>{try{const response=await fetch(url);if(!response.ok)throw Error("Logo unavailable.");const blob=await response.blob();if(!/^image\/(png|jpeg|webp)$/.test(blob.type)||blob.size>8_000_000)throw Error("Invalid logo.");const bitmap=await createImageBitmap(blob);const ratio=Math.min(1,400/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext("2d")!.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();if(alive)setLogo(canvas.toDataURL("image/png"));}catch{if(alive)setLogo("");}})();
+  return()=>{alive=false;};
+ },[view,branding.branchLogoUrl,branding.schoolLogoUrl]);
+
+ const groups:Group[]=useMemo(()=>{const result:Group[]=classes.map(c=>({...c,kind:"class",count:people.filter(p=>p.type==="student"&&p.classId===c.id).length}));const other=people.filter(p=>p.type==="student"&&!classes.some(c=>c.id===p.classId)).length;if(other)result.push({id:"unassigned",name:"Unassigned students",kind:"class",count:other});result.push({id:"teachers",name:"Teachers",kind:"teacher",count:people.filter(p=>p.type==="teacher").length},{id:"guests",name:"Other recipients",kind:"guest",count:0});return result;},[classes,people]);
+ const groupPeople=useMemo(()=>group?people.filter(p=>group.kind==="teacher"?p.type==="teacher":group.kind==="class"&&p.type==="student"&&(group.id==="unassigned"?!classes.some(c=>c.id===p.classId):p.classId===group.id)):[],[people,group,classes]);
+ const visiblePeople=groupPeople.filter(p=>[p.name,p.number,p.status].join(" ").toLowerCase().includes(peopleSearch.trim().toLowerCase()));
+ const selectedPeople=groupPeople.filter(p=>picked.includes(personKey(p)));
+ const guests=Array.from(new Set(guestNames.split("\n").map(n=>n.trim()).filter(Boolean)));
+ const recipients:CertificateRecipient[]=group?.kind==="guest"?guests.map(name=>({type:"guest",name})):selectedPeople.map(p=>({type:p.type,id:p.id}));
+ const recipientNames=group?.kind==="guest"?guests:selectedPeople.map(p=>p.name);
+ const actualDesign:CertificateDesign=useMemo(()=>({...design,elements:design.elements.map(e=>e.field==="School logo"&&!e.image&&logo?{...e,image:logo}:e)}),[design,logo]);
+ let designError="";try{validateCertificateDesign(actualDesign,true);}catch(e){designError=message(e);}
+ const sample:CertificateVisual={id:"preview",name:recipientNames[0]||"Recipient name",school:schoolName,branch:branchName,award,date:awardDate,design:actualDesign,revoked:false,number:"EC-PREVIEW",admission:selectedPeople[0]?.number,className:selectedPeople[0]?.className};
+ const issuedSelected=records.filter(r=>historySelection.includes(r.id)&&r.status==="active");
+
+ function openFilter(){setFilterSearch(view==="issued"?search:peopleSearch);setFilterStatus(status);setPanel("filter");}
+ function applyFilter(){if(view==="issued"){setSearch(filterSearch);setStatus(filterStatus);setPage(0);}else setPeopleSearch(filterSearch);setPanel(null);}
+ function startIssue(){setView("issue");setGroup(null);setStep("people");setPicked([]);setGuestNames("");setPeopleSearch("");setIssueError("");setNotice("");setDesign(certificatePreset("Achievement",colour));setTemplate("preset:Achievement");setAward(awardExample("Achievement"));setAwardDate(formatDateInput());setPublicName(false);}
+ function openGroup(g:Group){setGroup(g);setPicked([]);setPeopleSearch("");setGuestNames("");setStep("people");setIssueError("");}
+ function switchView(v:typeof view){if(v===view)return;if(v==="issue")startIssue();else{setView("issued");setGroup(null);setIssueError("");}}
+ function togglePick(id:string,checked:boolean){setPicked(old=>checked?[...new Set([...old,id])].slice(0,100):old.filter(v=>v!==id));}
+ const designGeneration=useRef(0);
+ async function selectDesign(value:string){
+  const serial=++designGeneration.current;setTemplate(value);setDesignLoading(true);setIssueError("");
+  try{
+   let next:CertificateDesign;
+   if(value.startsWith("preset:")){const kind=value.slice(7) as CertificatePresetName;next=certificatePreset(kind,colour);setAward(awardExample(kind));}
+   else if(value.startsWith("local:")){const found=localDesigns.find(d=>d.id===value.slice(6));if(!found)throw Error("Template not found.");next=found;}
+   else{next=(await certificateApi.template(scope,value.slice(6))).design;}
+   if(serial===designGeneration.current)setDesign(next);
+  }catch(e){if(serial===designGeneration.current){setIssueError(message(e));setTemplate("");}}finally{if(serial===designGeneration.current)setDesignLoading(false);}
+ }
+ async function issue(){
+  if(lock.current||busy||!template||designLoading||designError||!recipients.length||recipients.length>100||!award.trim()||!awardDate)return;
+  if(hasLogo(actualDesign)&&!logo&&!window.confirm("The school logo is not currently available. Issue without a logo?"))return;
+  if(!window.confirm(`Issue ${recipients.length} certificate(s)? Issued records are registered permanently; corrections require revocation and reissue.`))return;
+  lock.current=true;setBusy(true);setIssueError("");
+  try{
+   const normalized=validateCertificateDesign(actualDesign,true);
+   const body={design:normalized,recipients,award:award.trim(),awardDate,showNamePublicly:publicName};
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(body))))).map(n=>n.toString(16).padStart(2,"0")).join("");
+   const requestKey=draftKey+":certificate-issue-request";
+   let stored:typeof pending.current=null;
+   try{stored=JSON.parse(localStorage.getItem(requestKey)||"null");}catch{}
+   const requestId=pending.current?.hash===hash?pending.current.requestId:stored?.hash===hash?stored.requestId:crypto.randomUUID();
+   pending.current={hash,requestId};try{localStorage.setItem(requestKey,JSON.stringify(pending.current));}catch{}
+   const result=await certificateApi.issue(scope,{...body,requestId});
+   pending.current=null;try{localStorage.removeItem(requestKey);}catch{}
+   setNotice(`${result.records.length} certificate(s) issued.`);setView("issued");setPage(0);setSearch("");setStatus("all");setRefresh(x=>x+1);
+  }catch(e){setIssueError(message(e)+" You can retry the same request safely.");}finally{lock.current=false;setBusy(false);}
+ }
+ async function openPrint(ids:string[]){
+  if(lock.current||busy)return;if(!ids.length){setNotice("Select an issued certificate to preview or print.");return;}
+  if(ids.length>25){setNotice("Select no more than 25 certificates per print batch.");return;}
+  lock.current=true;setBusy(true);setNotice("");
+  try{const result=await certificateApi.print(scope,ids);setPreview(result);setPanel("preview");}catch(e){setNotice(message(e));}finally{lock.current=false;setBusy(false);}
+ }
+ async function printNow(){
+  if(!preview||!printRef.current)return;
+  const designs=preview.designs;const dims=new Set(designs.map(d=>d.design.width+"x"+d.design.height));
+  if(dims.size!==1){setNotice("Print certificates of the same paper size together.");return;}
+  const d=designs[0].design;const w=window.open("","_blank");if(!w){setNotice("Allow pop-ups to print certificates.");return;}
+  w.opener=null;try{
+   const doc=w.document;doc.title="Eleeveon Certificates";
+   const css=doc.createElement("style");css.textContent=`@page{size:${d.width}mm ${d.height}mm;margin:0}html,body{margin:0;padding:0;background:white}.certificate{break-after:page;page-break-after:always;print-color-adjust:exact;-webkit-print-color-adjust:exact}.certificate:last-child{break-after:auto;page-break-after:auto}`;doc.head.append(css);
+   // Use the actual certificate DOM, including the rendered QR SVG. No string interpolation of school data.
+   for(const el of printRef.current.querySelectorAll<HTMLElement>(".certificate")){
+    const clone=doc.importNode(el,true);clone.style.width=d.width+"mm";clone.style.height=d.height+"mm";clone.style.aspectRatio="auto";doc.body.append(clone);
+   }
+   await Promise.all(Array.from(doc.images).map(img=>img.decode()));await doc.fonts.ready;
+   const clipped=Array.from(doc.querySelectorAll<HTMLElement>('[data-certificate-text="true"]')).some(e=>e.scrollHeight>e.clientHeight+3||e.scrollWidth>e.clientWidth+3);
+   if(clipped)throw Error("Text extends outside a certificate design box. Use a shorter statement or adjust the template before reissuing.");
+   w.focus();w.print();
+  }catch(e){w.close();setNotice(message(e));}
+ }
+ async function revoke(){
+  if(!revoking||!reason.trim()||busy)return;lock.current=true;setBusy(true);
+  try{await certificateApi.revoke(scope,revoking.id,reason.trim());setPanel(null);setRevoking(null);setReason("");setNotice("Certificate revoked. Its QR verification now reports revoked.");setRefresh(x=>x+1);}catch(e){setNotice(message(e));}finally{lock.current=false;setBusy(false);}
+ }
+ function copyLink(r:CertificateRecord){void navigator.clipboard.writeText(r.verificationUrl).then(()=>setNotice("Verification link copied.")).catch(()=>setNotice("Could not copy the link. Open Verify to share it."));}
+ useRegisterBranchWorkspaceToolbar("certificatesWorkspace",{
+  add:()=>{if(!busy)startIssue();},search:q=>{if(view==="issued"){setSearch(q);setPage(0);}else setPeopleSearch(q);},
+  filter:openFilter,print:()=>{if(view==="issued")void openPrint(issuedSelected.map(r=>r.id));else setNotice("Issue the certificate before printing an official copy.");},more:()=>setPanel("more")
+ });
+ const selectRecord=(id:string,checked:boolean)=>setHistorySelection(s=>checked?[...new Set([...s,id])].slice(0,25):s.filter(x=>x!==id));
+ const recordActions=(r:CertificateRecord)=><div className="cert-row-actions">{r.status==="active"&&<><button type="button" disabled={busy} onClick={()=>void openPrint([r.id])}>Preview</button><button type="button" onClick={()=>copyLink(r)}>Copy link</button><button type="button" onClick={()=>{setRevoking(r);setReason("");setPanel("revoke");}}>Revoke</button></>}<a href={r.verificationUrl} target="_blank" rel="noopener noreferrer">Verify</a></div>;
+ const statusPill=(r:CertificateRecord)=><span className={"cert-status "+r.status}>{r.status==="active"?"Issued":"Revoked"}</span>;
+ const selectionToggle=(p:Person)=><input type="checkbox" aria-label={"Select "+p.name} checked={picked.includes(personKey(p))} onChange={e=>togglePick(personKey(p),e.target.checked)}/>;
+ return <section className="cert-workspace ba-reports-workspace">
+  <style>{branchWorkspaceCss+css}</style>
+  <nav className="ba-report-subtabs report-no-print" aria-label="Certificate views"><div className="ba-report-subtab-list">{subTabs.map(([id,label])=><button key={id} type="button" aria-pressed={view===id} className={view===id?"is-active":""} disabled={busy} onClick={()=>switchView(id)}>{label}</button>)}</div></nav>
+  {notice&&!panel&&<div className="cert-notice" role="status">{notice}<button type="button" aria-label="Dismiss message" onClick={()=>setNotice("")}>×</button></div>}
+  {view==="issued"?<>
+   {loading?<WorkspacePickerEmpty>Loading certificates…</WorkspacePickerEmpty>:historyError?<WorkspacePickerEmpty><div>{historyError}<div><button type="button" onClick={()=>setRefresh(x=>x+1)}>Retry</button></div></div></WorkspacePickerEmpty>:<>
+   {(search||status!=="all"||historySelection.length>0)&&<WorkspacePickerTrail context={[search,status!=="all"?status:"",historySelection.length?historySelection.length+" selected":""].filter(Boolean).join(" · ")} onContext={openFilter}/>}
+   {!records.length?<WorkspacePickerEmpty>{search||status!=="all"?"No matching certificates.":"No certificates issued yet. Use + to issue."}</WorkspacePickerEmpty>:<>
+    <div className="cert-table-wrap"><table className="cert-table"><thead><tr><th><input type="checkbox" aria-label="Select first 25 active certificates" checked={records.some(r=>r.status==="active")&&records.filter(r=>r.status==="active").slice(0,25).every(r=>historySelection.includes(r.id))} onChange={e=>setHistorySelection(e.target.checked?records.filter(r=>r.status==="active").slice(0,25).map(r=>r.id):[])}/></th><th>Recipient</th><th>Certificate</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>{records.map(r=><tr key={r.id}><td><input type="checkbox" disabled={r.status!=="active"} aria-label={"Select "+r.recipientName} checked={historySelection.includes(r.id)} onChange={e=>selectRecord(r.id,e.target.checked)}/></td><td><strong>{r.recipientName}</strong><small>{[r.className,r.admissionNumber].filter(Boolean).join(" · ")||r.recipientType}</small></td><td><strong>{r.batch.templateName}</strong><small>{r.certificateNumber}</small></td><td>{shortDate(r.batch.awardDate)}</td><td>{statusPill(r)}</td><td>{recordActions(r)}</td></tr>)}</tbody></table></div>
+    <div className="cert-cards">{records.map(r=><article className="cert-record" key={r.id}><div className="cert-card-head"><input type="checkbox" disabled={r.status!=="active"} aria-label={"Select "+r.recipientName} checked={historySelection.includes(r.id)} onChange={e=>selectRecord(r.id,e.target.checked)}/><div><strong>{r.recipientName}</strong><small>{r.batch.templateName} · {shortDate(r.batch.awardDate)}</small><small>{r.certificateNumber}</small></div>{statusPill(r)}</div>{recordActions(r)}</article>)}</div>
+    {(page>0||hasMore)&&<div className="cert-pagination"><button type="button" disabled={!page} onClick={()=>setPage(n=>n-1)}>← Previous</button><span>Page {page+1}</span><button type="button" disabled={!hasMore} onClick={()=>setPage(n=>n+1)}>Next →</button></div>}
+   </>}</>}
+  </>:!group?<WorkspacePickerGrid label="Certificate recipients">{groups.map(g=><WorkspacePickerCard key={g.id} kind={g.kind==="class"?"class":"setup"} icon={g.kind==="teacher"?"👩‍🏫":g.kind==="guest"?"👤":undefined} title={g.name} detail={g.kind==="guest"?"Enter recipient names":`${g.count} ${g.kind==="teacher"?"teacher(s)":"student(s)"}`} onOpen={()=>openGroup(g)}/>)}</WorkspacePickerGrid>:<>
+   <WorkspacePickerTrail back={step==="details"?{label:"Recipients",onClick:()=>setStep("people")}:{label:"Classes",onClick:()=>{setGroup(null);setPicked([]);setGuestNames("");}}} context={`${group.name} · ${recipients.length} selected`}/>
+   {step==="people"?<>
+    {group.kind==="guest"?<div className="cert-form"><label>Recipient names (one per line)<textarea rows={6} value={guestNames} onChange={e=>setGuestNames(e.target.value)} placeholder="Enter names"/></label></div>:<>
+     <div className="cert-selection"><button type="button" onClick={()=>setPicked(visiblePeople.slice(0,100).map(personKey))}>Select visible</button><button type="button" onClick={()=>setPicked([])}>Clear selection</button>{peopleSearch&&<button type="button" onClick={()=>setPeopleSearch("")}>Clear search</button>}</div>
+     {!visiblePeople.length?<WorkspacePickerEmpty>No recipients found.</WorkspacePickerEmpty>:<>
+      <div className="cert-table-wrap"><table className="cert-table"><thead><tr><th>Select</th><th>Name</th><th>{group.kind==="teacher"?"Status":"Admission number"}</th><th>Class / status</th></tr></thead><tbody>{visiblePeople.map(p=><tr key={personKey(p)}><td>{selectionToggle(p)}</td><td><strong>{p.name}</strong></td><td>{p.number||"—"}</td><td>{[p.className,p.status].filter(Boolean).join(" · ")}</td></tr>)}</tbody></table></div>
+      <div className="cert-cards">{visiblePeople.map(p=><label className="cert-record cert-card-head" key={personKey(p)}>{selectionToggle(p)}<div><strong>{p.name}</strong><small>{[p.number,p.className,p.status].filter(Boolean).join(" · ")}</small></div></label>)}</div>
+     </>}
+    </>}
+    <div className="cert-bottom"><button type="button" className="cert-primary" disabled={!recipients.length||recipients.length>100} onClick={()=>setStep("details")}>Continue ({recipients.length})</button></div>
+   </>:<div className="cert-compose">
+    <section className="cert-form"><label>Certificate template<select value={template} disabled={designLoading||busy} onChange={e=>void selectDesign(e.target.value)}><option value="" disabled>Select a design</option><optgroup label="Eleeveon templates">{certificatePresetNames.map(kind=><option key={kind} value={"preset:"+kind}>{kind}</option>)}</optgroup>{templates.length>0&&<optgroup label="Branch templates">{templates.map(t=><option key={t.id} value={"cloud:"+t.id}>{t.name}</option>)}</optgroup>}{localDesigns.length>0&&<optgroup label="Local drafts">{localDesigns.map(d=><option key={d.id} value={"local:"+d.id}>{d.name}</option>)}</optgroup>}</select></label>
+     {templateError&&<small role="status">Branch templates unavailable. Local and built-in designs are still available.</small>}
+     <label>Award / statement<textarea rows={4} maxLength={600} value={award} disabled={busy} onChange={e=>setAward(e.target.value)}/></label>
+     <label>Award date<input type="date" value={awardDate} disabled={busy} onChange={e=>setAwardDate(e.target.value)}/></label>
+     <label className="cert-check"><input type="checkbox" checked={publicName} disabled={busy} onChange={e=>setPublicName(e.target.checked)}/> Show full recipient name on public verification</label>
+     <small>Without this option, QR verification shows initials only. The award statement and school identity are public to anyone with the QR link; avoid sensitive personal information.</small>
+     {designError&&<div className="cert-notice" role="alert">{designError}</div>}
+     {issueError&&<div className="cert-notice" role="alert">{issueError}</div>}
+     <button type="button" className="cert-primary" disabled={busy||designLoading||!template||!!designError||!award.trim()||!awardDate} onClick={()=>void issue()}>{busy?"Issuing…":`Issue ${recipients.length} certificate(s)`}</button>
+     <button type="button" onClick={()=>navigate("setupWorkspace")} disabled={busy}>Design templates in Setup</button>
+    </section><div className="cert-paper-preview">{designLoading?<WorkspacePickerEmpty>Loading design…</WorkspacePickerEmpty>:<CertificatePreview record={sample} sample/>}</div></div>}
+  </>}
+  {panel&&<BranchViewportPortal themeSourceClass=".cert-workspace" onEscape={()=>{if(!busy)setPanel(null);}}><div className="ba-sheet-backdrop"><section className={"ba-sheet cert-dialog"+(panel==="preview"?"":" small")} role="dialog" aria-modal="true" aria-label={panel==="preview"?"Certificate print preview":"Certificate options"}>
+   <div className="ba-sheet-head cert-dialog-head"><strong>{panel==="preview"?"Print preview":panel==="filter"?"Filter":panel==="revoke"?"Revoke certificate":panel==="legacy"?"Previous local certificates":"More"}</strong><button type="button" aria-label="Close" disabled={busy} onClick={()=>setPanel(null)}>×</button></div>
+   {notice&&<div className="cert-notice" role="status">{notice}</div>}
+   {panel==="filter"?<div className="cert-form">{view==="issued"?<><label>Search<input type="search" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/></label><label>Status<select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}><option value="all">All statuses</option><option value="active">Issued</option><option value="revoked">Revoked</option></select></label></>:<label>Search recipients<input type="search" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/></label>}<button type="button" className="cert-primary" onClick={applyFilter}>Done</button></div>:panel==="more"?<div className="cert-form"><button type="button" onClick={()=>{setRefresh(x=>x+1);setPanel(null);}}>Refresh</button><button type="button" onClick={()=>{setPanel(null);navigate("setupWorkspace");}}>Design templates in Setup</button>{legacy.length>0&&<button type="button" onClick={()=>setPanel("legacy")}>Previous local certificates ({legacy.length})</button>}</div>:panel==="revoke"&&revoking?<div className="cert-form"><strong>{revoking.recipientName} · {revoking.certificateNumber}</strong><label>Reason<textarea maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label><button type="button" className="cert-danger" disabled={busy||!reason.trim()} onClick={()=>void revoke()}>{busy?"Revoking…":"Revoke certificate"}</button></div>:panel==="legacy"?<div className="cert-form"><small>These records were created by the former device-only prototype. They have no public verification and are not automatically uploaded. Reissue through Issue Certificates if needed.</small>{legacy.map((r,i)=><div key={r.id||i} className="cert-record"><strong>{r.name}</strong><small>{r.award} · {r.date} · {r.revoked?"Revoked":"Local only"}</small></div>)}</div>:panel==="preview"&&preview?<><div className="cert-preview-pages" ref={printRef}>{preview.records.map(r=>{const d=preview.designs.find(d=>d.id===r.batchId)?.design;return d?<CertificatePreview key={r.id} record={recordVisual(r,d)}/>:null;})}</div><div className="cert-bottom"><button type="button" className="cert-primary" onClick={()=>void printNow()}>Print / Save PDF</button></div></>:null}
+  </section></div></BranchViewportPortal>}
+ </section>;
+}
+const css=`
+.cert-workspace,.cert-dialog{--cert-text:var(--ba-text,var(--text,#182235));--cert-muted:var(--ba-muted,var(--muted,#64748b));--cert-card:var(--ba-card,var(--card-bg,var(--surface,#fff)));--cert-line:var(--ba-border,var(--border,#ccd2d9));--cert-primary:var(--ba-primary,var(--primary-color,#8a38cb));color:var(--cert-text);font-family:inherit;min-width:0}
+.cert-workspace .ba-report-subtabs{margin-bottom:10px}.cert-workspace .ba-report-subtabs button[aria-pressed=true]{background:color-mix(in srgb,var(--cert-primary) 10%,var(--cert-card));border:1px solid color-mix(in srgb,var(--cert-primary) 42%,var(--cert-line));color:var(--cert-primary);font-weight:750}
+.cert-workspace button:not(.workspace-picker-card):not(.workspace-picker-pill),.cert-dialog button,.cert-row-actions a{font:inherit;font-size:12px;font-weight:650;border:1px solid var(--cert-line);background:var(--cert-card);color:var(--cert-text);border-radius:7px;padding:7px 10px;min-height:30px;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.cert-workspace button:disabled,.cert-dialog button:disabled{opacity:.5;cursor:not-allowed}.cert-workspace button.cert-primary,.cert-dialog button.cert-primary{background:var(--cert-primary);color:var(--ba-primary-text,#fff);border-color:var(--cert-primary);font-weight:750}.cert-dialog button.cert-danger{color:#b91c1c;border-color:#b91c1c}
+.cert-table-wrap{overflow-x:auto;border:1px solid var(--cert-line);border-radius:9px;background:var(--cert-card);width:100%;box-sizing:border-box}.cert-table{border-collapse:collapse;width:100%;font-size:12px;text-align:left}.cert-table th,.cert-table td{padding:10px 9px;vertical-align:middle;border-bottom:1px solid var(--cert-line);white-space:normal}.cert-table th{font-size:11px;font-weight:800;background:color-mix(in srgb,var(--cert-card) 94%,var(--cert-text) 6%)}.cert-table tr:last-child td{border:0}.cert-table td strong,.cert-table td small,.cert-record small{display:block;overflow-wrap:anywhere}.cert-table small,.cert-record small{font-size:11px;color:var(--cert-muted);margin-top:3px}
+.cert-row-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.cert-row-actions button,.cert-row-actions a{padding:4px 8px!important;min-height:28px!important;font-size:11px!important}.cert-status{display:inline-flex;align-items:center;font-size:11px;font-weight:750;white-space:nowrap;padding:4px 8px;border-radius:999px;background:color-mix(in srgb,#16a34a 11%,var(--cert-card));color:var(--cert-text)}.cert-status.revoked{background:color-mix(in srgb,#dc2626 12%,var(--cert-card))}
+.cert-cards{display:none}.cert-record{border:1px solid var(--cert-line);border-radius:10px;padding:12px;background:color-mix(in srgb,var(--cert-card) 96%,var(--cert-text) 4%);min-width:0;font-size:12px}.cert-card-head{display:flex;align-items:center;gap:9px;min-width:0}.cert-card-head>div{min-width:0;flex:1;overflow-wrap:anywhere}.cert-record .cert-row-actions{margin-top:9px}
+.cert-selection,.cert-pagination,.cert-bottom{display:flex;gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:8px 0}.cert-selection{justify-content:flex-start}.cert-pagination{font-size:12px;color:var(--cert-muted)}
+.cert-form{min-width:0;display:grid;gap:10px;align-content:start;border:1px solid var(--cert-line);border-radius:10px;background:var(--cert-card);padding:12px;font-size:12px}.cert-form label{display:grid;gap:5px;font-weight:700}.cert-form label.cert-check{display:flex;align-items:flex-start;gap:7px;font-weight:500}.cert-form input:not([type=checkbox]),.cert-form select,.cert-form textarea{width:100%;box-sizing:border-box;min-height:34px;min-width:0;border:1px solid var(--cert-line);border-radius:7px;background:var(--input-bg,var(--cert-card));color:var(--cert-text);font:inherit;font-weight:500;padding:8px}.cert-form textarea{resize:vertical}.cert-form small{font-size:11px;font-weight:400;color:var(--cert-muted);line-height:1.4}.cert-compose{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:12px;align-items:start}.cert-paper-preview{padding:8px;background:color-mix(in srgb,var(--cert-card) 92%,var(--cert-text) 8%);border-radius:9px;border:1px solid var(--cert-line);min-width:0}
+.cert-notice{padding:8px 10px;border:1px solid var(--cert-line);border-radius:8px;background:var(--cert-card);font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:7px;overflow-wrap:anywhere;margin-bottom:8px}.cert-dialog{padding:12px;box-sizing:border-box}.cert-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;gap:10px;font-size:14px}.cert-preview-pages{display:grid;gap:12px;padding:5px;background:color-mix(in srgb,var(--cert-card) 88%,var(--cert-text) 12%)}.cert-dialog .cert-bottom{position:sticky;bottom:0;background:var(--cert-card)}
+@media(max-width:759px),(max-width:900px) and (any-pointer:coarse){.cert-compose{grid-template-columns:minmax(0,1fr)}.cert-table-wrap{display:none}.cert-cards{display:grid;gap:8px}.cert-record{padding:11px}.cert-bottom button{min-height:36px}.cert-form input,.cert-form select,.cert-form textarea{font-size:16px}}
+`;

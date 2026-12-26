@@ -11,6 +11,8 @@
  * - gradingStructureId
  */
 
+import GpaPolicyDialog from "./GpaPolicyDialog";
+import { normalizeGradePoints } from "../../lib/grade-points";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -1576,6 +1578,7 @@ type RuleForm = {
   grade: string;
   minScore: string;
   maxScore: string;
+  gpa: string;
   remark: string;
   order: string;
   active: boolean;
@@ -1589,6 +1592,7 @@ type RuleViewRow = {
   grade: string;
   minScore: number;
   maxScore: number;
+  gpa?: number;
   remark: string;
   order: number;
   active: boolean;
@@ -1610,6 +1614,7 @@ const emptyForm = (): RuleForm => ({
   grade: "",
   minScore: "0",
   maxScore: "100",
+  gpa: "",
   remark: "",
   order: "1",
   active: true,
@@ -1734,6 +1739,7 @@ function GradeRulesWorkspace() {
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [gpaOpen,setGpaOpen]=useState(false);
   const [selectedItem, setSelectedItem] = useState<RuleViewRow | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -1944,7 +1950,8 @@ function GradeRulesWorkspace() {
         gradingSystemName: system?.name || "Unknown grading system",
         grade: rule.grade || "Unnamed grade",
         minScore: Number(rule.minScore || 0),
-        maxScore: Number(rule.maxScore || 100),
+        maxScore: Number(rule.maxScore ?? 100),
+        gpa: normalizeGradePoints(rule.gpa),
         remark: rule.remark || "",
         order: Number(rule.order || 1),
         active: isActiveRow(rule),
@@ -1964,6 +1971,7 @@ function GradeRulesWorkspace() {
         rule.remark,
         rule.minScore,
         rule.maxScore,
+        rule.gpa,
         rule.gradingSystemName,
         rule.order,
       ]
@@ -2073,6 +2081,7 @@ function GradeRulesWorkspace() {
       grade: rule.grade || "",
       minScore: String(rule.minScore ?? 0),
       maxScore: String(rule.maxScore ?? 100),
+      gpa: rule.gpa == null ? "" : String(rule.gpa),
       remark: rule.remark || "",
       order: String(rule.order || 1),
       active: isActiveRow(rule),
@@ -2088,6 +2097,8 @@ function GradeRulesWorkspace() {
     const min = Number(form.minScore);
     const max = Number(form.maxScore);
     const order = Number(form.order || 0);
+    if (form.gpa.trim() && normalizeGradePoints(form.gpa) === undefined)
+      return "Grade points must be a non-negative number.";
 
     if (!Number.isFinite(min) || min < 0 || min > 100)
       return "Minimum score must be between 0 and 100.";
@@ -2158,6 +2169,7 @@ function GradeRulesWorkspace() {
         grade: form.grade.trim(),
         minScore: Number(form.minScore || 0),
         maxScore: Number(form.maxScore || 100),
+        gpa: normalizeGradePoints(form.gpa) ?? null,
         remark: form.remark.trim(),
         order: Number(form.order || 1),
         active: form.active,
@@ -2264,12 +2276,13 @@ function GradeRulesWorkspace() {
         { key: "grade", label: "Grade" },
         { key: "minimum", label: "Min" },
         { key: "maximum", label: "Max" },
+        { key: "gpa", label: "GPA points" },
         { key: "remark", label: "Remark" },
         { key: "status", label: "Status" },
       ],
       rows: filteredRows.map(row => ({
         system: row.gradingSystemName, grade: row.grade,
-        minimum: row.minScore, maximum: row.maxScore,
+        minimum: row.minScore, maximum: row.maxScore, gpa: row.gpa ?? "—",
         remark: row.remark || "—", status: row.active ? "Active" : "Inactive",
       })),
     }),
@@ -2464,8 +2477,10 @@ function GradeRulesWorkspace() {
         />
       )}
 
+      {gpaOpen && <GpaPolicyDialog systems={systems} onClose={()=>setGpaOpen(false)}/>}
       {moreOpen && (
         <MoreSheet
+          onGpa={()=>{setMoreOpen(false);setGpaOpen(true);}}
           viewMode={viewMode}
           systems={systems}
           setViewMode={(mode) => {
@@ -2553,7 +2568,7 @@ function RuleListRow({
         <strong>{item.grade}</strong>
         <small>
           {item.gradingSystemName} · {numberText(item.minScore)}-
-          {numberText(item.maxScore)}
+          {numberText(item.maxScore)} · GPA {item.gpa === undefined ? "—" : numberText(item.gpa)}
         </small>
         <em>
           {item.remark || "No remark"} · order {item.order} ·{" "}
@@ -2676,6 +2691,7 @@ function FilterSheet({
 }
 
 function MoreSheet({
+  onGpa,
   viewMode,
   systems,
   setViewMode,
@@ -2683,6 +2699,7 @@ function MoreSheet({
   onRefresh,
   onClose,
 }: {
+  onGpa:()=>void;
   viewMode: ViewMode;
   systems: GradingStructure[];
   setViewMode: (mode: ViewMode) => void;
@@ -2704,6 +2721,7 @@ function MoreSheet({
         </div>
 
         <div className="ba-menu-list">
+          <button type="button" onClick={onGpa}><span>∑</span><b>GPA configuration</b><small>Overall calculation and scale</small></button>
           <button
             type="button"
             className={viewMode === "cards" ? "active" : ""}
@@ -2853,6 +2871,7 @@ function TableView({
               <th>Grade Rules ({rows.length})</th>
               <th>System</th>
               <th>Range</th>
+              <th>GPA points</th>
               <th>Remark</th>
               <th>Order</th>
               <th>System Status</th>
@@ -2881,6 +2900,7 @@ function TableView({
                   <td>
                     {numberText(rule.minScore)} - {numberText(rule.maxScore)}
                   </td>
+                  <td>{rule.gpa === undefined ? "—" : numberText(rule.gpa)}</td>
                   <td>{rule.remark || "—"}</td>
                   <td>{rule.order || "—"}</td>
                   <td>
@@ -3034,6 +3054,14 @@ function RuleModal({
                   updateForm({ maxScore: event.target.value })
                 }
               />
+            </label>
+
+            <label>
+              <span>Grade points (GPA)</span>
+              <input type="number" min="0" step="any" value={form.gpa}
+                title="Use your school's GPA scale. Leave blank if not applicable."
+                placeholder="Optional · e.g. 4.0"
+                onChange={(event) => updateForm({ gpa: event.target.value })} />
             </label>
 
             <label>

@@ -360,7 +360,7 @@ export default function CompactPrintTemplate({
       key: "gpa",
       label: "GPA",
       value:
-        report.overallGPA != null ? formatNumber(report.overallGPA, 2) : "-",
+        report.overallGPA != null ? formatNumber(report.overallGPA, report.gpaDecimals ?? 2) + (report.gpaMaximum != null ? " / " + formatNumber(report.gpaMaximum, report.gpaDecimals ?? 2) : "") : "-",
       show: resolvedSettings.showGPA,
     },
   ].filter((item) => item.show);

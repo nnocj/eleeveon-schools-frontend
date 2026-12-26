@@ -266,6 +266,15 @@ function buildPrintLockCss(options: {
       print-color-adjust: exact !important;
     }
 
+    /* Custom A4 pages retain their imported raster background. */
+    .academic-custom-paper[data-academic-report-page="true"] {
+      height: ${height} !important;
+      max-height: ${height} !important;
+      background-image: var(--academic-background, none) !important;
+      background-size: 100% 100% !important;
+      background-repeat: no-repeat !important;
+      background-color: #ffffff !important;
+    }
     /* Named exam layouts keep the real A4 width but may continue on another
        sheet for longer subject/paper lists. Never shrink them to fit. */
     .school-examination-result-page {
@@ -472,6 +481,11 @@ export async function printReportTarget({
     return;
   }
 
+  if(target.querySelector('[data-academic-print-blocked="true"]')){
+    alert("A custom report design is not ready or does not fit. Review the preview or choose the existing report layout in Filter.");
+    return;
+  }
+
   const hasReportPage =
     target.querySelector(
       ".student-report-card-page, .classic-formal-template-page, .src-a4-page, .print-page, [data-report-page='true']",
@@ -516,6 +530,13 @@ export async function printReportTarget({
     });
 
     await waitForFrameAssets(iframe);
+    const printed=iframe.contentDocument;
+    const custom=Array.from(printed?.querySelectorAll<HTMLElement>('[data-academic-report-page="true"]')||[]);
+    if(custom.length){
+      await Promise.race([Promise.all(custom.flatMap(page=>Array.from(page.querySelectorAll("img")).map(img=>img.decode()))),new Promise((_,reject)=>setTimeout(()=>reject(Error("A report image did not load. Check the school logo or photograph and try again.")),8000))]);
+      const clipped=custom.some(page=>Array.from(page.querySelectorAll<HTMLElement>('[data-academic-content="true"]')).some(layer=>layer.scrollHeight>layer.clientHeight+3||layer.scrollWidth>layer.clientWidth+3));
+      if(clipped)throw Error("Some custom report content does not fit its design box. Enlarge the layer or table in Setup and try again.");
+    }
 
     const printWindow = iframe.contentWindow;
     if (!printWindow) throw new Error("Report print window was not available.");
@@ -538,9 +559,7 @@ export async function printReportTarget({
   } catch (error) {
     console.error("[Eleeveon Reports] Failed to print report:", error);
     iframe.remove();
-    alert(
-      "Unable to prepare the report for printing. Please refresh and try again.",
-    );
+    alert(error instanceof Error?error.message:"Unable to prepare the report for printing. Please refresh and try again.");
   }
 }
 

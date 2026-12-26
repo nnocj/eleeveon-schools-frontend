@@ -2,7 +2,7 @@
 import React,{useState} from "react";
 import {PAPER_SIZES,pageDimensions,validatePageLayout,columnsFit,type PageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
 
-export default function PageLayoutEditor({value,defaults,sectionColumns,onChange,onClose}:{value?:PageLayout;defaults:PageLayout;sectionColumns:ColumnCount[];onChange:(value:PageLayout|undefined)=>void;onClose:()=>void}){
+export default function PageLayoutEditor({value,defaults,sectionColumns,onChange,onClose,structured=false}:{value?:PageLayout;structured?:boolean;defaults:PageLayout;sectionColumns:ColumnCount[];onChange:(value:PageLayout|undefined)=>void;onClose:()=>void}){
  const [draft,setDraft]=useState<PageLayout>(()=>({...(value??defaults)}));
  const [message,setMessage]=useState("");
  const patch=(v:Partial<PageLayout>)=>{setDraft(d=>({...d,...v}));setMessage("");};
@@ -16,7 +16,7 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
   try{
    const next=validatePageLayout(reset?defaults:draft);
    if(sectionColumns.some(n=>!columnsFit(next,n)))throw Error("An inserted section has too many columns for this page. Reduce its columns or change the paper size and margins.");
-   onChange(reset?undefined:next);onClose();
+   onChange(next);onClose();
   }catch(e){setMessage(e instanceof Error?e.message:"Invalid page layout.");}
  }
  return <section className="docs-page-layout" aria-label="Page layout">
@@ -31,15 +31,17 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
     </div>
     <div className="docs-layout-fields four">{(["top","right","bottom","left"] as const).map(side=><label key={side}>{side[0].toUpperCase()+side.slice(1)} (mm)<input type="number" min={10} max={40} value={draft[side]} onChange={e=>patch({[side]:Number(e.target.value)})}/></label>)}</div>
     <div className="docs-layout-fields"><label>Body columns<select value={draft.columns} onChange={e=>patch({columns:Number(e.target.value) as ColumnCount})}>{[1,2,3].map(n=><option key={n} value={n} disabled={!columnsFit(draft,n as ColumnCount)}>{n}</option>)}</select></label><label>Column gap (mm)<input type="number" min={6} max={15} value={draft.gapMm} onChange={e=>patch({gapMm:Number(e.target.value)})}/></label></div>
-    <div className="docs-layout-fields"><label>Running header<select value={draft.header} onChange={e=>patch({header:e.target.value as PageLayout["header"]})}><option value="none">First-page heading only</option><option value="school">School and branch</option><option value="school_title">School, branch and title</option></select></label><label>Page numbers<select value={draft.pageNumbers} onChange={e=>patch({pageNumbers:e.target.value as PageLayout["pageNumbers"]})}><option value="none">None</option><option value="number">Page 1</option><option value="number_total">Page X of Y</option></select></label></div>
-    <label>Watermark<select value={draft.showWatermark===false?"off":"on"} onChange={e=>patch({showWatermark:e.target.value==="on"})}><option value="on">Use branch watermark or logo</option><option value="off">No watermark</option></select></label>
+    <div className="docs-layout-fields"><label>Running header<select value={draft.header} onChange={e=>patch({header:e.target.value as PageLayout["header"]})}><option value="none">None</option><option value="school">School and branch</option><option value="school_title">School, branch and title</option></select></label><label>Page numbers<select value={draft.pageNumbers} onChange={e=>patch({pageNumbers:e.target.value as PageLayout["pageNumbers"]})}><option value="none">None</option><option value="number">Page 1</option><option value="number_total">Page X of Y</option></select></label></div>
+    {!structured&&<label>First-page heading<select value={draft.firstPageHeading===false?"off":"on"} onChange={e=>patch({firstPageHeading:e.target.value==="on"})}><option value="off">None — plain paper</option><option value="on">School and document title</option></select></label>}
+    <div className="docs-layout-fields"><label>Paper colour<input type="color" value={draft.paperColor??"#FFFFFF"} onChange={e=>patch({paperColor:e.target.value})}/></label><label>Text colour<input type="color" value={draft.textColor??"#18212D"} onChange={e=>patch({textColor:e.target.value})}/></label></div>
+    <label>Watermark<select value={draft.showWatermark===true?"on":"off"} onChange={e=>patch({showWatermark:e.target.value==="on"})}><option value="on">Use branch watermark or logo</option><option value="off">No watermark</option></select></label>
     <label>Footer text<input value={draft.footerText} maxLength={120} onChange={e=>patch({footerText:e.target.value})}/></label>
-    <small>Applies to Word and Print / PDF. The school heading spans the full page; the body flows into columns. Open View → Print layout for the paginated result.</small>
+    <small>Applies to Word and Print / PDF. The body flows into columns. Open View → Print layout for the paginated result.</small>
    </div>
    <div className="docs-layout-preview" aria-label="Page geometry preview">
-    <div className="docs-layout-sheet" style={{aspectRatio:geometry.widthMm+"/"+geometry.heightMm,padding:[draft.top/geometry.widthMm,draft.right/geometry.widthMm,draft.bottom/geometry.widthMm,draft.left/geometry.widthMm].map(n=>Math.max(0,n*100)+"%").join(" ")}}>
+    <div className="docs-layout-sheet" style={{backgroundColor:draft.paperColor??"#FFFFFF",color:draft.textColor??"#18212D",aspectRatio:geometry.widthMm+"/"+geometry.heightMm,padding:[draft.top/geometry.widthMm,draft.right/geometry.widthMm,draft.bottom/geometry.widthMm,draft.left/geometry.widthMm].map(n=>Math.max(0,n*100)+"%").join(" ")}}>
      {draft.header!=="none"&&<div className="docs-layout-running">School · Branch</div>}
-     <div className="docs-layout-heading"/>
+     {(structured||draft.firstPageHeading!==false)&&<div className="docs-layout-heading"/>}
      <div className="docs-layout-columns" style={{gridTemplateColumns:"repeat("+draft.columns+",minmax(0,1fr))",gap:Math.max(1,draft.gapMm/geometry.widthMm*100)+"%"}}>
       {Array.from({length:draft.columns},(_,i)=><div key={i} className="docs-layout-lines"/>)}
      </div>
@@ -49,7 +51,7 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
    </div>
   </div>
   {(message||validation)&&<div role="alert">{message||validation}</div>}
-  <div className="docs-actions"><button type="button" onClick={()=>apply(true)}>Use template defaults</button><button type="button" className="docs-primary" disabled={!!validation} onClick={()=>apply()}>Apply layout</button></div>
+  <div className="docs-actions"><button type="button" onClick={()=>apply(true)}>Reset layout</button><button type="button" className="docs-primary" disabled={!!validation} onClick={()=>apply()}>Apply layout</button></div>
  </section>;
 }
 const css=`

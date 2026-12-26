@@ -17,6 +17,7 @@ import { defaultFormalStatementSettings, type FormalStatementSettings } from "..
 import type { Scope } from "../../../lib/sync/financeAssessmentOutbox";
 import { printBranchTable, type BranchTablePrintOptions } from "../shell/BranchTablePrint";
 import BranchReportPreview from "../shell/BranchReportPreview";
+import AcademicTemplateFilter from "../../templates/AcademicTemplateFilter";
 import StudentReportCard from "../../../branch-admin/modules/reports/components/StudentReportCard";
 import { printReportTarget } from "../../../branch-admin/modules/reports/components/ReportExportTools";
 import { buildAssessmentStudentCards, assessmentStudentTemplateSettings } from "../../../branch-admin/modules/reports/engine/context-student-report";
@@ -312,6 +313,7 @@ export function useContextReportWorkspace(p: Props) {
     {busy && !assessments.length && active && <small role="status">Preparing results…</small>}
     {!busy && message && !assessments.length && active && <small role="alert">{message}</small>}
     {active && <>
+      {(p.broadsheet||branded&&p.studentReport)&&<AcademicTemplateFilter key={p.broadsheet?kind:"student"} kind={p.broadsheet?(kind==="subject"?"Subject broadsheet":"Class broadsheet"):"Student report"}/>}
       {p.broadsheet && availableKinds.length>0 && <label>
         <span>Broadsheet Mode</span>
         <select value={kind} onChange={e=>patch({kind:e.target.value as BroadsheetMode,classId:"",classSubjectId:"",ruleId:""})}>

@@ -75,6 +75,7 @@ import {
 import SubjectBroadsheet from "../../branch-admin/modules/reports/components/SubjectBroadSheet";
 import ClassBroadsheet from "../../branch-admin/modules/reports/components/ClassBroadSheet";
 import AnnualBroadsheet from "../../branch-admin/modules/reports/components/AnnualBroadsheet";
+import AcademicTemplateFilter from "../../components/templates/AcademicTemplateFilter";
 import { printReportTarget } from "../../branch-admin/modules/reports/components/ReportExportTools";
 
 import {
@@ -2016,6 +2017,7 @@ function FilterSheet({
         <div className="ba-form compact">
           {assessmentControls}
           {!assessmentActive && <>
+          {mode!=="annual-broadsheet"&&<AcademicTemplateFilter key={mode} kind={mode==="class-broadsheet"?"Class broadsheet":"Subject broadsheet"}/>}
           <label className="ba-v4-find"><span>Search</span>
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a student, subject or class" />
           </label>

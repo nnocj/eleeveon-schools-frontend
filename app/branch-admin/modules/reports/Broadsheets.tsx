@@ -105,6 +105,7 @@ import {
 import SubjectBroadsheet from "./components/SubjectBroadSheet";
 import ClassBroadsheet from "./components/ClassBroadSheet";
 import AnnualBroadsheet from "./components/AnnualBroadsheet";
+import AcademicTemplateFilter from "../../../components/templates/AcademicTemplateFilter";
 import { printReportTarget } from "./components/ReportExportTools";
 
 import {
@@ -1823,6 +1824,7 @@ function FilterSheet({
         <div className="ba-form compact">
           {assessmentControls}
           {!assessmentActive && <>
+          {mode!=="annual-broadsheet"&&<AcademicTemplateFilter key={mode} kind={mode==="class-broadsheet"?"Class broadsheet":"Subject broadsheet"}/>}
           <label className="ba-v4-find"><span>Search</span>
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a student, subject or class" />
           </label>

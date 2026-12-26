@@ -1,4 +1,5 @@
 "use client";
+import {scoreCompletion} from "../../lib/assessments/contextScoreEntry";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
@@ -694,9 +695,7 @@ export default function StudentAssessmentEntry() {
       const itemIds = new Set(optionItems.map(column => column.itemId));
       const expected = studentCount * itemIds.size;
       const entered = new Set(entries.filter((entry: any) => !!app && sameId(entry.classSubjectId, option.id) && sameId(entry.classId, option.row.classId) && sameId(entry.subjectId, option.row.subjectId) && sameId(entry.academicStructureId || "", option.row.academicStructureId) && sameId(entry.academicPeriodId || "", idOf(option.row.academicPeriodId)) && sameId(entry.assessmentStructureId, app.assessmentStructureId) && (!app.gradingStructureId || sameId(entry.gradingStructureId, app.gradingStructureId)) && studentIds.has(idOf(entry.studentId)) && itemIds.has(idOf(entry.assessmentStructureItemId)) && !entry.isDeleted && entry.score !== undefined && entry.score !== null && entry.score !== "").map((entry: any) => scoreKey(idOf(entry.studentId), idOf(entry.assessmentStructureItemId)))).size;
-      const completion = expected
-        ? Math.round((Math.min(entered, expected) / expected) * 100)
-        : 0;
+      const completion = scoreCompletion(entered,expected);
       return {
         id: option.id,
         option,
@@ -1022,7 +1021,7 @@ export default function StudentAssessmentEntry() {
     const expected = studentScoreRows.length * structureItems.length;
     let entered = 0;
     studentScoreRows.forEach((row) => (entered += row.rowEntered));
-    const completion = expected ? Math.round((entered / expected) * 100) : 0;
+    const completion = scoreCompletion(entered,expected);
     const completeStudents = studentScoreRows.filter(
       (row) => row.rowExpected > 0 && row.rowEntered >= row.rowExpected,
     ).length;

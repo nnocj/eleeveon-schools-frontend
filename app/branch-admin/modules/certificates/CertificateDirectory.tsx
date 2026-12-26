@@ -4,6 +4,7 @@ import React, {useState} from "react";
 import type {CertificateRecord} from "../../../lib/certificates/certificate-api";
 import {certificateDirectoryCss} from "./certificateDirectoryCss";
 
+export type CertificateDirectoryView = "table" | "cards";
 export type CertificatePerson = {
   id:string; name:string; type:"student"|"teacher"; classId:string; className:string;
   number:string; status:string; photo?:string; photoMediaId?:string; updatedAt?:number|string;
@@ -42,14 +43,15 @@ function PersonCell({name,detail,photo}:{name:string;detail?:string;photo?:strin
   return <div className="ba-table-person"><Avatar name={name} photo={photo}/><div className="ba-table-person-details"><strong title={name}>{name}</strong>{detail&&<span title={detail}>{detail}</span>}</div></div>;
 }
 
-export function CertificateRecipientsDirectory({people,teacherGroup,selected,photoFor,onToggle}:{
+export function CertificateRecipientsDirectory({viewMode,people,teacherGroup,selected,photoFor,onToggle}:{
+  viewMode:CertificateDirectoryView;
   people:CertificatePerson[];teacherGroup:boolean;selected:string[];
   photoFor:(p:CertificatePerson)=>string|undefined;onToggle:(id:string,checked:boolean)=>void;
 }){
   const check=(p:CertificatePerson)=><input type="checkbox" aria-label={"Select "+p.name} checked={selected.includes(certificatePersonKey(p))} onChange={e=>onToggle(certificatePersonKey(p),e.target.checked)}/>;
   return <div className="cert-directory">
     <style>{certificateDirectoryCss}</style>
-    <Table label={teacherGroup?"Teachers table":"Students table"} head={<>
+    {viewMode==="table"?<Table label={teacherGroup?"Teachers table":"Students table"} head={<>
       <th scope="col">Select</th><th scope="col">{teacherGroup?"Teachers":"Students"} ({people.length})</th>
       {!teacherGroup&&<><th scope="col">Admission No.</th><th scope="col">Class</th></>}
       <th scope="col">Status</th>
@@ -60,18 +62,18 @@ export function CertificateRecipientsDirectory({people,teacherGroup,selected,pho
         {!teacherGroup&&<><td>{p.number||"—"}</td><td>{p.className||"—"}</td></>}
         <td><Chip label={statusLabel(p.status)} tone={personTone(p)}/></td>
       </tr>)}
-    </Table>
-    <section className="ba-list cert-directory-mobile" aria-label={teacherGroup?"Teachers":"Students"}>
+    </Table>:<section className="ba-list cert-directory-mobile" aria-label={teacherGroup?"Teachers":"Students"}>
       {people.map(p=><label className="student-row" key={certificatePersonKey(p)}>
         <Avatar name={p.name} photo={photoFor(p)}/>
         <span className="student-main"><strong title={p.name}>{p.name}</strong><small>{teacherGroup?"Teacher":[p.className,p.number].filter(Boolean).join(" · ")}</small><em>{statusLabel(p.status)}</em></span>
         <span className="student-side"><Dot label={statusLabel(p.status)} tone={personTone(p)}/>{check(p)}</span>
       </label>)}
-    </section>
+    </section>}
   </div>;
 }
 
-export function IssuedCertificatesDirectory({records,selected,photoFor,onToggle,onSelectVisible,onPreview,onCopy,onRevoke,busy}:{
+export function IssuedCertificatesDirectory({viewMode,records,selected,photoFor,onToggle,onSelectVisible,onPreview,onCopy,onRevoke,busy}:{
+  viewMode:CertificateDirectoryView;
   records:CertificateRecord[];selected:string[];photoFor:(r:CertificateRecord)=>string|undefined;
   onToggle:(id:string,checked:boolean)=>void;onSelectVisible:(checked:boolean)=>void;
   onPreview:(r:CertificateRecord)=>void;onCopy:(r:CertificateRecord)=>void;onRevoke:(r:CertificateRecord)=>void;busy:boolean;
@@ -88,7 +90,7 @@ export function IssuedCertificatesDirectory({records,selected,photoFor,onToggle,
   const tone=(r:CertificateRecord):Tone=>r.status==="active"?"green":"red";
   return <div className="cert-directory">
     <style>{certificateDirectoryCss}</style>
-    <Table label="Issued certificates table" head={<>
+    {viewMode==="table"?<Table label="Issued certificates table" head={<>
       <th scope="col"><input type="checkbox" aria-label="Select first 25 active certificates" checked={active.length>0&&active.every(r=>selected.includes(r.id))} onChange={e=>onSelectVisible(e.target.checked)}/></th>
       <th scope="col">Recipients ({records.length})</th><th scope="col">Certificate</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Actions</th>
     </>}>
@@ -99,14 +101,13 @@ export function IssuedCertificatesDirectory({records,selected,photoFor,onToggle,
         <td>{date(r.batch.awardDate)}</td><td><Chip label={label(r)} tone={tone(r)}/></td>
         <td>{actions(r)}</td>
       </tr>)}
-    </Table>
-    <section className="ba-list cert-directory-mobile" aria-label="Issued certificates">
+    </Table>:<section className="ba-list cert-directory-mobile" aria-label="Issued certificates">
       {records.map(r=><article className="student-row cert-issued-row" key={r.id}>
         <Avatar name={r.recipientName} photo={photoFor(r)}/>
         <span className="student-main"><strong title={r.recipientName}>{r.recipientName}</strong><small>{detail(r)}</small><em>{r.batch.templateName} · {date(r.batch.awardDate)} · {r.certificateNumber} · {label(r)}</em></span>
         <span className="student-side"><Dot label={label(r)} tone={tone(r)}/>{check(r)}</span>
         {actions(r)}
       </article>)}
-    </section>
+    </section>}
   </div>;
 }

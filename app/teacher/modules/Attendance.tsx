@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../components/role-portals/shell/ProgressiveWorkspace";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 
@@ -1993,6 +1994,7 @@ export default function StudentAttendance() {
     print: () => openAttendanceExcelExport(),
     more: () => setMoreOpen(true),
   };
+  const progressive = useProgressiveScope("attendance",classId);
   useRegisterBranchWorkspaceToolbar("reportsWorkspace", attendanceToolbarHandlers);
 
   if (
@@ -2046,6 +2048,7 @@ export default function StudentAttendance() {
       text="Attendance is available only for classes where you are assigned as class teacher. Ask your school administrator to check the assignment." />;
   }
 
+  if (classId && !progressive.ready) return <ScopeDownloadGate onBack={()=>setClassId("")}/>;
   return (
     <PermissionGate
       allowed={canView}

@@ -401,9 +401,11 @@ export const certificateDirectoryCss = `
 .cert-directory .ba-table-actions a { display:inline-flex; flex:0 0 auto; align-items:center; min-height:34px; border:1px solid var(--border,rgba(0,0,0,.10)); border-radius:999px; padding:0 10px; background:var(--surface,#fff); color:var(--text,#111827); font-size:11px; font-weight:950; text-decoration:none; white-space:nowrap; }
 .cert-directory .cert-issued-row { cursor:default; }
 .cert-directory .cert-issued-row .ba-table-actions { grid-column:1/-1; flex-wrap:wrap; }
-.cert-directory .ba-list.cert-directory-mobile { display:none; }
+/* The workspace selects one layout, irrespective of viewport width.
+   When table view is explicitly selected on a phone, keep columns readable
+   within the existing horizontal table scroll viewport. */
 @media (max-width:899px) {
-  .cert-directory .ba-table-card.cert-directory-desktop { display:none; }
-  .cert-directory .ba-list.cert-directory-mobile { display:grid; }
+  .cert-directory .ba-table-scroll table { min-width: 640px; }
+  .cert-directory .ba-table-scroll[aria-label="Issued certificates table"] table { min-width: 900px; }
 }
 `;

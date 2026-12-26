@@ -14,7 +14,7 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
  }catch(e){validation=e instanceof Error?e.message:"Invalid page layout.";}
  function apply(reset=false){
   try{
-   const next=validatePageLayout(reset?defaults:draft);
+   const next=validatePageLayout(reset?{...defaults,...(draft.publication?{publication:draft.publication}:{})}:draft);
    if(sectionColumns.some(n=>!columnsFit(next,n)))throw Error("An inserted section has too many columns for this page. Reduce its columns or change the paper size and margins.");
    onChange(next);onClose();
   }catch(e){setMessage(e instanceof Error?e.message:"Invalid page layout.");}

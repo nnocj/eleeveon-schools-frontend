@@ -1,3 +1,4 @@
+import {artworkSize,type ExamArtwork} from "./exam-publication-render";
 import {makePaginatedPrint,PAGINATED_PRINT_CSS} from "./paginated-print";
 import {legacyPageLayout,validatePageLayout,pageDimensions,columnsFit,type PageLayout,type ColumnCount} from "./page-layout";
 import { TEST_TYPES } from "./document-model";
@@ -16,7 +17,7 @@ import { type DrawingObject,type RichDrawingBlock,jpegBytes, richPlainText, vali
  */
 export type DocumentExportContent={
  title:string;body:string;school:string;branch:string;className:string;subjectName:string;
- period:string;documentType:string;url?:string;richContent?:RichDocument;questionSet?:QuestionSet;questionAudience?:QuestionAudience;lessonPlan?:LessonPlan;materialInfo?:MaterialInfo;examBranding?:ExamBranding;pageLayout?:PageLayout;
+ period:string;documentType:string;url?:string;richContent?:RichDocument;questionSet?:QuestionSet;questionAudience?:QuestionAudience;lessonPlan?:LessonPlan;materialInfo?:MaterialInfo;examBranding?:ExamBranding;pageLayout?:PageLayout;publicationArtwork?:ExamArtwork;
 };
 export const WORD_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const encoder=new TextEncoder();
@@ -32,6 +33,7 @@ export function documentHeaderLines(source:DocumentExportContent):string[]{
  return [source.school,source.branch,source.documentType,[source.className,source.subjectName,source.period].filter(Boolean).join(" · ")].filter(Boolean);
 }
 function firstPageHeading(source:DocumentExportContent){
+ if(source.publicationArtwork)return false;
  return !!(source.questionSet||source.lessonPlan||source.materialInfo)||source.pageLayout?.firstPageHeading!==false;
 }
 function paperLayout(source:DocumentExportContent):ExamLayout|undefined{
@@ -63,7 +65,7 @@ function schoolDetailLines(source:DocumentExportContent,layout:ExamLayout){
 }
 export function documentPlainText(source:DocumentExportContent):string{
  const layout=paperLayout(source);
- return [...(firstPageHeading(source)?[...documentHeaderLines(source),...(layout?schoolDetailLines(source,layout):[]),source.title,...(layout?[...paperMetadata(source,layout),...(source.questionAudience==="key"?[]:candidateFields(layout).map(v=>v+": __________________________"))]:[]),""]:[]),source.lessonPlan?lessonPlanPlainText(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportParts(source.questionSet,source.questionAudience).map(richPlainText).join("\n"):source.richContent?richPlainText(validateRichDocument(source.richContent)):source.body,...(source.url?["","Resource: "+source.url]:[])].join("\n");
+ return [...(source.publicationArtwork?[...source.publicationArtwork.text,""]:[]),...(firstPageHeading(source)?[...documentHeaderLines(source),...(layout?schoolDetailLines(source,layout):[]),source.title,...(layout?[...paperMetadata(source,layout),...(source.questionAudience==="key"?[]:candidateFields(layout).map(v=>v+": __________________________"))]:[]),""]:[]),source.lessonPlan?lessonPlanPlainText(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportParts(source.questionSet,source.questionAudience).map(richPlainText).join("\n"):source.richContent?richPlainText(validateRichDocument(source.richContent)):source.body,...(source.url?["","Resource: "+source.url]:[])].join("\n");
 }
 const crcTable=Uint32Array.from({length:256},(_,n)=>{
  let c=n;for(let bit=0;bit<8;bit++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);return c>>>0;
@@ -240,18 +242,30 @@ function examWordHeader(source:DocumentExportContent,layout:ExamLayout,accent:st
  const candidate=source.questionAudience==="key"?paragraph("CONFIDENTIAL · TEACHER COPY",{bold:true,center:true,color,after:100}):candidateTable(layout,width);
  return {xml:top+title+context+candidate,parts:image?.parts??[],imageRels:image?.imageRels??""};
 }
+function publicationJpegBytes(data:string){
+ if(data.length>12_000_000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data))throw Error("Invalid examination artwork.");
+ const bytes=Uint8Array.from(atob(data.slice(23)),c=>c.charCodeAt(0));
+ if(bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)throw Error("Invalid examination artwork.");
+ return bytes;
+}
+function publicationWordHeader(art:ExamArtwork,page:PageLayout){
+ const dim=artworkSize(art,page,pageDimensions(page)),cx=Math.round(dim.widthMm*36000),cy=Math.round(dim.heightMm*36000);
+ const xml='<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="900000" name="Examination layout"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="900000" name="Examination layout"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdExamArtwork"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+ return {xml,parts:[{name:"word/media/examination.jpeg",content:publicationJpegBytes(art.data)}],imageRels:'<Relationship Id="rIdExamArtwork" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/examination.jpeg"/>'};
+}
 export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
  const layout=paperLayout(source),accent=layout?examAccent(layout,source.examBranding?.primaryColor):"#25364C";
  const page=activePageLayout(source),running=!!page&&page.header!=="none",footer=page?!!page.footerText||page.pageNumbers!=="none":!!layout?.pageNumbers;
  const watermark=examWatermark(source.examBranding,page.showWatermark===true),hasHeader=running||!!watermark;
  const flow=page?wordPageFlow(page,hasHeader,footer):undefined;
- const premium=firstPageHeading(source)&&layout?examWordHeader(source,layout,accent,page?pageDimensions(page).contentWidth:undefined):undefined;
- const header=firstPageHeading(source)?(premium?.xml??([source.school,source.branch].filter(Boolean).map((v,i)=>paragraph(v,{bold:i===0,size:i===0?28:22,center:true,after:45})).join("")+
+ const premium=source.publicationArtwork?publicationWordHeader(source.publicationArtwork,page):firstPageHeading(source)&&layout?examWordHeader(source,layout,accent,page?pageDimensions(page).contentWidth:undefined):undefined;
+ const header=source.publicationArtwork?premium!.xml:firstPageHeading(source)?(premium?.xml??([source.school,source.branch].filter(Boolean).map((v,i)=>paragraph(v,{bold:i===0,size:i===0?28:22,center:true,after:45})).join("")+
  paragraph(source.title,{bold:true,size:30,center:true,after:140})+
  [source.documentType,[source.className,source.subjectName,source.period].filter(Boolean).join(" · ")].filter(Boolean).map(v=>paragraph(v,{center:true,size:20,after:90})).join(""))):"";
  const groups=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):undefined;
  const lists:WordLists={next:0,instances:[]};
- const startBody=flow&&page&&page.columns>1?flow.section(page.columns,"continuous"):"";
+ const full=source.publicationArtwork?.fullPage;
+ const startBody=(full?(page.columns>1?flow!.section(page.columns,"next_page"):PAGE_BREAK):flow&&page.columns>1?flow.section(page.columns,"continuous"):"")+(source.publicationArtwork?.instructionText?source.publicationArtwork.instructionText.split("\n").map(v=>paragraph(v,{size:22,after:80})).join(""):"");
  const rich=groups?groupedWordBody(groups,layout,accent.slice(1),premium?.parts.length??0,lists,flow):source.richContent?richWordBody(source.richContent,premium?.parts.length??0,layout?{flow,lists,bodySize:layout.fontSize*2,width:examDimensions(layout).contentWidth,color:accent.slice(1),compact:layout.template==="compact_print" }:{flow,lists}):undefined;
  const body=rich?.xml??source.body.replace(/\r\n?/g,"\n").split("\n").map(v=>paragraph(v,{size:layout?layout.fontSize*2:22,compact:layout?.template==="compact_print"})).join("");
  const resource=source.url?paragraph("Resource: "+source.url,{size:20}):"";
@@ -305,11 +319,11 @@ function printPageRule(source:DocumentExportContent,page:PageLayout){
  const footer=[page.footerText?cssText(page.footerText+(page.pageNumbers==="none"?"":" · ")):"",page.pageNumbers!=="none"?' "Page " counter(page)'+(page.pageNumbers==="number_total"?' " of " counter(pages)':''):""].join(" ").trim();
  return '@page{size:'+d.widthMm+'mm '+d.heightMm+'mm;margin:'+page.top+'mm '+page.right+'mm '+page.bottom+'mm '+page.left+'mm;'+header+(footer?'@bottom-center{content:'+footer+';font:9pt Arial,sans-serif;color:#555}':"")+'}';
 }
-export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
+export function openDocumentPrint(source:DocumentExportContent,autoPrint=true,existingPreview?:Window){
  const layout=paperLayout(source),dimensions=layout?examDimensions(layout):undefined;
  const page=activePageLayout(source),geometry=page?pageDimensions(page):undefined;
  const content=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):source.richContent?[{kind:"intro",parts:[validateRichDocument(source.richContent)],pageBreakBefore:false,answerLines:0}]:null;
- const preview=window.open("","_blank");
+ const preview=existingPreview??window.open("","_blank");
  if(!preview)throw Error("Allow the document preview to open, then try Print / PDF again.");
  preview.opener=null;
  const doc=preview.document;
@@ -388,14 +402,19 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true){
   }
  }
  if(page&&page.header!=="none")add(sheet,"div",runningHeader(source,page),"preview-running");
- if(firstPageHeading(source))sheet.appendChild(head);
+ if(source.publicationArtwork){
+  const art=source.publicationArtwork,size=artworkSize(art,page,geometry!);
+  const wrap=doc.createElement("div");wrap.style.cssText="text-align:center;break-inside:avoid;line-height:0;";
+  const img=doc.createElement("img");img.alt="Examination layout";img.src=art.data;img.style.cssText="display:block;margin:0 auto;width:"+size.widthMm+"mm;height:"+size.heightMm+"mm;max-width:100%;object-fit:contain;";wrap.appendChild(img);sheet.appendChild(wrap);
+ }else if(firstPageHeading(source))sheet.appendChild(head);
  let cols:ColumnCount=page?.columns??1,flow:HTMLElement=sheet;
  const newFlow=(count:ColumnCount,nextPage=false)=>{
   if(page&&!columnsFit(page,count))throw Error("A section has columns too narrow for this paper.");
   cols=count;flow=doc.createElement("div");flow.className="document-flow"+(nextPage?" document-page-start":"");
   flow.style.columnCount=String(count);flow.style.columnGap=(page?.gapMm??8)+"mm";sheet.appendChild(flow);
  };
- if(page)newFlow(cols);
+ if(page)newFlow(cols,!!source.publicationArtwork?.fullPage);
+ if(source.publicationArtwork?.instructionText)add(flow,"div",source.publicationArtwork.instructionText,"body");
  if(content){
   for(const group of content){
    if(page&&group.pageBreakBefore)newFlow(cols,true);

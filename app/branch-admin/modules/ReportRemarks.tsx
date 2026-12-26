@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../components/role-portals/shell/ProgressiveWorkspace";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 
@@ -1000,7 +1001,7 @@ export default function ReportRemarks() {
   ]);
 
   const availableClasses = useMemo(() => {
-    if (!academicStructureId && !academicPeriodId) {
+    if (!classId || (!academicStructureId && !academicPeriodId)) {
       return teacherClassIds
         ? classes.filter((row) => row.id && teacherClassIds.has(row.id))
         : classes;
@@ -1008,6 +1009,7 @@ export default function ReportRemarks() {
 
     return classes.filter((row) => row.id && availableClassIds.has(row.id));
   }, [
+    classId,
     academicPeriodId,
     academicStructureId,
     availableClassIds,
@@ -2272,6 +2274,7 @@ export default function ReportRemarks() {
 
   // The latest shared toolbar adapter registers only real actions.
   // The + button configures Remarks Basis; the filter chooses class/group.
+  const progressive = useProgressiveScope("remarks",scopeMode==="group"?undefined:classId);
   useRegisterBranchWorkspaceToolbar("reportsWorkspace", {
     add: () => { setEditing(true); setBasisOpen(true); },
     search: setSearch,
@@ -2309,6 +2312,7 @@ export default function ReportRemarks() {
     );
   }
 
+  if ((classId || scopeMode==="group") && !progressive.ready) return <ScopeDownloadGate onBack={()=>{setScopeMode("class");setClassId(undefined);}}/>;
   return (
     <main className={`ba-page report-remarks-page ${viewMode === "cards" ? "rr-force-cards" : viewMode === "table" ? "rr-force-table" : ""}`} style={{"--ba-primary":primary,"--primary-color":primary} as React.CSSProperties}>
       <style>{css}</style>

@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../components/role-portals/shell/ProgressiveWorkspace";
 import {scoreCompletion,assessmentChoices,savedContextProgress} from "../../lib/assessments/contextScoreEntry";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
@@ -348,6 +349,8 @@ export default function AssessmentEntries() {
   const [search, setSearch] = useState("");
   const [classSubjectId, setClassSubjectId] = useState("all");
   const [selectedClassId, setSelectedClassId] = useState<string>("");
+  const progressive = useProgressiveScope("scores",selectedClassId,classSubjectId);
+
   const [legacyAssessmentKey, setLegacyAssessmentKey] = useState("");
   const contextActions = React.useRef<ContextScoreActions>(null);
 
@@ -356,7 +359,7 @@ export default function AssessmentEntries() {
   const entryMembershipId = idOf(workspace.membership?.id);
   const [contextCacheRevision,setContextCacheRevision]=useState(0);
   useEffect(() => {
-    if (!contextScorePreviewEnabled || isContextIndependentRoute() ||
+    if (!progressive.ready || !selectedClassId || classSubjectId==="all" || !contextScorePreviewEnabled || isContextIndependentRoute() ||
         !authenticated || !accountId || !schoolId || !branchId ||
         workspace.role !== "branch_admin" || !entryMembershipId) return;
     const scope = {accountId, schoolId, branchId, membershipId:entryMembershipId, role:"branch_admin"};
@@ -365,7 +368,7 @@ export default function AssessmentEntries() {
     window.addEventListener("online", warm);
     
     return () => {window.removeEventListener("online", warm);};
-  }, [authenticated,accountId,schoolId,branchId,workspace.role,entryMembershipId]);
+  }, [authenticated,accountId,schoolId,branchId,workspace.role,entryMembershipId,selectedClassId,classSubjectId,progressive.ready]);
 
 
   // V27: Class/subject navigation replaces the content inside the persistent
@@ -1963,6 +1966,7 @@ export default function AssessmentEntries() {
   }
 
 
+  if (selectedClassId && classSubjectId!=="all" && !progressive.ready) return <ScopeDownloadGate back="Subjects" onBack={()=>setClassSubjectId("all")}/>;
   return (
     <main
       className="ae-page"
@@ -2002,6 +2006,7 @@ export default function AssessmentEntries() {
         <WorkspacePickerGrid>
           {classCards.map((item) => (
             <ClassPickerRow
+              recordsReady={progressive.ready}
               key={String(item.id)}
               item={item}
               onOpen={() => {
@@ -2030,6 +2035,7 @@ export default function AssessmentEntries() {
           <WorkspacePickerGrid>
             {classSubjectEntryViews.map((item) => (
               <ClassSubjectPickerRow
+                recordsReady={progressive.ready}
                 key={String(item.id)}
                 item={item}
                 onOpen={() => {
@@ -2536,12 +2542,12 @@ export default function AssessmentEntries() {
   );
 }
 
-function ClassPickerRow({item,onOpen}:{item:ClassEntryView;onOpen:()=>void}){
- return <WorkspacePickerCard kind="class" title={item.name} detail={`${item.subjectCount} class subject(s) · ${item.studentCount} active student(s)`} note={item.missingCount?`${item.missingCount} missing setup`:"All class subjects ready"} status={item.missingCount?"orange":"green"} onOpen={onOpen}/>;
+function ClassPickerRow({item,onOpen,recordsReady=true}:{item:ClassEntryView;onOpen:()=>void;recordsReady?:boolean}){
+ return <WorkspacePickerCard kind="class" title={item.name} detail={`${item.subjectCount} class subject(s)${recordsReady?` · ${item.studentCount} active student(s)`:""}`} note={!recordsReady?undefined:item.missingCount?`${item.missingCount} missing setup`:"All class subjects ready"} status={!recordsReady?undefined:item.missingCount?"orange":"green"} onOpen={onOpen}/>;
 }
-function ClassSubjectPickerRow({item,onOpen}:{item:ClassSubjectEntryView;onOpen:()=>void}){
+function ClassSubjectPickerRow({item,onOpen,recordsReady=true}:{item:ClassSubjectEntryView;onOpen:()=>void;recordsReady?:boolean}){
  const ready=item.option.ready&&item.itemCount>0;
- return <WorkspacePickerCard kind="subject" title={item.option.subjectName} detail={`${item.option.teacherName} · ${item.option.academicPeriodName}`} note={item.contextCount?item.contextProgress?`${item.contextCount} assessment(s) · ${item.contextProgress.entered}/${item.contextProgress.expected} saved · ${item.contextProgress.completion}% done`:`${item.contextCount} assessment(s) · Open to view progress`:ready?`${item.studentCount} students · ${item.itemCount} items · ${item.completion}% done`:"Needs applicability or assessment items"} status={item.contextCount?(item.contextProgress?.completion===100?"green":"orange"):ready?(item.completion>=100?"green":"orange"):"red"} onOpen={onOpen}/>;
+ return <WorkspacePickerCard kind="subject" title={item.option.subjectName} detail={`${item.option.teacherName} · ${item.option.academicPeriodName}`} note={!recordsReady?undefined:item.contextCount?item.contextProgress?`${item.contextCount} assessment(s) · ${item.contextProgress.entered}/${item.contextProgress.expected} saved · ${item.contextProgress.completion}% done`:`${item.contextCount} assessment(s) · Open to view progress`:ready?`${item.studentCount} students · ${item.itemCount} items · ${item.completion}% done`:"Needs applicability or assessment items"} status={!recordsReady?undefined:item.contextCount?(item.contextProgress?.completion===100?"green":"orange"):ready?(item.completion>=100?"green":"orange"):"red"} onOpen={onOpen}/>;
 }
 
 function State({

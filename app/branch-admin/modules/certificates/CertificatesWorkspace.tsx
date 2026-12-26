@@ -1,12 +1,15 @@
 "use client";
 
+import {certificateHistoryKey,readCertificateHistoryPage,storeCertificateHistoryPage,clearCertificateHistoryPages} from "../../../lib/certificates/certificate-history-cache";
+import {getSessionGeneration,isSessionGenerationCurrent} from "../../../lib/auth/sessionGeneration";
+import {useProgressiveScope,ScopeDownloadGate} from "../../../components/role-portals/shell/ProgressiveWorkspace";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {db} from "../../../lib/db/db";
 import {useBranchWorkspaceScope} from "../../../hooks/useBranchWorkspaceScope";
 import {useActiveBranch} from "../../../context/active-branch-context";
 import {useDataRevision} from "../../../hooks/useDataRevision";
 import {useEntityMediaUrls} from "../../../hooks/useEntityMediaUrls";
-import {CertificateRecipientsDirectory,IssuedCertificatesDirectory,certificatePersonKey as personKey,type CertificatePerson as Person} from "./CertificateDirectory";
+import {CertificateRecipientsDirectory,IssuedCertificatesDirectory,certificatePersonKey as personKey,type CertificatePerson as Person,type CertificateDirectoryView} from "./CertificateDirectory";
 import {useIdentityCardPresentation} from "../identity/identityCardPresentation";
 import {WorkspacePickerCard,WorkspacePickerEmpty,WorkspacePickerGrid,WorkspacePickerTrail} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 import {useRegisterBranchWorkspaceToolbar} from "../../../components/role-portals/shell/BranchWorkspaceToolbar";
@@ -43,9 +46,23 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
  const {branding}=useIdentityCardPresentation({accountId,schoolId,branchId,school:activeSchool,branch:activeBranch});
  const revision=useDataRevision();
  const [view,setView]=useState<"issued"|"issue">("issued"),[group,setGroup]=useState<Group|null>(null),[step,setStep]=useState<"people"|"details">("people"),[settingsOpen,setSettingsOpen]=useState(false);
+ // Match the Students/Teachers breakpoint. Follow device size until the user
+ // explicitly selects a view; retain that selection throughout this workspace.
+ const progressive=useProgressiveScope(view==="issued"||group?.kind==="guest"?"none":group?.kind==="teacher"?"certificate-teachers":"certificate-roster",group?.kind==="class"?group.id:undefined);
+ const [preferredView,setPreferredView]=useState<CertificateDirectoryView|null>(null);
+ const [defaultView,setDefaultView]=useState<CertificateDirectoryView>("cards");
+ useEffect(()=>{
+  const media=window.matchMedia("(min-width: 900px)");
+  const update=()=>setDefaultView(media.matches?"table":"cards");
+  update();media.addEventListener("change",update);
+  return()=>media.removeEventListener("change",update);
+ },[]);
+ const viewMode=preferredView??defaultView;
  const [people,setPeople]=useState<Person[]>([]),[classes,setClasses]=useState<{id:string;name:string}[]>([]);
  const [picked,setPicked]=useState<string[]>([]),[guestNames,setGuestNames]=useState(""),[peopleSearch,setPeopleSearch]=useState("");
  const [records,setRecords]=useState<CertificateRecord[]>([]),[historySelection,setHistorySelection]=useState<string[]>([]),[search,setSearch]=useState(""),[status,setStatus]=useState("all"),[page,setPage]=useState(0),[hasMore,setHasMore]=useState(false),[refresh,setRefresh]=useState(0);
+ const [historyCached,setHistoryCached]=useState(false);
+ const historyScope=JSON.stringify([accountId,schoolId,branchId,"branch_admin"]);
  const [filterSearch,setFilterSearch]=useState(""),[filterStatus,setFilterStatus]=useState("all");
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[historyError,setHistoryError]=useState("");
  const [panel,setPanel]=useState<"filter"|"more"|"preview"|"revoke"|"legacy"|null>(null),[preview,setPreview]=useState<CertificatePrint|null>(null),[revoking,setRevoking]=useState<CertificateRecord|null>(null),[reason,setReason]=useState("");
@@ -69,9 +86,31 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
  },[accountId,schoolId,branchId,revision]);
  // Explicit workspace visit and filter/pagination only. No polling.
  useEffect(()=>{
-  if(view!=="issued")return;let current=true;setLoading(true);setHistoryError("");setHistorySelection([]);
-  void certificateApi.list(scope,search,status,page).then(data=>{if(current){setRecords(data.records);setHasMore(data.hasMore);}}).catch(e=>{if(current){setRecords([]);setHasMore(false);setHistoryError(catalogueMessage(e));}}).finally(()=>{if(current)setLoading(false);});
-  return()=>{current=false;};
+  if(view!=="issued")return;let current=true;const generation=getSessionGeneration();
+  const valid=()=>current&&isSessionGenerationCurrent(generation);
+  const key=certificateHistoryKey(historyScope,search,status,page);
+  setLoading(true);setHistoryError("");setHistorySelection([]);setHistoryCached(false);
+  const load=async()=>{
+    const saved=await readCertificateHistoryPage(key);
+    if(!valid())return;
+    if(saved){setRecords(saved.records);setHasMore(saved.hasMore);setHistoryCached(true);setLoading(false);}
+    if(!navigator.onLine){if(!saved){setRecords([]);setHasMore(false);setHistoryError("This page has not been downloaded yet.");setLoading(false);}return;}
+    try{
+      const data=await certificateApi.list(scope,search,status,page);
+      if(!valid())return;
+      await storeCertificateHistoryPage(historyScope,key,data);
+      if(valid()){setRecords(data.records);setHasMore(data.hasMore);setHistoryCached(false);}
+    }catch(e){
+      if(!valid())return;
+      const code=Number((e as {status?:number})?.status);
+      if(code===401||code===403){void clearCertificateHistoryPages(historyScope);setRecords([]);setHasMore(false);setHistoryCached(false);setHistoryError(catalogueMessage(e));}
+      else if(!saved){setRecords([]);setHasMore(false);setHistoryError(catalogueMessage(e));}
+    }finally{if(valid())setLoading(false);}
+  };
+  void load();
+  const online=()=>setRefresh(n=>n+1);
+  window.addEventListener("online",online);
+  return()=>{current=false;window.removeEventListener("online",online);};
  },[accountId,schoolId,branchId,view,search,status,page,refresh]);
  useEffect(()=>{
   if(view!=="issue")return;let current=true;
@@ -88,7 +127,7 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
   return()=>{alive=false;};
  },[view,branding.branchLogoUrl,branding.schoolLogoUrl]);
 
- const groups:Group[]=useMemo(()=>{const result:Group[]=classes.map(c=>({...c,kind:"class",count:people.filter(p=>p.type==="student"&&p.classId===c.id).length}));const other=people.filter(p=>p.type==="student"&&!classes.some(c=>c.id===p.classId)).length;if(other)result.push({id:"unassigned",name:"Unassigned students",kind:"class",count:other});result.push({id:"teachers",name:"Teachers",kind:"teacher",count:people.filter(p=>p.type==="teacher").length},{id:"guests",name:"Other recipients",kind:"guest",count:0});return result;},[classes,people]);
+ const groups:Group[]=useMemo(()=>{const result:Group[]=classes.map(c=>({...c,kind:"class",count:people.filter(p=>p.type==="student"&&p.classId===c.id).length}));const other=people.filter(p=>p.type==="student"&&!classes.some(c=>c.id===p.classId)).length;if(other||!progressive.ready)result.push({id:"unassigned",name:"Unassigned students",kind:"class",count:other});result.push({id:"teachers",name:"Teachers",kind:"teacher",count:people.filter(p=>p.type==="teacher").length},{id:"guests",name:"Other recipients",kind:"guest",count:0});return result;},[classes,people,progressive.ready]);
  const groupPeople=useMemo(()=>group?people.filter(p=>group.kind==="teacher"?p.type==="teacher":group.kind==="class"&&p.type==="student"&&(group.id==="unassigned"?!classes.some(c=>c.id===p.classId):p.classId===group.id)):[],[people,group,classes]);
  const visiblePeople=useMemo(()=>groupPeople.filter(p=>[p.name,p.number,p.status].join(" ").toLowerCase().includes(peopleSearch.trim().toLowerCase())),[groupPeople,peopleSearch]);
  // Reuse the directory's offline-first photo resolver. Only resolve locally scoped
@@ -108,10 +147,15 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
  const selectedPeople=groupPeople.filter(p=>picked.includes(personKey(p)));
  const guests=Array.from(new Set(guestNames.split("\n").map(n=>n.trim()).filter(Boolean)));
  const recipients:CertificateRecipient[]=group?.kind==="guest"?guests.map(name=>({type:"guest",name})):selectedPeople.map(p=>({type:p.type,id:p.id}));
- const recipientNames=group?.kind==="guest"?guests:selectedPeople.map(p=>p.name);
+ const previewRecipients=group?.kind==="guest"?guests.map(name=>({name})):selectedPeople.map(p=>({name:p.name,admission:p.number,className:p.className}));
  const actualDesign:CertificateDesign=useMemo(()=>({...design,elements:design.elements.map(e=>e.field==="School logo"&&!e.image&&logo?{...e,image:logo}:e)}),[design,logo]);
  let designError="";try{validateCertificateDesign(actualDesign,true);}catch(e){designError=message(e);}
- const sample:CertificateVisual={id:"preview",name:recipientNames[0]||"Recipient name",school:schoolName,branch:branchName,award,date:awardDate,design:actualDesign,revoked:false,number:"EC-PREVIEW",admission:selectedPeople[0]?.number,className:selectedPeople[0]?.className};
+ // Like class report batches, render one non-official preview per selected recipient.
+ // All previews share the current design and award settings but retain each identity.
+ const samples:CertificateVisual[]=previewRecipients.map((recipient,index)=>({
+  ...recipient,id:"preview-"+(index+1),school:schoolName,branch:branchName,award,date:awardDate,
+  design:actualDesign,revoked:false,number:"EC-PREVIEW"
+ }));
  const issuedSelected=records.filter(r=>historySelection.includes(r.id)&&r.status==="active");
 
  function openFilter(){setFilterSearch(view==="issued"?search:peopleSearch);setFilterStatus(status);setPanel("filter");}
@@ -146,11 +190,13 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
    const requestId=pending.current?.hash===hash?pending.current.requestId:stored?.hash===hash?stored.requestId:crypto.randomUUID();
    pending.current={hash,requestId};try{localStorage.setItem(requestKey,JSON.stringify(pending.current));}catch{}
    const result=await certificateApi.issue(scope,{...body,requestId});
+   await clearCertificateHistoryPages(historyScope);
    pending.current=null;try{localStorage.removeItem(requestKey);}catch{}
    setNotice(`${result.records.length} certificate(s) issued.`);setView("issued");setPage(0);setSearch("");setStatus("all");setRefresh(x=>x+1);
   }catch(e){setIssueError(message(e)+" You can retry the same request safely.");setSettingsOpen(true);}finally{lock.current=false;setBusy(false);}
  }
  async function openPrint(ids:string[]){
+  if(historyCached){setNotice("Reconnect and refresh before printing official certificates.");return;}
   if(lock.current||busy)return;if(!ids.length){setNotice("Select an issued certificate to preview or print.");return;}
   if(ids.length>25){setNotice("Select no more than 25 certificates per print batch.");return;}
   lock.current=true;setBusy(true);setNotice("");
@@ -176,12 +222,12 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
  }
  async function revoke(){
   if(!revoking||!reason.trim()||busy)return;lock.current=true;setBusy(true);
-  try{await certificateApi.revoke(scope,revoking.id,reason.trim());setPanel(null);setRevoking(null);setReason("");setNotice("Certificate revoked. Its QR verification now reports revoked.");setRefresh(x=>x+1);}catch(e){setNotice(message(e));}finally{lock.current=false;setBusy(false);}
+  try{await certificateApi.revoke(scope,revoking.id,reason.trim());await clearCertificateHistoryPages(historyScope);setPanel(null);setRevoking(null);setReason("");setNotice("Certificate revoked. Its QR verification now reports revoked.");setRefresh(x=>x+1);}catch(e){setNotice(message(e));}finally{lock.current=false;setBusy(false);}
  }
  function copyLink(r:CertificateRecord){void navigator.clipboard.writeText(r.verificationUrl).then(()=>setNotice("Verification link copied.")).catch(()=>setNotice("Could not copy the link. Open Verify to share it."));}
  useRegisterBranchWorkspaceToolbar("certificatesWorkspace",{
   add:()=>{if(!busy)startIssue();},search:q=>{if(view==="issued"){setSearch(q);setPage(0);}else setPeopleSearch(q);},
-  filter:openFilter,print:()=>{if(view==="issued")void openPrint(issuedSelected.map(r=>r.id));else setNotice("Issue the certificate before printing an official copy.");},more:()=>setPanel("more")
+  filter:openFilter,print:()=>{if(view==="issued"&&historyCached){setNotice("Reconnect and refresh before printing official certificates.");return;}if(view==="issued")void openPrint(issuedSelected.map(r=>r.id));else setNotice("Issue the certificate before printing an official copy.");},more:()=>setPanel("more")
  });
  const selectRecord=(id:string,checked:boolean)=>setHistorySelection(s=>checked?[...new Set([...s,id])].slice(0,25):s.filter(x=>x!==id));
  return <section className="cert-workspace ba-reports-workspace">
@@ -189,15 +235,16 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
   <nav className="ba-report-subtabs report-no-print" aria-label="Certificate views"><div className="ba-report-subtab-list">{subTabs.map(([id,label])=><button key={id} type="button" aria-pressed={view===id} className={view===id?"is-active":""} disabled={busy} onClick={()=>switchView(id)}>{label}</button>)}</div></nav>
   {notice&&!panel&&<div className="cert-notice" role="status">{notice}<button type="button" aria-label="Dismiss message" onClick={()=>setNotice("")}>×</button></div>}
   {view==="issued"?<>
+   {historyCached&&<div className="cert-notice" role="status">Saved certificate directory · status may have changed. <button type="button" onClick={()=>setRefresh(n=>n+1)}>Refresh</button></div>}
    {loading?<WorkspacePickerEmpty>Loading certificates…</WorkspacePickerEmpty>:historyError?<WorkspacePickerEmpty><div>{historyError}<div><button type="button" onClick={()=>setRefresh(x=>x+1)}>Retry</button></div></div></WorkspacePickerEmpty>:<>
    {(search||status!=="all"||historySelection.length>0)&&<WorkspacePickerTrail context={[search,status!=="all"?status:"",historySelection.length?historySelection.length+" selected":""].filter(Boolean).join(" · ")} onContext={openFilter}/>}
    {!records.length?<WorkspacePickerEmpty>{search||status!=="all"?"No matching certificates.":"No certificates issued yet. Use + to issue."}</WorkspacePickerEmpty>:<>
-    <IssuedCertificatesDirectory records={records} selected={historySelection} photoFor={photoForRecord} busy={busy}
+    <IssuedCertificatesDirectory viewMode={viewMode} records={records} selected={historySelection} photoFor={photoForRecord} busy={busy||historyCached}
      onToggle={selectRecord} onSelectVisible={checked=>setHistorySelection(checked?records.filter(r=>r.status==="active").slice(0,25).map(r=>r.id):[])}
-     onPreview={r=>void openPrint([r.id])} onCopy={copyLink} onRevoke={r=>{setRevoking(r);setReason("");setPanel("revoke");}}/>
+     onPreview={r=>void openPrint([r.id])} onCopy={copyLink} onRevoke={r=>{if(historyCached){setNotice("Reconnect and refresh before revoking a certificate.");return;}setRevoking(r);setReason("");setPanel("revoke");}}/>
     {(page>0||hasMore)&&<div className="cert-pagination"><button type="button" disabled={!page} onClick={()=>setPage(n=>n-1)}>← Previous</button><span>Page {page+1}</span><button type="button" disabled={!hasMore} onClick={()=>setPage(n=>n+1)}>Next →</button></div>}
    </>}</>}
-  </>:!group?<WorkspacePickerGrid label="Certificate recipients">{groups.map(g=><WorkspacePickerCard key={g.id} kind={g.kind==="class"?"class":"setup"} icon={g.kind==="teacher"?"👩‍🏫":g.kind==="guest"?"👤":undefined} title={g.name} detail={g.kind==="guest"?"Enter recipient names":`${g.count} ${g.kind==="teacher"?"teacher(s)":"student(s)"}`} onOpen={()=>openGroup(g)}/>)}</WorkspacePickerGrid>:<>
+  </>:!group?<WorkspacePickerGrid label="Certificate recipients">{groups.map(g=><WorkspacePickerCard key={g.id} kind={g.kind==="class"?"class":"setup"} icon={g.kind==="teacher"?"👩‍🏫":g.kind==="guest"?"👤":undefined} title={g.name} detail={g.kind==="guest"?"Enter recipient names":progressive.ready?`${g.count} ${g.kind==="teacher"?"teacher(s)":"student(s)"}`:undefined} onOpen={()=>openGroup(g)}/>)}</WorkspacePickerGrid>:!progressive.ready?<ScopeDownloadGate onBack={()=>{setGroup(null);setPicked([]);setGuestNames("");}} context={group.name}/>:<>
    <WorkspacePickerTrail back={step==="details"?{label:"Recipients",onClick:()=>setStep("people")}:{label:"Classes",onClick:()=>{setGroup(null);setPicked([]);setGuestNames("");}}} context={`${group.name} · ${recipients.length} selected`}>
     <div className="cert-trail-actions">
      {step==="people"?<>{group.kind!=="guest"&&<><button type="button" disabled={!visiblePeople.length} onClick={()=>setPicked(previous=>[...new Set([...previous,...visiblePeople.map(personKey)])].slice(0,100))}>Select visible</button><button type="button" disabled={!picked.length} onClick={()=>setPicked([])}>Clear selection</button>{peopleSearch&&<button type="button" onClick={()=>setPeopleSearch("")}>Clear search</button>}</>}<button type="button" className="cert-primary" disabled={!recipients.length||recipients.length>100} onClick={()=>{setSettingsOpen(false);setStep("details");}}>Continue ({recipients.length})</button></>:
@@ -208,7 +255,7 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
     {group.kind==="guest"?<div className="cert-form"><label>Recipient names (one per line)<textarea rows={6} value={guestNames} onChange={e=>setGuestNames(e.target.value)} placeholder="Enter names"/></label></div>:<>
 
      {!visiblePeople.length?<WorkspacePickerEmpty>No recipients found.</WorkspacePickerEmpty>:<>
-      <CertificateRecipientsDirectory people={visiblePeople} teacherGroup={group.kind==="teacher"} selected={picked} photoFor={photoForPerson} onToggle={togglePick}/>
+      <CertificateRecipientsDirectory viewMode={viewMode} people={visiblePeople} teacherGroup={group.kind==="teacher"} selected={picked} photoFor={photoForPerson} onToggle={togglePick}/>
      </>}
     </>}
    </>:<>
@@ -222,24 +269,91 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
      <label className="cert-check"><input type="checkbox" checked={publicName} disabled={busy} onChange={e=>setPublicName(e.target.checked)}/> Show full recipient name on public verification</label>
      <small>Without this option, QR verification shows initials only. The award statement and school identity are public to anyone with the QR link; avoid sensitive personal information.</small>
      <button type="button" onClick={()=>navigate("setupWorkspace")} disabled={busy}>Design templates in Setup</button>
-    </section><div className="cert-paper-preview">{designLoading?<WorkspacePickerEmpty>Loading design…</WorkspacePickerEmpty>:<CertificatePreview record={sample} sample/>}</div></div></>}
+    </section><div className="cert-paper-preview">{designLoading?<WorkspacePickerEmpty>Loading design…</WorkspacePickerEmpty>:samples.length?samples.map(record=><CertificatePreview key={record.id} record={record} sample/>):<WorkspacePickerEmpty>No recipients selected.</WorkspacePickerEmpty>}</div></div></>}
   </>}
   {panel&&<BranchViewportPortal themeSourceClass=".cert-workspace" onEscape={()=>{if(!busy)setPanel(null);}}><div className="ba-sheet-backdrop"><section className={"ba-sheet cert-dialog"+(panel==="preview"?"":" small")} role="dialog" aria-modal="true" aria-label={panel==="preview"?"Certificate print preview":"Certificate options"}>
    <div className="ba-sheet-head cert-dialog-head"><strong>{panel==="preview"?"Print preview":panel==="filter"?"Filter":panel==="revoke"?"Revoke certificate":panel==="legacy"?"Previous local certificates":"More"}</strong><button type="button" aria-label="Close" disabled={busy} onClick={()=>setPanel(null)}>×</button></div>
    {notice&&<div className="cert-notice" role="status">{notice}</div>}
-   {panel==="filter"?<div className="cert-form">{view==="issued"?<><label>Search<input type="search" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/></label><label>Status<select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}><option value="all">All statuses</option><option value="active">Issued</option><option value="revoked">Revoked</option></select></label></>:<label>Search recipients<input type="search" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/></label>}<button type="button" className="cert-primary" onClick={applyFilter}>Done</button></div>:panel==="more"?<div className="cert-form"><button type="button" onClick={()=>{setRefresh(x=>x+1);setPanel(null);}}>Refresh</button><button type="button" onClick={()=>{setPanel(null);navigate("setupWorkspace");}}>Design templates in Setup</button>{legacy.length>0&&<button type="button" onClick={()=>setPanel("legacy")}>Previous local certificates ({legacy.length})</button>}</div>:panel==="revoke"&&revoking?<div className="cert-form"><strong>{revoking.recipientName} · {revoking.certificateNumber}</strong><label>Reason<textarea maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label><button type="button" className="cert-danger" disabled={busy||!reason.trim()} onClick={()=>void revoke()}>{busy?"Revoking…":"Revoke certificate"}</button></div>:panel==="legacy"?<div className="cert-form"><small>These records were created by the former device-only prototype. They have no public verification and are not automatically uploaded. Reissue through Issue Certificates if needed.</small>{legacy.map((r,i)=><div key={r.id||i} className="cert-record"><strong>{r.name}</strong><small>{r.award} · {r.date} · {r.revoked?"Revoked":"Local only"}</small></div>)}</div>:panel==="preview"&&preview?<><div className="cert-preview-pages" ref={printRef}>{preview.records.map(r=>{const d=preview.designs.find(d=>d.id===r.batchId)?.design;return d?<CertificatePreview key={r.id} record={recordVisual(r,d)}/>:null;})}</div><div className="cert-bottom"><button type="button" className="cert-primary" onClick={()=>void printNow()}>Print / Save PDF</button></div></>:null}
+   {panel==="filter"?<div className="cert-form">{view==="issued"?<><label>Search<input type="search" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/></label><label>Status<select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}><option value="all">All statuses</option><option value="active">Issued</option><option value="revoked">Revoked</option></select></label></>:<label>Search recipients<input type="search" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/></label>}<button type="button" className="cert-primary" onClick={applyFilter}>Done</button></div>:panel==="more"?<div className="ba-menu-list cert-more-menu">
+    <button type="button" className={viewMode==="cards"?"active":""} aria-pressed={viewMode==="cards"} onClick={()=>{setPreferredView("cards");setPanel(null);}}><span aria-hidden="true">☰</span><b>List view</b><small>Simple certificate records</small></button>
+    <button type="button" className={viewMode==="table"?"active":""} aria-pressed={viewMode==="table"} onClick={()=>{setPreferredView("table");setPanel(null);}}><span aria-hidden="true">☷</span><b>Table view</b><small>Dense records for laptop work</small></button>
+    <button type="button" onClick={()=>{setRefresh(x=>x+1);setPanel(null);}}><span aria-hidden="true">↻</span><b>Refresh</b></button>
+    <button type="button" onClick={()=>{setPanel(null);navigate("setupWorkspace");}}><span aria-hidden="true">▣</span><b>Design templates in Setup</b></button>
+    {legacy.length>0&&<button type="button" onClick={()=>setPanel("legacy")}><span aria-hidden="true">▤</span><b>Previous local certificates ({legacy.length})</b></button>}
+   </div>:panel==="revoke"&&revoking?<div className="cert-form"><strong>{revoking.recipientName} · {revoking.certificateNumber}</strong><label>Reason<textarea maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label><button type="button" className="cert-danger" disabled={busy||!reason.trim()} onClick={()=>void revoke()}>{busy?"Revoking…":"Revoke certificate"}</button></div>:panel==="legacy"?<div className="cert-form"><small>These records were created by the former device-only prototype. They have no public verification and are not automatically uploaded. Reissue through Issue Certificates if needed.</small>{legacy.map((r,i)=><div key={r.id||i} className="cert-record"><strong>{r.name}</strong><small>{r.award} · {r.date} · {r.revoked?"Revoked":"Local only"}</small></div>)}</div>:panel==="preview"&&preview?<><div className="cert-preview-pages" ref={printRef}>{preview.records.map(r=>{const d=preview.designs.find(d=>d.id===r.batchId)?.design;return d?<CertificatePreview key={r.id} record={recordVisual(r,d)}/>:null;})}</div><div className="cert-bottom"><button type="button" className="cert-primary" onClick={()=>void printNow()}>Print / Save PDF</button></div></>:null}
   </section></div></BranchViewportPortal>}
  </section>;
 }
 const css=`
 .cert-workspace,.cert-dialog{--cert-text:var(--ba-text,var(--text,#182235));--cert-muted:var(--ba-muted,var(--muted,#64748b));--cert-card:var(--ba-card,var(--card-bg,var(--surface,#fff)));--cert-line:var(--ba-border,var(--border,#ccd2d9));--cert-primary:var(--ba-primary,var(--primary-color,#8a38cb));color:var(--cert-text);font-family:inherit;min-width:0}
 .cert-workspace .ba-report-subtabs{margin-bottom:10px}.cert-workspace .ba-report-subtabs button[aria-pressed=true]{background:color-mix(in srgb,var(--cert-primary) 10%,var(--cert-card));border:1px solid color-mix(in srgb,var(--cert-primary) 42%,var(--cert-line));color:var(--cert-primary);font-weight:750}
-.cert-workspace button:not(.workspace-picker-card):not(.workspace-picker-pill):not(.cert-directory *),.cert-dialog button{font:inherit;font-size:12px;font-weight:650;border:1px solid var(--cert-line);background:var(--cert-card);color:var(--cert-text);border-radius:7px;padding:7px 10px;min-height:30px;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.cert-workspace button:not(.workspace-picker-card):not(.workspace-picker-pill):not(.cert-directory *):not(.cert-more-menu *),.cert-dialog button{font:inherit;font-size:12px;font-weight:650;border:1px solid var(--cert-line);background:var(--cert-card);color:var(--cert-text);border-radius:7px;padding:7px 10px;min-height:30px;cursor:pointer;text-decoration:none;box-sizing:border-box}
 .cert-workspace button:disabled,.cert-dialog button:disabled{opacity:.5;cursor:not-allowed}.cert-workspace button.cert-primary,.cert-dialog button.cert-primary{background:var(--cert-primary);color:var(--ba-primary-text,#fff);border-color:var(--cert-primary);font-weight:750}.cert-dialog button.cert-danger{color:#b91c1c;border-color:#b91c1c}
 .cert-record{border:1px solid var(--cert-line);border-radius:10px;padding:12px;background:color-mix(in srgb,var(--cert-card) 96%,var(--cert-text) 4%);min-width:0;font-size:12px}.cert-record small{display:block;overflow-wrap:anywhere;font-size:11px;color:var(--cert-muted);margin-top:3px}
 .cert-workspace .workspace-picker-trail{max-width:none}.cert-trail-actions{margin-inline-start:auto;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;min-width:0}.cert-workspace button.cert-config-toggle{display:none}
 .cert-selection,.cert-pagination,.cert-bottom{display:flex;gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:8px 0}.cert-selection{justify-content:flex-start}.cert-pagination{font-size:12px;color:var(--cert-muted)}
-.cert-form{min-width:0;display:grid;gap:10px;align-content:start;border:1px solid var(--cert-line);border-radius:10px;background:var(--cert-card);padding:12px;font-size:12px}.cert-form label{display:grid;gap:5px;font-weight:700}.cert-form label.cert-check{display:flex;align-items:flex-start;gap:7px;font-weight:500}.cert-form input:not([type=checkbox]),.cert-form select,.cert-form textarea{width:100%;box-sizing:border-box;min-height:34px;min-width:0;border:1px solid var(--cert-line);border-radius:7px;background:var(--input-bg,var(--cert-card));color:var(--cert-text);font:inherit;font-weight:500;padding:8px}.cert-form textarea{resize:vertical}.cert-form small{font-size:11px;font-weight:400;color:var(--cert-muted);line-height:1.4}.cert-compose{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:12px;align-items:start}.cert-paper-preview{padding:8px;background:color-mix(in srgb,var(--cert-card) 92%,var(--cert-text) 8%);border-radius:9px;border:1px solid var(--cert-line);min-width:0}
+.cert-form{min-width:0;display:grid;gap:10px;align-content:start;border:1px solid var(--cert-line);border-radius:10px;background:var(--cert-card);padding:12px;font-size:12px}.cert-form label{display:grid;gap:5px;font-weight:700}.cert-form label.cert-check{display:flex;align-items:flex-start;gap:7px;font-weight:500}.cert-form input:not([type=checkbox]),.cert-form select,.cert-form textarea{width:100%;box-sizing:border-box;min-height:34px;min-width:0;border:1px solid var(--cert-line);border-radius:7px;background:var(--input-bg,var(--cert-card));color:var(--cert-text);font:inherit;font-weight:500;padding:8px}.cert-form textarea{resize:vertical}.cert-form small{font-size:11px;font-weight:400;color:var(--cert-muted);line-height:1.4}.cert-compose{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:12px;align-items:start}.cert-paper-preview{display:grid;gap:12px;align-content:start;padding:8px;background:color-mix(in srgb,var(--cert-card) 92%,var(--cert-text) 8%);border-radius:9px;border:1px solid var(--cert-line);min-width:0}
 .cert-notice{padding:8px 10px;border:1px solid var(--cert-line);border-radius:8px;background:var(--cert-card);font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:7px;overflow-wrap:anywhere;margin-bottom:8px}.cert-dialog{padding:12px;box-sizing:border-box}.cert-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;gap:10px;font-size:14px}.cert-preview-pages{display:grid;gap:12px;padding:5px;background:color-mix(in srgb,var(--cert-card) 88%,var(--cert-text) 12%)}.cert-dialog .cert-bottom{position:sticky;bottom:0;background:var(--cert-card)}
 @media(max-width:759px),(max-width:900px) and (any-pointer:coarse){.cert-compose{grid-template-columns:minmax(0,1fr)}.cert-workspace button.cert-config-toggle{display:inline-flex;align-items:center;gap:4px}.cert-compose[data-settings-open=false] .cert-compose-settings{display:none}.cert-trail-actions{flex:1 0 100%;justify-content:flex-end}.cert-trail-actions button{font-size:11px!important;padding:5px 7px!important}.cert-record{padding:11px}.cert-bottom button{min-height:36px}.cert-form input,.cert-form select,.cert-form textarea{font-size:16px}}
+
+.cert-dialog .cert-more-menu {
+  display: grid;
+  gap: 8px;
+}
+
+.cert-dialog .cert-more-menu button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr);
+  column-gap: 10px;
+  align-items: center;
+  min-height: 58px;
+  border: 1px solid var(--border,rgba(0,0,0,.10));
+  border-radius: 18px;
+  padding: 9px;
+  background: var(--surface,#fff);
+  color: var(--text,#111827);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cert-dialog .cert-more-menu button span {
+  grid-row: span 2;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ba-primary) 10%, transparent);
+  color: var(--ba-primary);
+  font-weight: 1000;
+}
+
+.cert-dialog .cert-more-menu button b,
+.cert-dialog .cert-more-menu button small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cert-dialog .cert-more-menu button b {
+  font-size: 13px;
+  font-weight: 1000;
+}
+
+.cert-dialog .cert-more-menu button small {
+  margin-top: 2px;
+  color: var(--muted,#64748b);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.cert-dialog .cert-more-menu button:not(:has(small)) b { grid-row: span 2; }
+
+.cert-dialog .cert-more-menu button.active {
+  border-color: color-mix(in srgb, var(--ba-primary) 34%, var(--border,rgba(0,0,0,.10)));
+  background: color-mix(in srgb, var(--ba-primary) 8%, var(--surface,#fff));
+}
+
 `;

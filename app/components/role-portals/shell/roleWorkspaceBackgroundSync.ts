@@ -1,3 +1,4 @@
+import { isProgressiveRouteActive, waitForProgressiveWorkspaceIdle } from "../../../lib/sync/workspaceBootstrap";
 
 /**
  * app/components/role-portals/shell/roleWorkspaceBackgroundSync.ts
@@ -191,11 +192,14 @@ export function prepareRoleWorkspaceInBackground(
       const independentLicense = await readVerifiedBrowserLicense();
       if (independentLicense?.claims.accountId === accountId) return;
 
+      await waitForProgressiveWorkspaceIdle();
+      if (isProgressiveRouteActive() || !isConnected() || !isCurrentWorkspace(accountId,membership)) return;
       await bootstrapSelectedWorkspace(
         membership,
         {
           allowCached: true,
           force: false,
+          shouldPause: isProgressiveRouteActive,
         },
       );
     })
@@ -205,6 +209,7 @@ export function prepareRoleWorkspaceInBackground(
           ? error.message
           : String(error);
 
+      if (message === "WORKSPACE_PRIORITY_PAUSED") return;
       console.warn(
         "[Eleeveon] Background workspace download:",
         message,

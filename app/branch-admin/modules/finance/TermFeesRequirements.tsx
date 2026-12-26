@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../../components/role-portals/shell/ProgressiveWorkspace";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 
 /**
@@ -1230,6 +1231,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     setIndividualPrintStudentId("");
     openPreview("student", studentId);
   };
+  const progressive = useProgressiveScope("finance",section==="notices"?(openedNoticeClass?noticeListClassId:undefined):(openedTrackingClass?classId:undefined));
   useRegisterBranchWorkspaceToolbar("financeWorkspace", {
     add: () => section === "notices" ? openEditor() :
       openedTrackingClass ? setPayPickerOpen(true) : setMessage("Choose a class card to record a payment."),
@@ -1253,6 +1255,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   if (restoring || branchLoading || (ready && loading)) return <section className="ef-page"><div className="ef-empty">Opening Finance…</div></section>;
   if (!authenticated || !scope) return <section className="ef-page"><div className="ef-empty">Choose an authorized branch workspace to manage its finances.</div></section>;
 
+  if ((section==="notices"?openedNoticeClass:openedTrackingClass) && !progressive.ready) return <ScopeDownloadGate onBack={()=>{setOpenedNoticeClass(false);setOpenedTrackingClass(false);setNoticeListClassId("");setClassId("");}}/>;
   return <><section className="ef-page" style={{"--ef-primary":id(settings?.primaryColor)||"var(--primary-color,#2563eb)"} as React.CSSProperties}>
     <style>{styles}</style>
     <div className="ef-no-print">
@@ -1267,7 +1270,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       {section === "notices" && <>
         {!openedNoticeClass ? <>
           <WorkspacePickerTrail context={`${academicTitle} · ${periodTitle}`} onContext={()=>setFilterOpen(true)}/>
-          <WorkspacePickerGrid label="Term notice classes">{classes.filter(row=>(!noticeListClassId||row.id===noticeListClassId)&&(!query.trim()||row.name.toLowerCase().includes(query.trim().toLowerCase()))).map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} detail={`${studentsForClass(row.id).length} student(s)`} onOpen={()=>openNoticeClass(row.id)}/>)}</WorkspacePickerGrid>
+          <WorkspacePickerGrid label="Term notice classes">{classes.filter(row=>(!noticeListClassId||row.id===noticeListClassId)&&(!query.trim()||row.name.toLowerCase().includes(query.trim().toLowerCase()))).map(row=><WorkspacePickerCard key={row.id} kind="class" title={row.name} detail={progressive.ready?`${studentsForClass(row.id).length} student(s)`:undefined} onOpen={()=>openNoticeClass(row.id)}/>)}</WorkspacePickerGrid>
         </> : <>
         <WorkspacePickerTrail label="Selected class" back={{label:"Classes",onClick:()=>{setQuery("");setNoticeListClassId("");setOpenedNoticeClass(false);}}}
           context={`${classTitle} · ${academicTitle} · ${periodTitle}${preparedStudents.length>0&&!hasClassNotice(notice)?` · ${preparedStudents.length} individual notice(s)`:""}`}
@@ -1323,7 +1326,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
               );
               const issuedStudentIds = new Set(currentInvoices.map(inv => inv.studentId));
               const issuedCount = classStudents.filter(student => issuedStudentIds.has(student.id)).length;
-              return <WorkspacePickerCard key={row.id} kind="class" title={row.name} detail={`${classStudents.length} student(s)`} note={issuedCount?`${issuedCount} issued`:"Not issued"} status={issuedCount?"green":"orange"} onOpen={()=>openTrackingClass(row.id)}/>;
+              return <WorkspacePickerCard key={row.id} kind="class" title={row.name} detail={progressive.ready?`${classStudents.length} student(s)`:undefined} note={!progressive.ready?undefined:issuedCount?`${issuedCount} issued`:"Not issued"} status={!progressive.ready?undefined:issuedCount?"green":"orange"} onOpen={()=>openTrackingClass(row.id)}/>;
             })}
           </WorkspacePickerGrid>
           {!classes.length && <WorkspacePickerEmpty>Create classes in Setup before tracking fees.</WorkspacePickerEmpty>}

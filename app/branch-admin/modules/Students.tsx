@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../components/role-portals/shell/ProgressiveWorkspace";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 
@@ -2943,6 +2944,7 @@ export default function StudentsPage() {
   };
 
   // The portal owns the action strip. All module actions stay functional.
+  const progressive = useProgressiveScope("students",filterClassId);
   useRegisterBranchWorkspaceToolbar("students", {
     add: () => openCreate(),
     search: setSearch,
@@ -3008,6 +3010,7 @@ export default function StudentsPage() {
     );
   }
 
+  if (filterClassId!=="all" && !progressive.ready) return <ScopeDownloadGate onBack={()=>{setSearch("");setFilterClassId("all");}}/>;
   return (
     <main
       className="ba-page students-page"
@@ -3042,7 +3045,7 @@ export default function StudentsPage() {
           Refresh after local student changes and synchronization revisions. */}
       <StudentCapacityStrip key={`${accountId}:${dataRevision}`} accountId={accountId} />
 
-      {filterClassId === "all" ? <WorkspacePickerGrid label="Student classes">{classes.filter(c=>!search || String(c.name).toLowerCase().includes(search.toLowerCase()) || viewRows.some(r=>r.className===c.name && String(r.row.fullName).toLowerCase().includes(search.toLowerCase()))).map(c=><WorkspacePickerCard key={c.id} kind="class" title={c.name} note={`${viewRows.filter(r=>idOf(r.activeEnrollment?.classId || r.row.currentClassId)===idOf(c.id)).length} students`} onOpen={()=>{setSearch("");setFilterClassId(idOf(c.id));}}/>)}<WorkspacePickerCard kind="class" title="Unassigned" onOpen={()=>{setSearch("");setFilterClassId("__unassigned__");}}/></WorkspacePickerGrid> : <>
+      {filterClassId === "all" ? <WorkspacePickerGrid label="Student classes">{classes.filter(c=>!search || String(c.name).toLowerCase().includes(search.toLowerCase()) || viewRows.some(r=>r.className===c.name && String(r.row.fullName).toLowerCase().includes(search.toLowerCase()))).map(c=><WorkspacePickerCard key={c.id} kind="class" title={c.name} note={progressive.ready?`${viewRows.filter(r=>idOf(r.activeEnrollment?.classId || r.row.currentClassId)===idOf(c.id)).length} students`:undefined} onOpen={()=>{setSearch("");setFilterClassId(idOf(c.id));}}/>)}<WorkspacePickerCard kind="class" title="Unassigned" onOpen={()=>{setSearch("");setFilterClassId("__unassigned__");}}/></WorkspacePickerGrid> : <>
       <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{setSearch("");setFilterClassId("all");}}} context={filterClassId==="__unassigned__"?"Unassigned":classMap.get(filterClassId)?.name}/>
       {viewMode === "summary" && (
         <section className="ba-analysis-grid">

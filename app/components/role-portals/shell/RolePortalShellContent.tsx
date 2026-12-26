@@ -28,6 +28,8 @@
  * Full workspace downloads are not required before portal entry.
  */
 
+import {ProgressiveWorkspaceProvider,isProgressiveWorkspaceRoute,progressiveFoundation} from "./ProgressiveWorkspace";
+import {prepareProgressiveScope,setProgressiveRouteActive,readProgressiveProgress} from "../../../lib/sync/workspaceBootstrap";
 import React, {
   useCallback,
   useEffect,
@@ -868,6 +870,9 @@ function RolePortalShellContent({
     setSwitchingMembershipId,
   ] = useState<string | null>(null);
 
+  const progressiveModule = !independentWorkspace && isProgressiveWorkspaceRoute(tab,selectedMembership?.role);
+  useEffect(()=>{setProgressiveRouteActive(progressiveModule);return()=>setProgressiveRouteActive(false);},[progressiveModule]);
+
   /**
    * NON-BLOCKING ROLE-WIDE OFFLINE PREPARATION
    *
@@ -895,7 +900,7 @@ function RolePortalShellContent({
       !databaseContext.ready ||
       // Teachers download only the active module to avoid competing with
       // a slow full-role download on first login.
-      canonicalPriorityRole(selectedMembership.role) === "teacher" ||
+      (canonicalPriorityRole(selectedMembership.role) === "teacher" || progressiveModule) ||
       Boolean(switchingMembershipId)
     ) {
       return;
@@ -939,7 +944,7 @@ function RolePortalShellContent({
     appearanceMatchesRole,
     databaseContext.ready,
     switchingMembershipId,
-    policyReady, startupPolicy?.allowWorkspaceBootstrap, independentWorkspace,
+    policyReady, startupPolicy?.allowWorkspaceBootstrap, independentWorkspace, progressiveModule,
   ]);
 
   const [isOnline, setIsOnline] = useState(true);
@@ -957,6 +962,7 @@ function RolePortalShellContent({
   // authorized by the teacher membership. The backend is still authoritative.
   // Shared grading/template definitions need the accompanying backend update.
   const activeModuleTables = useMemo(() => {
+    if (progressiveModule) return progressiveFoundation(tab,teacherWorkspace);
     if (tab === "documentsWorkspace") return ["classes", "classSubjects", "subjects", "academicStructures", "academicPeriods", "schoolBranchSettings"].filter(isSyncTable);
     if (!teacherWorkspace) return tablesForPortalRoute(tab, activeModuleLabel);
     const base = ["classes", "classSubjects", "classTeachers", "subjects",
@@ -976,7 +982,7 @@ function RolePortalShellContent({
     // A new Teacher route must declare its own dependencies rather than
     // using broad Branch Admin permissions.
     return [];
-  }, [tab, activeModuleLabel, teacherWorkspace]);
+  }, [tab, activeModuleLabel, teacherWorkspace, progressiveModule]);
 
   // This is advisory, not a navigation gate: cached records stay usable.
   // A completed priority download proves ONLY its requested tables.
@@ -1051,13 +1057,19 @@ function RolePortalShellContent({
       priorityAttemptedAt.current.set(requestKey, Date.now());
       setPriorityPreparing(activeModuleLabel);
       setPriorityError(null);
-      setPriorityProgress(null);
-
-      void bootstrapPriorityWorkspaceTables(selectedMembership!, activeModuleTables, {
+      const prior = progressiveModule ? readProgressiveProgress(selectedMembership!,activeModuleTables,{}) : null;
+      setPriorityProgress(prior?.total != null ? {done:prior.done,total:prior.total}:null);
+      const download = progressiveModule
+        ? prepareProgressiveScope(selectedMembership!,activeModuleTables,{},{
+            isCurrent:()=>!disposed,
+            onProgress:p=>{if(!disposed){if(p.total!==null)setPriorityProgress({done:p.done,total:p.total});if(p.status==="failed"){setPriorityError(p.error||"Download paused");if(isTransientSyncFailure(new Error(p.error||"")))retryTimer=window.setTimeout(()=>{if(!disposed&&navigator.onLine)setPriorityRetry(n=>n+1);},60000);}}},
+          })
+        : bootstrapPriorityWorkspaceTables(selectedMembership!, activeModuleTables, {
         onProgress: (done, total) => {
           if (!disposed) setPriorityProgress({ done, total });
         },
-      }).catch((error) => {
+      });
+      void download.catch((error) => {
         if (disposed) return;
         priorityAttemptedAt.current.delete(requestKey);
         setPriorityError(error instanceof Error ? error.message : String(error));
@@ -1071,7 +1083,7 @@ function RolePortalShellContent({
       }).finally(() => {
         if (!disposed) {
           setPriorityPreparing(null);
-          setPriorityProgress(null);
+          if (!progressiveModule) setPriorityProgress(null);
         }
       });
     }, 60);
@@ -1097,6 +1109,7 @@ function RolePortalShellContent({
     tab,
     activeModuleLabel,
     activeModuleTables,
+    progressiveModule,
     priorityRetry,
     policyReady, startupPolicy?.allowWorkspaceBootstrap, independentWorkspace,
   ]);
@@ -2090,6 +2103,9 @@ function RolePortalShellContent({
   // Unlike a local Dexie read, this marker proves the server completed all
   // requested tables (including genuinely empty tables) for this membership.
   const moduleFullyReady = moduleReadiness.status === "complete";
+  const savedFoundationProgress = progressiveModule && selectedMembership && accountId
+    ? readProgressiveProgress(selectedMembership,activeModuleTables,{}) : null;
+  const foundationProgress = priorityProgress || (savedFoundationProgress?.total != null ? {done:savedFoundationProgress.done,total:savedFoundationProgress.total}:null);
   const moduleDownloadError = priorityError;
 
   // Never release a fresh/incognito workspace before its complete,
@@ -2466,8 +2482,8 @@ function RolePortalShellContent({
                 <p>{moduleDownloadError || (!moduleReadiness.online
                   ? "This module has not been downloaded on this device. Reconnect and retry."
                   : "Downloading the records required by this module. Existing school records are not being treated as empty.")}</p>
-                {priorityProgress?.total ? (
-                  <small>{priorityProgress.done.toLocaleString()} / {priorityProgress.total.toLocaleString()} records</small>
+                {foundationProgress?.total ? (
+                  <small>{foundationProgress.done.toLocaleString()} / {foundationProgress.total.toLocaleString()} records</small>
                 ) : null}
                 {(moduleDownloadError || !moduleReadiness.online || moduleReadiness.status === "failed") && (
                   <button type="button" onClick={retryCurrentModule}
@@ -2476,10 +2492,10 @@ function RolePortalShellContent({
               </div>
             </section>
           ) : (
-            <ActiveComponent
-              navigate={navigate}
-              context={portalRuntimeContext}
-            />
+            <ProgressiveWorkspaceProvider key={priorityWorkspaceKey+":"+tab}
+              membership={selectedMembership} enabled={progressiveModule} canDownload={Boolean(policyReady&&startupPolicy?.allowWorkspaceBootstrap)}>
+              <ActiveComponent navigate={navigate} context={portalRuntimeContext}/>
+            </ProgressiveWorkspaceProvider>
           )}
         </PortalContent>
       </section>

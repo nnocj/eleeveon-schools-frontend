@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../../components/role-portals/shell/ProgressiveWorkspace";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 
 import { useContextReportWorkspace } from "../../../components/role-portals/assessments/ContextReportWorkspace";
@@ -1472,6 +1473,7 @@ export default function StudentReports() {
       settings: activeReportTemplateSettings, assignment: activeReportTemplateAssignment },
   });
 
+  const progressive = useProgressiveScope("reports",assessmentView.active?assessmentView.classId:filters.classId);
   useRegisterBranchWorkspaceToolbar("reportsWorkspace", {
     add: () => setFilterOpen(true),
     search: setSearch,
@@ -1566,6 +1568,8 @@ export default function StudentReports() {
     );
   }
 
+  if (assessmentView.active && assessmentView.classId && !progressive.ready) return <ScopeDownloadGate onBack={assessmentView.reset}/>;
+  if (filters.classId && !progressive.ready) return <ScopeDownloadGate onBack={()=>{setSearch("");setFilters(prev=>({...prev,classId:undefined,classSubjectId:undefined,studentId:undefined}));}}/>;
   return (
     <main
       className="ba-page student-reports-page"

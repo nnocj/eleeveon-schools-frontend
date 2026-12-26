@@ -124,6 +124,10 @@ export type WorkspaceBootstrapResponse = {
   pageOffset?: number;
   roleRequiredTables?: string[];
   allRoleTablesRequested?: boolean;
+  progressive?: boolean;
+  classId?: string | null;
+  classSubjectId?: string | null;
+  recordManifest?: Array<Pick<WorkspaceBootstrapRecord,"tableName"|"localId"|"cloudId"|"version"|"updatedAt"|"isDeleted">>;
 };
 
 export type WorkspaceBootstrapProgress = {
@@ -875,6 +879,7 @@ export function bootstrapSelectedWorkspace(
   options?: {
     force?: boolean;
     allowCached?: boolean;
+    shouldPause?: () => boolean;
     onProgress?: (progress: WorkspaceBootstrapProgress) => void;
   },
 ): Promise<WorkspaceBootstrapResult> {
@@ -905,6 +910,7 @@ async function bootstrapWorkspacePages(
   options?: {
     force?: boolean;
     allowCached?: boolean;
+    shouldPause?: () => boolean;
     onProgress?: (progress: WorkspaceBootstrapProgress) => void;
   },
 ): Promise<WorkspaceBootstrapResult> {
@@ -1036,6 +1042,10 @@ async function bootstrapWorkspacePages(
     saveState("downloading");
 
     for (let requestNumber = 0; requestNumber < MAX_NETWORK_PAGES;) {
+      if (options?.shouldPause?.()) {
+        saveState("partial");
+        throw new Error("WORKSPACE_PRIORITY_PAUSED");
+      }
       assertWorkspaceUnchanged(accountId, membership, generation);
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         throw new Error("Internet connection was lost. Committed pages are saved for later resume.");
@@ -1330,7 +1340,7 @@ async function bootstrapWorkspacePages(
     }
     throw new Error("Workspace download exceeded its maximum page count.");
   } catch (error) {
-    saveState("failed", error instanceof Error ? error.message : String(error));
+    if (!(error instanceof Error && error.message === "WORKSPACE_PRIORITY_PAUSED")) saveState("failed", error instanceof Error ? error.message : String(error));
     throw error;
   }
 }
@@ -1499,4 +1509,166 @@ export function clearWorkspaceBootstrapMarker(
     window.localStorage.removeItem(storageKey(accountId, membership));
     window.localStorage.removeItem(statusKey(accountId, membership));
   } catch {}
+}
+// Phase 11 — page manifests are small; only absent/outdated payloads are pulled.
+// Checkpoints point to the next fully committed manifest page. A changed revision
+// is reconciled against the actual local records, not downloaded from scratch.
+export type ProgressiveFocus = { classId?: string; classSubjectId?: string };
+export type ProgressiveProgress = {
+  status: "waiting" | "downloading" | "paused" | "failed" | "complete";
+  done: number; total: number | null; cursor?: string | null;
+  revision?: string; offset: number; error?: string;
+};
+const PROGRESSIVE_PREFIX = "eleeveon_workspace_priority_v1:phase11:";
+let progressiveRoute = false;
+export function setProgressiveRouteActive(active: boolean) { progressiveRoute = active; }
+export function isProgressiveRouteActive() { return progressiveRoute; }
+let progressiveQueue: Promise<unknown> = Promise.resolve();
+export function waitForProgressiveWorkspaceIdle(){return progressiveQueue.catch(()=>undefined);}
+function progressiveKey(m: WorkspaceBootstrapMembership, tables: string[], focus: ProgressiveFocus) {
+  return PROGRESSIVE_PREFIX + encodeURIComponent(workspaceIdentity(assertAccountId(),m)) + ":" +
+    [...new Set(tables)].sort().join(",") + ":" + encodeURIComponent(focus.classId || "") + ":" + encodeURIComponent(focus.classSubjectId || "");
+}
+export function readProgressiveProgress(m: WorkspaceBootstrapMembership, tables: string[], focus: ProgressiveFocus): ProgressiveProgress {
+  if (!tables.length || arePriorityWorkspaceTablesCached(m,tables)) return {status:"complete",done:0,total:null,offset:0};
+  const stored = readJson<ProgressiveProgress>(progressiveKey(m,tables,focus));
+  if (stored?.status === "complete") return stored;
+  if (focus.classSubjectId) {
+    const parent = readJson<ProgressiveProgress>(progressiveKey(m,tables,{classId:focus.classId}));
+    if (parent?.status === "complete") return {status:"complete",done:0,total:null,offset:0};
+  }
+  return stored ? {...stored,status: stored.status === "downloading" ? "paused" : stored.status} : {status:"waiting",done:0,total:null,offset:0};
+}
+export function prepareProgressiveScope(
+  membership: WorkspaceBootstrapMembership,
+  requested: string[],
+  focus: ProgressiveFocus,
+  options: { isCurrent: () => boolean; onProgress: (p: ProgressiveProgress) => void },
+): Promise<void> {
+  const accountId = assertAccountId(), generation = getSessionGeneration();
+  const tables = [...new Set(requested)].filter(isSyncTable).sort();
+  const key = progressiveKey(membership,tables,focus);
+  const task = async () => {
+    if (!options.isCurrent()) return;
+    // A role-wide transfer may already be finishing a page. Let it commit,
+    // then take the priority lane instead of starting overlapping downloads.
+    await Promise.allSettled([...inFlight.values(), ...priorityFlights.values()]);
+    if (!options.isCurrent()) return;
+    assertWorkspaceUnchanged(accountId,membership,generation);
+    let state = readProgressiveProgress(membership,tables,focus);
+    if (state.status === "complete") {
+      if (!focus.classId && !arePriorityWorkspaceTablesCached(membership,tables)) {
+        writeJson(priorityMarkerKey(accountId,membership,tables),{accountId,identity:workspaceIdentity(accountId,membership),tables,schemaVersion:WORKSPACE_BOOTSTRAP_SCHEMA_VERSION,completedAt:Date.now(),revision:state.revision});
+        window.dispatchEvent(new CustomEvent(WORKSPACE_BOOTSTRAP_STATUS_EVENT,{detail:{accountId,membershipId:membershipId(membership),status:"priority-complete",tables}}));
+      }
+      options.onProgress(state); return;
+    }
+    const deviceId = getDeviceId();
+    const save = (patch: Partial<ProgressiveProgress>) => {
+      state = {...state,...patch};
+      writeJson(key,state);
+      if (options.isCurrent()) options.onProgress(state);
+    };
+    const current = () => options.isCurrent() && (typeof navigator === "undefined" || navigator.onLine);
+    const pause = () => save({status:"paused",error:undefined});
+    const base = {
+      accountId,deviceId,membershipId:clean(membership.id),role:normalizeRole(membership.role),
+      schoolId:cleanId(membership.schoolId),branchId:cleanId(membership.branchId),
+      teacherId:cleanId(membership.teacherId),studentId:cleanId(membership.studentId),parentId:cleanId(membership.parentId),
+      tableNames:tables,pageSize:NETWORK_PAGE_SIZE,...focus,
+    };
+    const request = async (extra: Record<string,unknown>) => {
+      const r = await syncHttp<WorkspaceBootstrapResponse>(ENDPOINT,{method:"POST",body:{...base,...extra}});
+      assertWorkspaceUnchanged(accountId,membership,generation);
+      if (!r.ok || !r.progressive || r.accountId !== accountId || normalizeRole(r.role)!==normalizeRole(membership.role) ||
+          (clean(membership.id) && r.membershipId!==clean(membership.id)) ||
+          r.bootstrapSchemaVersion!==WORKSPACE_BOOTSTRAP_SCHEMA_VERSION || r.truncated ||
+          (r.classId || "")!==(focus.classId || "") || (r.classSubjectId || "")!==(focus.classSubjectId || "") ||
+          JSON.stringify([...(r.includedTables || [])].sort())!==JSON.stringify(tables)) throw new Error("Invalid progressive workspace response.");
+      for (const field of ["schoolId","branchId","teacherId","studentId","parentId"] as const) {
+        if (cleanId(membership[field]) && cleanId(r[field])!==cleanId(membership[field])) throw new Error("Workspace scope mismatch.");
+      }
+      return r;
+    };
+    let restarts=0;
+    try {
+      save({status:"downloading",error:undefined});
+      for (let page=0;page<MAX_NETWORK_PAGES;page++) {
+        if (!current()) {pause();return;}
+        try {
+          const manifest = await request({manifestOnly:true,...(state.cursor ? {cursor:state.cursor} : {})});
+          const revision = manifest.bootstrapRevision;
+          const meta = manifest.recordManifest;
+          const total = Number(manifest.totalRecords);
+          if (!revision || !Array.isArray(meta) || !Number.isSafeInteger(total) || total<0 ||
+              manifest.pageOffset!==state.offset || (state.revision && revision!==state.revision) ||
+              meta.length>NETWORK_PAGE_SIZE || state.offset+meta.length>total ||
+              (manifest.hasMore ? !manifest.nextCursor || !meta.length : state.offset+meta.length!==total)) {
+            throw new Error("WORKSPACE_SNAPSHOT_CHANGED: Reconcile saved records.");
+          }
+          save({revision,total,done:Math.min(total,Math.max(state.done,state.offset))});
+          if (!current()) {pause();return;}
+          const missing: string[] = [];
+          for (const m of meta) {
+            if (!m.cloudId || !(tables as string[]).includes(m.tableName) || !Number.isFinite(m.version) || !Number.isFinite(m.updatedAt)) throw new Error("Invalid record manifest.");
+            const existing = await findExistingRecord(m.tableName,(db as any)[m.tableName],{...m,accountId,payload:{}});
+            // A newer synced row or a pending edit is retained by applyLocalFirstRecord.
+            // Never consider a different-account row a downloaded record.
+            const localMatches = existing?.accountId===accountId && (
+              [SYNC_STATUS_VALUE.PENDING,SYNC_STATUS_VALUE.ERROR,SYNC_STATUS_VALUE.CONFLICT].includes(existing.synced) ||
+              (Number(existing.version)>m.version) ||
+              (Number(existing.version)===m.version && Number(existing.updatedAt)>=m.updatedAt && Boolean(existing.isDeleted)===Boolean(m.isDeleted))
+            );
+            if (!localMatches) missing.push(m.cloudId);
+          }
+          // The exact subset may be much smaller than the manifest after a
+          // restart, previous focus, or interrupted commit.
+          if (missing.length) {
+            if (!current()) {pause();return;}
+            const payload = await request({recordIds:missing,snapshotRevision:revision});
+            const rows=payload.records || [];
+            const expected = new Map(meta.map(m=>[m.cloudId,m]));
+            if (payload.bootstrapRevision!==revision || payload.quarantinedCount || payload.quarantineRecords?.length ||
+                rows.length!==missing.length || new Set(rows.map(r=>r.cloudId)).size!==missing.length ||
+                rows.some(r=>!missing.includes(r.cloudId || "") || r.accountId!==accountId ||
+                  r.tableName!==expected.get(r.cloudId)?.tableName || r.version!==expected.get(r.cloudId)?.version ||
+                  r.updatedAt!==expected.get(r.cloudId)?.updatedAt || Boolean(r.isDeleted)!==Boolean(expected.get(r.cloudId)?.isDeleted))) {
+              throw new Error("Workspace payload could not be verified.");
+            }
+            // Commit even if focus changed while the network request was in
+            // flight; a changed session is already rejected by request().
+            const result = await applyBatch(rows.map(value=>({kind:"record",value})),accountId,deviceId);
+            if (result.quarantined) throw new Error("Some workspace records could not be safely stored.");
+            if (result.changedTables.size) publishSyncPullCompleted({accountId,changedTables:[...result.changedTables]});
+          }
+          const offset = state.offset+meta.length;
+          save({offset,done:Math.min(total,Math.max(state.done,offset)),total,cursor:manifest.nextCursor || null,status:manifest.hasMore?"downloading":"complete",error:undefined});
+          if (!manifest.hasMore) {
+            if (!focus.classId) {
+              writeJson(priorityMarkerKey(accountId,membership,tables),{accountId,identity:workspaceIdentity(accountId,membership),tables,schemaVersion:WORKSPACE_BOOTSTRAP_SCHEMA_VERSION,completedAt:Date.now(),revision});
+              window.dispatchEvent(new CustomEvent(WORKSPACE_BOOTSTRAP_STATUS_EVENT,{detail:{accountId,membershipId:membershipId(membership),status:"priority-complete",tables}}));
+            }
+            return;
+          }
+          await new Promise<void>(resolve=>setTimeout(resolve,0));
+        } catch(error) {
+          if (isSnapshotChanged(error) || /cursor does not match/i.test(String(error))) {
+            if (++restarts>3) throw error;
+            // Keep the previously saved count visible. The metadata rescan
+            // only downloads new or updated payloads.
+            save({cursor:null,revision:undefined,offset:0});
+            continue;
+          }
+          throw error;
+        }
+      }
+      throw new Error("Workspace download exceeded its maximum pages.");
+    } catch(error) {
+      if (!current()) pause();
+      else save({status:"failed",error:error instanceof Error?error.message:String(error)});
+    }
+  };
+  const queued=progressiveQueue.catch(()=>undefined).then(task);
+  progressiveQueue=queued.catch(()=>undefined);
+  return queued;
 }

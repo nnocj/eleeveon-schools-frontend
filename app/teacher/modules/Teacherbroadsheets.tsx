@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../components/role-portals/shell/ProgressiveWorkspace";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 
@@ -1678,6 +1679,7 @@ export default function Teacherbroadsheets() {
   };
 
   // Shared Teacher Reports toolbar; A4 print stays inside report target.
+  const progressive = useProgressiveScope("broadsheets",assessmentView.active?assessmentView.classId:filters.classId);
   useRegisterBranchWorkspaceToolbar("reportsWorkspace", {
     // Read-only Teacher Broadsheets: no Add action.
     search: setSearch,
@@ -1809,6 +1811,8 @@ export default function Teacherbroadsheets() {
     );
   }
 
+  if (assessmentView.active && assessmentView.classId && !progressive.ready) return <ScopeDownloadGate onBack={assessmentView.reset}/>;
+  if (filters.classId && (mode!=="subject-broadsheet" || filters.classSubjectId) && !progressive.ready) return <ScopeDownloadGate back={mode==="subject-broadsheet"?"Subjects":"Classes"} onBack={()=>{setSearch("");setFiltersFromUser(prev=>({...prev,classId:mode==="subject-broadsheet"?prev.classId:undefined,classSubjectId:undefined,studentId:undefined}));}}/>;
   return (
     <main
       className="ba-page student-reports-page"

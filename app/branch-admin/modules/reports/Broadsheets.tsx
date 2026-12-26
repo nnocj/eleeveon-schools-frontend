@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../../components/role-portals/shell/ProgressiveWorkspace";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePickerEmpty} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 
 import { useContextReportWorkspace } from "../../../components/role-portals/assessments/ContextReportWorkspace";
@@ -1524,6 +1525,7 @@ export default function Broadsheets() {
   };
 
   // Branch Admin V4 toolbar; actual report engine and isolated printer retained.
+  const progressive = useProgressiveScope("broadsheets",assessmentView.active?assessmentView.classId:filters.classId);
   useRegisterBranchWorkspaceToolbar("reportsWorkspace", {
     add: () => setFilterOpen(true),
     search: setSearch,
@@ -1632,6 +1634,8 @@ export default function Broadsheets() {
     );
   }
 
+  if (assessmentView.active && assessmentView.classId && !progressive.ready) return <ScopeDownloadGate onBack={assessmentView.reset}/>;
+  if (filters.classId && (mode!=="subject-broadsheet" || filters.classSubjectId) && !progressive.ready) return <ScopeDownloadGate back={mode==="subject-broadsheet"?"Subjects":"Classes"} onBack={()=>{setSearch("");setFiltersFromUser(prev=>({...prev,classId:mode==="subject-broadsheet"?prev.classId:undefined,classSubjectId:undefined,studentId:undefined}));}}/>;
   return (
     <main
       className="ba-page student-reports-page"

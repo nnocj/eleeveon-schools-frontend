@@ -112,6 +112,13 @@ export default function BranchWorkspaceNavigation({
   const execute = (action: BranchToolbarAction) => {
     setPickerOpen(false);
     setFeedback("");
+    // A partially downloaded class may not be used for bulk writes, exports
+    // or printing. Navigation itself and the back trail remain available.
+    if (document.querySelector('[data-progressive-blocked="true"]') ||
+        (["add","print","more"].includes(action) && document.querySelector('[data-progressive-incomplete="true"]'))) {
+      setFeedback("Finish downloading the selected records first.");
+      return;
+    }
     const callback = registered?.[action];
     if (callback) { (callback as () => void)(); return; }
     // Reports (including Remarks and Attendance) deliberately retain their

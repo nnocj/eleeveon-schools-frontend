@@ -5,6 +5,7 @@
  * Replaces no database fields and makes no schema changes.
  * Academic terms filter existing transactions by configured inclusive dates. Yeah
  */
+import {useProgressiveScope,ScopeDownloadGate} from "../../components/role-portals/shell/ProgressiveWorkspace";
 import FinanceOperationsExcel from "../../components/excel/FinanceOperationsExcel";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -279,6 +280,7 @@ function FinanceLedgerModule({kind}: {kind: Kind}) {
       amount:money(row.amount,row.currencyCode||preferredCurrency),
     })),
   });
+  const progressive = useProgressiveScope("incomes");
   useRegisterBranchWorkspaceToolbar("financeWorkspace",{
     add:()=>edit(),search:setQuery,filter:()=>setFilterOpen(true),
     more:()=>setMoreOpen(true),print:printRecords,
@@ -313,6 +315,7 @@ function FinanceLedgerModule({kind}: {kind: Kind}) {
   if (!authenticated || !account) return <main className="fl-page"><div className="fl-state">Sign in to manage branch finances.</div></main>;
   if (!school || !branch) return <main className="fl-page"><div className="fl-state">Choose a school and branch workspace.</div></main>;
 
+  if (!progressive.ready) return <ScopeDownloadGate/>;
   return <main className="fl-page" style={{"--fl-primary":primary} as React.CSSProperties}>
     <style>{styles}</style>
     <FinanceOperationsExcel kind={kind} accountId={account} schoolId={school} branchId={branch} existing={records} onComplete={load} open={excelOpen} onClose={()=>setExcelOpen(false)} />

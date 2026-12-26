@@ -142,7 +142,7 @@ export function useContextReportWorkspace(p: Props) {
   // Prewarm the existing shared catalogue, without a second full report read
   // just for opening the filter or rendering Continuous Assessment.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !p.filterOpen) return;
     let live=true;
     try { const selected=liveScope(); void prefetchAssessmentEntry(selected).then(()=>{if(live)setCatalogueRevision(n=>n+1);}).catch(()=>{}); } catch {}
     return ()=>{live=false;};
@@ -410,7 +410,7 @@ export function useContextReportWorkspace(p: Props) {
           <div className="ba-sheet-actions report-no-print"><button type="button" onClick={archive}>Export snapshot</button></div>}
       </>}
   </section> : null;
-  return { active, controls, preview, reset: () => selectAssessment(CONTINUOUS_ASSESSMENT), refresh, print };
+  return { active, classId, classSubjectId, controls, preview, reset: () => selectAssessment(CONTINUOUS_ASSESSMENT), refresh, print };
 }
 
 /** Retain the optional detailed/statement previews for student reports. */

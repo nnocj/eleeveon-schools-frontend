@@ -1,4 +1,5 @@
 "use client";
+import {useProgressiveScope,ScopeDownloadGate} from "../../components/role-portals/shell/ProgressiveWorkspace";
 import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../../components/role-portals/assessments/WorkspacePickerCards";
 
 
@@ -143,6 +144,7 @@ export default function Teacherstudents(){
   // useEntityMediaUrls independently handles media updates.
   const revision=useBranchTableRevision(["students","studentEnrollments","classes","organizations"]);
   const [rows,setRows]=useState<StudentView[]>([]);
+  const [assignedClassOptions,setAssignedClassOptions]=useState<[string,string][]>([]);
   const [busy,setBusy]=useState(false);
   const [saving,setSaving]=useState(false);
   const [search,setSearch]=useState("");
@@ -248,6 +250,7 @@ export default function Teacherstudents(){
           enrollmentCount:counts.get(asId(r.id))||0,
         }))
         .sort((a,b)=>value(a.row.fullName).localeCompare(value(b.row.fullName)));
+      setAssignedClassOptions([...classNames.entries()].filter(([id])=>allowedClasses.has(id)).sort((a,b)=>a[1].localeCompare(b[1])));
       setRows(next);
       setLoadedScope(requestScope);
     }catch(err){
@@ -273,13 +276,14 @@ export default function Teacherstudents(){
     const raw=photoMedia[asId(row.id)]?.photo||value((row as any).photo);
     return raw||undefined; // blob: URLs are valid offline images; don't discard them.
   };
-  const classOptions=useMemo(()=>[...new Map(visibleRows.map(r=>[r.classId,r.className])).entries()].sort((a,b)=>a[1].localeCompare(b[1])),[visibleRows]);
+  const classOptions=loadedScope===scopeKey?assignedClassOptions:[];
   const shown=useMemo(()=>visibleRows.filter(item=>{
     if(filterClass!=="all"&&item.classId!==filterClass)return false;
     if(filterGender!=="all"&&studentGender(item.row)!==filterGender)return false;
     const q=search.toLowerCase().trim();
     return !q||`${item.row.fullName||""} ${(item.row as any).admissionNumber||""} ${item.className} ${(item.row as any).parentPhone||""}`.toLowerCase().includes(q);
   }),[visibleRows,filterClass,filterGender,search]);
+  const progressive = useProgressiveScope("students",filterClass);
   useRegisterBranchWorkspaceToolbar("teacherStudents",{search:setSearch,filter:()=>setFilterOpen(true),more:()=>setMoreOpen(true)});
 
   const startEdit=(item:StudentView)=>{
@@ -410,11 +414,12 @@ export default function Teacherstudents(){
     finally{setSaving(false);}
   };
 
+  if (filterClass!=="all" && !progressive.ready) return <ScopeDownloadGate onBack={()=>{setSearch("");setFilterClass("all");}}/>;
   return <main className="ba-page students-page teacher-students-page" style={{"--ba-primary":primary,"--ba-primary-text":readableTextColor(primary)} as React.CSSProperties}>
     <style>{css}</style>
     {feedback&&<section className="ba-toast info" role="status">{feedback}<button type="button" onClick={()=>setFeedback("")} aria-label="Dismiss message">✕</button></section>}
     {!access.ready?<div className="teacher-loading">Loading assigned students…</div>:!access.permitted?<section className="ba-state"><h2>Teacher workspace required</h2><p>Select your teacher role to view assigned students.</p></section>:(loadedScope!==scopeKey)?<div className="teacher-loading">Loading assigned students for this teacher…</div>:<>
-      {filterClass==="all"?<WorkspacePickerGrid label="Assigned student classes">{classOptions.filter(([id,name])=>!search||name.toLowerCase().includes(search.toLowerCase())||shown.some(r=>r.classId===id)).map(([id,name])=><WorkspacePickerCard key={id} kind="class" title={name} note={`${visibleRows.filter(r=>r.classId===id).length} students`} onOpen={()=>{setSearch("");setFilterClass(id);}}/>)}</WorkspacePickerGrid>:<>
+      {filterClass==="all"?<WorkspacePickerGrid label="Assigned student classes">{classOptions.filter(([id,name])=>!search||name.toLowerCase().includes(search.toLowerCase())||shown.some(r=>r.classId===id)).map(([id,name])=><WorkspacePickerCard key={id} kind="class" title={name} note={progressive.ready?`${visibleRows.filter(r=>r.classId===id).length} students`:undefined} onOpen={()=>{setSearch("");setFilterClass(id);}}/>)}</WorkspacePickerGrid>:<>
       <WorkspacePickerTrail back={{label:"Classes",onClick:()=>{setSearch("");setFilterClass("all");}}} context={classOptions.find(([id])=>id===filterClass)?.[1]}/>
       {view==="cards"&&<section className="ba-list">{shown.map(item=><button key={asId(item.row.id)} type="button" className="student-row" onClick={()=>startEdit(item)} aria-label={`Edit ${value(item.row.fullName)}`}>
         <Avatar name={value(item.row.fullName)} photo={photoFor(item.row)} primary={primary}/>

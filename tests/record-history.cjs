@@ -1,0 +1,36 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const F=process.argv[2]||path.resolve(process.env.USERPROFILE||process.env.HOME,'github/eleeveon-schools-frontend'),B=process.argv[3]||path.resolve(process.env.USERPROFILE||process.env.HOME,'github/eleeveon-schools-backend');
+const ts=require(require.resolve("typescript",{paths:[F]}));
+require.extensions['.ts']=(mod,file)=>mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true,experimentalDecorators:true,emitDecoratorMetadata:true}}).outputText,file);
+assert.equal(fs.readFileSync(F+"/app/lib/audit/recordHistory.ts","utf8"),fs.readFileSync(B+"/src/audit/record-history.ts","utf8"));
+const {recordHistoryProjection,recordTime}=require(B+"/src/audit/record-history.ts");
+const Module=require("node:module"),oldLoad=Module._load;Module._load=function(id,parent,isMain){if(parent?.filename.endsWith("finance-audit.controller.ts")){if(id==="../auth/jwt-auth.guard")return {JwtAuthGuard:class JwtAuthGuard{}};if(id==="../prisma/prisma.service")return {PrismaService:class PrismaService{}};}return oldLoad.apply(this,arguments);};
+const {FinanceAuditController}=require(B+"/src/finance/finance-audit.controller.ts");
+const scope={accountId:"account",schoolId:"school",branchId:"branch"}, actor={id:"admin",accountId:scope.accountId,role:"branch_admin"};
+const created=Date.parse("2026-10-02T09:30:00Z"),updated=Date.parse("2026-11-18T15:20:00Z"),serverCreated=new Date("2026-10-03T08:00:00Z");
+const payload={...scope,fullName:"Legacy Example",admissionNumber:"EDCS-001",createdAt:created,updatedAt:updated,createdByDeviceId:"D-1",updatedByDeviceId:"D-2",deviceId:"D-2",version:3,synced:1,status:"active",photo:"private",email:"private",salary:999,createdByUserId:"unverified"};
+const raw={id:"server-001",localId:"ST-001",tableName:"students",deviceId:"D-2",version:4,isDeleted:true,createdAt:serverCreated,updatedAt:BigInt(updated+5000),payload};
+(async()=>{
+ const local=recordHistoryProjection("students","ST-001",payload),server=recordHistoryProjection("students","ST-001",payload,raw);
+ assert.equal(local.reportedCreatedAt,new Date(created).toISOString());assert.equal(local.reportedUpdatedAt,new Date(updated).toISOString());assert.equal(local.createdByDeviceId,"D-1");assert.equal(local.updatedByDeviceId,"D-2");assert.equal(local.revision,3);assert.equal(local.syncStatus,"synced");assert.equal(local.serverFirstStoredAt,null);
+ assert.equal(server.state,"deleted");assert.equal(server.revision,4);assert.equal(server.serverFirstStoredAt,serverCreated.toISOString());assert.equal(server.serverRevisionTime,new Date(updated+5000).toISOString());assert.equal(server.reportedUpdatedAt,local.reportedUpdatedAt);
+ for(const k of ["photo","email","salary","createdByUserId","actorUserId","action","before","after"])assert(!Object.hasOwn(server,k));
+ assert.equal(recordTime("garbage"),null);assert.equal(recordTime(null),null);assert.equal(recordTime(-5),null);assert.equal(recordTime("2026-10-02T09:30:00Z"),local.reportedCreatedAt);
+ const missing=recordHistoryProjection("students","no-metadata",{});assert.equal(missing.reportedCreatedAt,null);assert.equal(missing.createdByDeviceId,null);assert.equal(missing.revision,null);
+ let query,membership,priorQuery;const db={userMembership:{findFirst:async a=>{membership=a;return {...scope,id:"member"};}},syncRecord:{findFirst:async a=>{priorQuery=a;return {id:"server-001",createdAt:serverCreated};},findMany:async a=>{query=a;return Array.from({length:51},(_,i)=>({...raw,id:"server-"+String(i).padStart(3,"0")}));}}};
+ const controller=new FinanceAuditController(db);
+ // API argument order follows route signature; mock verifies scope, allowlist, and bounded result.
+ const result=await controller.records({user:actor},"member","students","students",undefined,"2026-10-01","2026-12-31");
+ assert.equal(result.records.length,50);assert.equal(result.nextCursor,"server-049");
+ assert.equal(membership.where.accountId,scope.accountId);assert.equal(membership.where.userId,actor.id);assert.deepEqual(membership.where.role.in,["branch_admin"]);
+ assert.equal(query.where.accountId,scope.accountId);assert.equal(query.where.tableName,"students");assert.equal(query.take,51);
+ assert(query.where.AND.some(x=>x.payload?.path[0]==="schoolId"&&x.payload.equals==="school"));assert(query.where.AND.some(x=>x.payload?.path[0]==="branchId"&&x.payload.equals==="branch"));
+ assert(!JSON.stringify(result).includes("private"));assert.equal(result.records[0].state,"deleted");
+ await controller.records({user:actor},"member","students","students","ST-001",undefined,undefined,"server-001");
+ assert(priorQuery.where.AND[0].accountId==="account");assert(query.where.AND.some(x=>x.OR?.some(y=>y.createdAt?.lt)));
+ await controller.records({user:actor},"member","finance");assert.deepEqual(membership.where.role.in,["branch_admin","accountant"]);
+ await assert.rejects(()=>controller.records({user:actor},"member","students","expenses"),/Unknown audit record type/);
+ await assert.rejects(()=>controller.records({user:actor},"member","finance",undefined,undefined,"2026-99-99"),/Invalid date filter/);
+ db.userMembership.findFirst=async()=>null;await assert.rejects(()=>controller.records({user:actor},"member","teachers"),/restricted/);
+ console.log("Record metadata projection + retained deletion + dates + privacy + scoped paging + roles passed.");
+})().catch(e=>{console.error(e);process.exit(1);});

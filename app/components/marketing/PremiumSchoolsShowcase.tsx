@@ -3,9 +3,10 @@
 import {useState} from "react";
 import SchoolsBrandMark from "../branding/SchoolsBrandMark";
 import "./premium-schools.css";
+import AccountabilityDemo from "./AccountabilityDemo";
 import ShowcaseColourPicker from "./ShowcaseColourPicker";
 
-// Public marketing receives only fixed, reduced-resolution raster
+// Public document marketing receives only fixed, reduced-resolution raster
 // previews. Actual report, identity and certificate renderers are not imported
 // into this client bundle. Never expose raw HTML/SVG template exports here.
 const showcasePreviews = [{"id":"classic_formal","label":"Classic Formal","width":794,"height":1123},{"id":"modern_clean","label":"Modern Clean","width":794,"height":1123},{"id":"compact_print","label":"Compact Print","width":794,"height":1123},{"id":"bordered_traditional","label":"Bordered Traditional","width":794,"height":1123},{"id":"letterhead_premium","label":"Letterhead Premium","width":794,"height":1123},{"id":"side_profile","label":"Side Profile","width":794,"height":1123},{"id":"cambridge","label":"Cambridge","width":794,"height":1123},{"id":"ib","label":"IB","width":794,"height":1123},{"id":"kindergarten","label":"Kindergarten","width":794,"height":1123},{"id":"montessori","label":"Montessori","width":794,"height":1123},{"id":"university_transcript","label":"University Transcript","width":794,"height":1123},{"id":"school_bece_results","label":"Basic education results (BECE-style)","width":794,"height":1123},{"id":"school_wassce_results","label":"Senior secondary results (WASSCE-style)","width":794,"height":1123},{"id":"class-broadsheet","label":"Class broadsheet","width":1123,"height":794},{"id":"subject-broadsheet","label":"Subject broadsheet","width":1123,"height":794}];
@@ -55,18 +56,62 @@ function SampleNotice({color}:{color:string}){
  return <div className="ps-notice-sample ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={"/marketing/protected-previews/term-notice-"+previewShade(color)+".webp?v=13"} alt="Actual Eleeveon next-term fees and requirements notice, using fictional school and student details" width={620} height={877} loading="lazy" draggable={false}/></div>;
 }
 const examShowcase=[
- ["objective_body","Objective questions · two-column layout"],["paper_barcode","Examination paper · barcode"],["answer_barcode","Personalised answer sheet · barcodes"],["mixed_body","Mixed objectives and theory"],["theory_body","Theory and calculations"],["answer_ellipse","Objective answer sheet · ellipses"],["answer_square","Objective answer sheet · squares"], ["school_heading","School examination · first-page heading"],["bece","BECE-style · essay"],["bece_combined","BECE-style · combined"],["bece_objective","BECE-style · objective"],["wassce","WASSCE-style · essay"],["wassce_combined","WASSCE-style · combined"],["wassce_objective","WASSCE-style · objective"],["bece_compact","BECE-style · compact"],["wassce_compact","WASSCE-style · compact"],["international","Cambridge-style · practice"],["international_edexcel","Edexcel-style · practice"],["international_compact","International-style · compact"],["school_letterhead","School letterhead"],["lesson_heading","Lesson notes"]
+ ["bece","BECE-style · essay"],["objective_body","Objective questions · two-column layout"],["paper_barcode","Examination paper · barcode"],["answer_barcode","Personalised answer sheet · barcodes"],["mixed_body","Mixed objectives and theory"],["theory_body","Theory and calculations"],["answer_ellipse","Objective answer sheet · ellipses"],["answer_square","Objective answer sheet · squares"], ["school_heading","School examination · first-page heading"],["bece_combined","BECE-style · combined"],["bece_objective","BECE-style · objective"],["wassce","WASSCE-style · essay"],["wassce_combined","WASSCE-style · combined"],["wassce_objective","WASSCE-style · objective"],["bece_compact","BECE-style · compact"],["wassce_compact","WASSCE-style · compact"],["international","Cambridge-style · practice"],["international_edexcel","Edexcel-style · practice"],["international_compact","International-style · compact"],["school_letterhead","School letterhead"],["lesson_heading","Lesson notes"]
 ] as const;
 function SampleExamination(){
- const [kind,setKind]=useState<string>("objective_body");
+ const [kind,setKind]=useState<string>("bece");
  const i=Math.max(0,examShowcase.findIndex(row=>row[0]===kind));
  return <div className="ps-exam-demo"><div className="ps-protected-document ps-exam-sheet" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={"/marketing/protected-previews/exam-"+kind+".webp?v="+(kind.endsWith("_barcode")?"14.1":"13b")} alt={examShowcase[i][1]+" — actual Eleeveon document example"} draggable={false} loading="lazy" width={620} height={877}/></div><div className="ps-report-navigation"><button type="button" aria-label="Previous format" onClick={()=>setKind(examShowcase[(i+examShowcase.length-1)%examShowcase.length][0])}>‹</button><select aria-label="Choose examination format" value={kind} onChange={e=>setKind(e.target.value)}>{examShowcase.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select><button type="button" aria-label="Next format" onClick={()=>setKind(examShowcase[(i+1)%examShowcase.length][0])}>›</button></div></div>;
 }
-function CredentialSavings(){
- const [count,setCount]=useState(100),[manual,setManual]=useState(2),[batch,setBatch]=useState(20),[cost,setCost]=useState(0);
- const value=(v:string,max:number)=>Math.min(max,Math.max(0,Number(v)||0));
- const timeSaved=Math.max(0,count*manual-batch),moneySaved=count*cost;
- return <div className="ps-credential-savings"><div><h3>What could your school save?</h3><p>Estimate design and data-entry effort for a batch of cards or certificates. Enter your own figures; physical printing and materials are not included.</p></div><div className="ps-savings-fields"><label>Number of recipients<input type="number" min={0} max={10000} value={count} onChange={e=>setCount(value(e.target.value,10000))}/></label><label>Manual minutes per recipient<input type="number" min={0} max={120} value={manual} onChange={e=>setManual(value(e.target.value,120))}/></label><label>Batch preparation minutes<input type="number" min={0} max={10000} value={batch} onChange={e=>setBatch(value(e.target.value,10000))}/></label><label>Separate design/data-entry charge per recipient (GH₵)<input type="number" min={0} max={10000} step=".01" value={cost} onChange={e=>setCost(value(e.target.value,10000))}/></label></div><div className="ps-savings-result"><div><strong>{(timeSaved/60).toLocaleString("en-GH",{maximumFractionDigits:1})} hours</strong><span>Illustrative preparation time saved</span></div><div><strong>GH₵ {moneySaved.toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2})}</strong><span>Potential separate design charges avoided</span></div></div></div>;
+const schoolValueGroups = [
+ {
+  title:"Reduce operating costs",
+  items:[
+   ["Student and staff ID cards","Reuse existing profiles, photos and branding instead of paying for each card to be laid out separately."],
+   ["Certificates and awards","Personalise graduation certificates, testimonials and awards in batches to reduce individual design costs."],
+   ["Examinations and answer sheets","Prepare school-branded papers, objectives, answer sheets and marking schemes without repeated typesetting."],
+   ["Reports and administrative documents","Generate reports, broadsheets and notices from school records rather than repeatedly entering and formatting data."],
+   ["Teaching resources and staff time","Reuse question banks, lesson notes and materials across terms; reduce avoidable administrative work."],
+  ],
+ },
+ {
+  title:"Recover and protect revenue",
+  items:[
+   ["Outstanding school fees","Use clear term notices and student fee balances to follow up on money already owed."],
+   ["Payment records","Keep receipts and payment histories connected to students and invoices to investigate payment queries."],
+   ["Financial discrepancies","Review reconciliation findings, duplicate references and recorded balances before small inconsistencies become larger problems."],
+   ["Accountability","Review accepted changes and pending device revisions in Finance, Students and Teachers to support investigations."],
+   ["Reliable operations","Continue supported work during internet interruptions and help avoid repeated work after connectivity returns."],
+  ],
+ },
+ {
+  title:"Create growth opportunities",
+  items:[
+   ["New admissions","Present a professional school identity to prospective families through branded reports, IDs and examination samples."],
+   ["Student retention","Build parent confidence through consistent reporting, clearer fee communication and accessible records."],
+   ["Credential services","Manage replacement cards and certificate reissues efficiently, with transparent, appropriate production charges where applicable."],
+   ["Revision and enrichment resources","Build school-owned mock papers and worksheets to support revision and enrichment programmes."],
+   ["Additional classes and branches","Reuse templates, records and standard working processes as your institution expands."],
+  ],
+ },
+] as const;
+
+function SchoolValueStory(){
+ return <section className="ps-section ps-school-value" id="school-value" aria-labelledby="public-school-value-title">
+  <div className="ps-wrap">
+   <div className="ps-school-value-heading">
+    <h2 id="public-school-value-title">Save money. Protect revenue.<br/><span>Grow your school.</span></h2>
+    <p>Get more value from the records and work your school already has. Eleeveon connects everyday school operations to practical opportunities for savings, better collections and sustainable growth.</p>
+   </div>
+   <div className="ps-school-value-grid">
+    {schoolValueGroups.map(group=><article key={group.title} className="ps-school-value-card">
+     <h3>{group.title}</h3>
+     <ul className="ps-school-value-list">{group.items.map(([title,description])=><li key={title}><strong>{title}</strong><span>{description}</span></li>)}</ul>
+    </article>)}
+   </div>
+   <p className="ps-school-value-note">Actual financial benefits depend on your school’s costs, adoption and collection practices. Printing and materials remain separate; additional admissions and revenue are opportunities, not guaranteed results.</p>
+  </div>
+ </section>;
 }
 function FinanceStory({color,setColor}:{color:string;setColor:(v:string)=>void}){
  return <section className="ps-section ps-finance" id="finance" aria-labelledby="public-finance-title"><div className="ps-wrap ps-finance-layout"><div className="ps-section-copy"><h2 id="public-finance-title">Make every term’s finances clearer.</h2><p>Prepare next-term fees, books and requirements with a school-branded notice. Give parents a clear account of upcoming charges and any recorded outstanding balance.</p><ul className="ps-benefits"><li>Class-wide and individual student notices.</li><li>Fee tracking, payment history and outstanding invoice balances.</li><li>Optional invoice barcodes on custom term notices for quick record lookup.</li><li>Record income and expenses within the finance workspace.</li><li>Give authorised accountants focused access to financial operations.</li><li>Investigate discrepancies and changes in the finance Audit workspace.</li></ul><div className="ps-finance-links"><a className="ps-secondary" href="#finance-audit">Explore audit and accountability <span aria-hidden="true">→</span></a><a className="ps-secondary" href="/login">Open your workspace <span aria-hidden="true">↗</span></a></div></div><figure className="ps-finance-figure"><SampleNotice color={color}/><div className="ps-report-navigation"><ShowcaseColourPicker value={color} onChange={setColor}/></div><PreviewShade color={color}/><figcaption>Actual term notice template · fictional records and illustrative amounts only.</figcaption></figure></div></section>;
@@ -90,12 +135,10 @@ function FinanceAuditStory(){
    <ul className="ps-benefits"><li>Who submitted a change, what changed, and when.</li><li>Separate device save and server acceptance times.</li><li>Branch-scoped access and exportable audit evidence.</li><li>Read-only finance reconciliation and cashbook review.</li></ul></div>
    <figure className="ps-audit-figure">
     <div className="ps-audit-selector" role="group" aria-label="Choose an audit example">{auditExamples.map(e=><button key={e.id} type="button" aria-pressed={selected===e.id} onClick={()=>setSelected(e.id)}>{e.label}</button>)}</div>
-    <div className="ps-audit-preview ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}>
-     <picture><source media="(max-width:760px)" width={390} height={example.mobileHeight} srcSet={"/marketing/protected-previews/finance-audit-"+example.id+"-mobile.webp?v=15c"}/><img src={"/marketing/protected-previews/finance-audit-"+example.id+"-desktop.webp?v=15c"} alt={example.alt} draggable={false} loading="lazy" width={1200} height={example.desktopHeight}/></picture>
-    </div>
-    <figcaption className="ps-audit-caption" aria-live="polite"><div><h3>{example.title}</h3><p>{example.description}</p></div><small>Actual workspace preview · fictional records only.</small></figcaption>
+    <div className="ps-audit-preview"><AccountabilityDemo key={selected} view={selected} onView={setSelected}/></div>
+    <figcaption className="ps-audit-caption" aria-live="polite"><div><h3>{example.title}</h3><p>{example.description}</p></div><small>Interactive sample workspace · fictional records only.</small></figcaption>
    </figure>
-   <p className="ps-audit-note">The audit records accepted server changes from the time the feature is enabled. Device changes show the latest pending local revisions, not an independently verified history of every offline edit. Device clocks may differ from server time. Student and teacher audit history is restricted to authorised branch administrators; financial audit is available to authorised branch administrators and accountants. Findings require review; this is not an external accounting audit.</p>
+   <p className="ps-audit-note">Record history also displays retained creation and modification timestamps, device references and revision numbers for existing records. Verified audit events record server changes from the time the feature is enabled; missing earlier edits or author identities cannot be reconstructed. Device changes show the latest pending local revisions, not an independently verified history of every offline edit. Device clocks may differ from server time. Student and teacher audit history is restricted to authorised branch administrators; financial audit is available to authorised branch administrators and accountants. Findings require review; this is not an external accounting audit.</p>
   </div>
  </section>;
 }
@@ -115,7 +158,7 @@ function GrowthStory(){
      <article><h3>Build consistent ways of working.</h3><p>Standardise score entry, reporting and everyday administration. Build repeatable processes as classes and branches grow, so your staff can spend more time supporting students.</p><a href="#workspaces">See how staff work <span aria-hidden="true">→</span></a></article>
     </div>
    </div>
-   <div className="ps-growth-action"><a className="ps-primary" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a></div>
+   <div className="ps-growth-action"><a className="ps-primary" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a><a className="ps-secondary" href="#school-value">Explore savings and growth <span aria-hidden="true">↓</span></a></div>
   </div>
  </section>;
 }
@@ -268,9 +311,9 @@ export default function PremiumSchoolsShowcase({color,setColor}:{color:string;se
      <article className="ps-essential-card"><div className="ps-essential-art ps-identity-art"><SampleIdentity allowFlip color={color}/></div><div className="ps-essential-copy"><h3>Design once. Issue identity cards in batches.</h3><p>Use existing student and staff records, photos and school branding to populate each card automatically. Prepare the front and back together, with QR verification for issued credentials and optional Code 128 barcodes for internal record lookup, instead of retyping and individually designing every card. Authorised staff can scan with a camera, a saved image or a compatible keyboard-mode barcode reader.</p><p className="ps-quiet">Preview the QR front and barcode back of the actual card template. Demo codes do not identify an issued credential.</p></div></article>
      <article className="ps-essential-card"><div className="ps-essential-art"><SampleCertificate color={color} setColor={setColor}/></div><div className="ps-essential-copy"><h3>Recognise achievement without repeated design work.</h3><p>Design certificates once, select recipients and automatically personalise every award, graduation certificate or testimonial. Filter eligible students by configured assessment results, such as average, total, position, subject score or mock aggregate where available. Print the entire batch and verify issued certificates by their individual QR links, or add a barcode for authorised staff to find the certificate record.</p><p className="ps-quiet">Actual certificate designs with fictional records and demonstration codes; not issued certificates.</p></div></article>
     </div>
-    <CredentialSavings/>
    </div>
   </section>
+  <SchoolValueStory/>
   <FinanceStory color={color} setColor={setColor}/>
   <FinanceAuditStory/>
   <FutureWorkspaces/>

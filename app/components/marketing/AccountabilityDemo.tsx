@@ -1,0 +1,102 @@
+"use client";
+import React,{useState} from "react";
+import {auditWorkspaceStyles} from "../../lib/audit/auditWorkspaceStyles";
+import {financeReconciliation,safeFinanceCsv,type AuditRow} from "../../lib/finance/financeAuditCore";
+import {AUDIT_TABLE_LABELS,auditEventTimes,auditRecordName,devicePendingEvent,type AuditArea,type EventRow} from "../../lib/audit/recordAudit";
+import {recordHistoryProjection} from "../../lib/audit/recordHistory";
+export type AuditDemoView="reconciliation"|"history"|"cashbook"|"students"|"teachers";
+const t=(s:string)=>Date.parse(s+"Z");
+const base={accountId:"demo",schoolId:"demo",branchId:"demo-main",createdAt:t("2026-10-02T09:30:00"),updatedAt:t("2026-11-18T15:20:00"),createdByDeviceId:"DEMO-01",updatedByDeviceId:"DEMO-02",deviceId:"DEMO-02",version:3,synced:1,isDeleted:false};
+const make=(p:AuditRow)=>({...base,...p});
+const sample:Record<string,AuditRow[]>={
+ studentFeeInvoices:[make({id:"INV-001",invoiceNumber:"INV-DEMO-001",studentId:"ST-001",subtotal:800,total:800,amountPaid:400,balance:500,currencyCode:"GHS",status:"part_paid"}),make({id:"INV-002",invoiceNumber:"INV-DEMO-002",studentId:"ST-002",subtotal:650,total:650,amountPaid:0,balance:650,currencyCode:"GHS",status:"issued"})],
+ studentFeeInvoiceItems:[make({id:"IT-001",invoiceId:"INV-001",amount:800}),make({id:"IT-002",invoiceId:"INV-002",amount:650})],
+ studentFeePayments:[make({id:"PAY-001",invoiceId:"INV-001",studentId:"ST-001",amount:300,status:"paid",receiptNumber:"RCPT-DEMO-001",method:"cash",date:"2026-12-27",currencyCode:"GHS"})],
+ incomes:[make({id:"INC-001",title:"Donations",date:"2026-12-27",amount:250,currencyCode:"GHS",paymentMethod:"bank"})],
+ expenses:[make({id:"EXP-001",title:"Maintenance",date:"2026-12-27",amount:120,currencyCode:"GHS",paymentMethod:"cash"}),make({id:"EXP-002",title:"Duplicate expense",date:"2026-12-27",amount:100,currencyCode:"GHS",paymentMethod:"cash",isDeleted:true,version:4})],
+ students:[make({id:"ST-001",fullName:"Ama Example",admissionNumber:"EDCS-001",currentClassId:"Basic 7",status:"active"}),make({id:"ST-002",fullName:"Kofi Example",admissionNumber:"EDCS-002",currentClassId:"Basic 6",status:"active"})],
+ studentEnrollments:[make({id:"EN-001",studentId:"ST-001",classId:"Basic 7",status:"active"})],
+ teachers:[make({id:"TC-001",fullName:"Abena Example",role:"teacher",active:true}),make({id:"TC-002",fullName:"Yaw Example",role:"head_teacher",active:true})],
+ classTeachers:[make({id:"CT-001",teacherId:"TC-001",classId:"Basic 7"})],
+ classSubjects:[make({id:"CS-001",teacherId:"TC-001",name:"Mathematics",classId:"Basic 7"})],
+};
+const pending:Record<string,AuditRow[]>={
+ studentFeePayments:[make({id:"PAY-002",studentId:"ST-002",invoiceId:"INV-002",receiptNumber:"RCPT-DEMO-002",amount:100,status:"paid",method:"cash",date:"2026-12-27",currencyCode:"GHS",synced:0,version:1,updatedAt:t("2026-12-27T13:10:00")})],
+ students:[make({id:"ST-003",fullName:"Esi Example",admissionNumber:"EDCS-003",currentClassId:"Basic 6",status:"active",synced:0,version:1,updatedAt:t("2026-12-27T13:06:00")})],
+ teachers:[make({id:"TC-003",fullName:"Kwame Example",role:"teacher",synced:0,version:1,updatedAt:t("2026-12-27T13:08:00")})],
+};
+const device=Object.fromEntries([...new Set([...Object.keys(sample),...Object.keys(pending)])].map(k=>[k,[...(sample[k]||[]),...(pending[k]||[])]]));
+const event=(id:string,table:string,record:string,action:string,before:AuditRow|undefined,after:AuditRow,minute:string,role="branch_admin"):EventRow=>({id,entityType:table,entityId:record,action,before,after,createdAt:"2026-12-27T13:"+minute+":00Z",actorEmail:role==="accountant"?"accountant@example.test":"admin@example.test",actorRole:role,deviceId:"DEMO-02",metadata:{source:"sync",clientUpdatedAt:t("2026-12-27T12:"+minute+":00"),beforeVersion:before?2:null,afterVersion:3}});
+const events:Record<AuditArea,EventRow[]>={
+ finance:[event("EV-01","studentFeeInvoices","INV-001","update",{invoiceNumber:"INV-DEMO-001",balance:800,amountPaid:0},{invoiceNumber:"INV-DEMO-001",balance:500,amountPaid:300},"01","accountant"),event("EV-02","expenses","EXP-002","delete",{title:"Duplicate expense",amount:100,isDeleted:false},{title:"Duplicate expense",amount:100,isDeleted:true},"03","accountant")],
+ students:[event("EV-03","students","ST-001","create",undefined,{fullName:"Ama Example",admissionNumber:"EDCS-001",status:"active"},"02"),event("EV-04","studentEnrollments","EN-001","update",{studentId:"ST-001",classId:"Basic 6"},{studentId:"ST-001",classId:"Basic 7"},"04")],
+ teachers:[event("EV-05","teachers","TC-001","create",undefined,{fullName:"Abena Example",active:true},"05"),event("EV-06","classSubjects","CS-001","update",{teacherId:"TC-002",classId:"Basic 7"},{teacherId:"TC-001",classId:"Basic 7"},"07")],
+};
+const show=(s:unknown)=>s==null?"—":String(s);
+const date=(s:unknown)=>typeof s==="string"&&s?new Date(s).toLocaleString("en-GB",{timeZone:"UTC",dateStyle:"medium",timeStyle:"short"})+" UTC":"—";
+const amount=(v:number)=>v.toFixed(2);
+type DemoRow={key:string;table:string;action:string;when:string;cells:React.ReactNode[];values:unknown[]};
+function DemoTable({columns,rows}:{columns:string[];rows:DemoRow[]}){
+ return rows.length?<div className="fa-records"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.key}>{r.cells.map((v,i)=><td key={i} data-label={columns[i]}>{v}</td>)}</tr>)}</tbody></table></div>:<div className="fa-state">No matching sample records.</div>;
+}
+function save(name:string,content:string,type:string){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function printSample(title:string,columns:string[],rows:DemoRow[]){
+ const win=window.open("","_blank","width=900,height=700");
+ if(!win)return false;
+ const doc=win.document;doc.title=title;const style=doc.createElement("style");style.textContent="body{font:12px system-ui;margin:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #aaa;text-align:left;padding:8px;overflow-wrap:anywhere}th{background:#eef1f5}";doc.head.append(style);
+ const h=doc.createElement("h2");h.textContent=title;doc.body.append(h);
+ const p=doc.createElement("p");p.textContent="Fictional demonstration records only. Not a real audit report.";doc.body.append(p);
+ const table=doc.createElement("table");for(const cells of [columns,...rows.map(r=>r.values)]){const tr=doc.createElement("tr");for(const v of cells){const td=doc.createElement("td");td.textContent=show(v);tr.append(td);}table.append(tr);}doc.body.append(table);
+ win.focus();win.print();return true;
+}
+export default function AccountabilityDemo({view,onView}:{view:AuditDemoView;onView:(v:AuditDemoView)=>void}){
+ const area:AuditArea=view==="students"||view==="teachers"?view:"finance";
+ const people=area!=="finance",history=people||view==="history";
+ const [peopleTab,setPeopleTab]=useState<"register"|"audit">("audit"),[source,setSource]=useState<"device"|"cloud">("device"),[mode,setMode]=useState<"local-records"|"server-records"|"events"|"pending">("events");
+ const [filter,setFilter]=useState(false),[more,setMore]=useState(false),[query,setQuery]=useState(""),[table,setTable]=useState(""),[action,setAction]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[feedback,setFeedback]=useState("");
+ const [checked,setChecked]=useState("Device snapshot checked");
+ const register=people&&peopleTab==="register",recordMode=mode==="local-records"||mode==="server-records";
+ const report=financeReconciliation(source==="device"?device:sample);
+ const names=AUDIT_TABLE_LABELS[area];const label=(k:string)=>names[k]||k;
+ let columns:string[]=[],rows:DemoRow[]=[];
+ const add=(key:string,table:string,action:string,when:string,values:unknown[],cells?:React.ReactNode[])=>rows.push({key,table,action,when,values,cells:cells||values.map(show)});
+ if(register){
+  columns=["Name",area==="students"?"Admission number":"Role","Class / status"];
+  for(const r of sample[area]||[]){add(String(r.id),area,"",String(r.updatedAt),[r.fullName,area==="students"?r.admissionNumber:r.role,area==="students"?r.currentClassId:r.active===true?"Active":"Inactive"]);}
+ }else if(history&&recordMode){
+  columns=["Record","State / revision","Created (reported)","Last modified (reported)","First stored on server","Details"];
+  const data=mode==="local-records"?device:sample;
+  for(const type of Object.keys(names))for(const raw of data[type]||[]){
+   const r=recordHistoryProjection(type,String(raw.id),raw,mode==="server-records"?{id:"SERVER-"+raw.id,createdAt:new Date("2026-10-03T08:00:00Z"),updatedAt:Number(raw.updatedAt),version:Number(raw.version),isDeleted:raw.isDeleted===true,deviceId:String(raw.deviceId)}:undefined);
+   const vals=[label(type)+" · "+r.name,r.state+" / "+show(r.revision),date(r.reportedCreatedAt)+" · "+show(r.createdByDeviceId),date(r.reportedUpdatedAt)+" · "+show(r.updatedByDeviceId),date(r.serverFirstStoredAt),r.recordId+" · "+show(r.recordDeviceId)];
+   add(r.key,type,r.state,(mode==="server-records"?r.serverFirstStoredAt:r.reportedUpdatedAt)?.slice(0,10)||"",vals,[<><b>{r.name}</b><small>{label(type)}{r.reference?" · "+r.reference:""}</small></>,<><span className="fa-badge">{r.state}</span><small>Revision {r.revision}{r.syncStatus?" · "+r.syncStatus:""}</small></>,<>{date(r.reportedCreatedAt)}<small>Device: {show(r.createdByDeviceId)}</small></>,<>{date(r.reportedUpdatedAt)}<small>Device: {show(r.updatedByDeviceId)}</small></>,date(r.serverFirstStoredAt),<details className="fa-details"><summary>Details</summary><small>Record: {r.recordId}</small><small>Stored device: {show(r.recordDeviceId)}</small><small>Past author not confirmed by metadata.</small></details>]);
+  }
+ }else if(history){
+  columns=["Device saved (reported)","Server event","Action","Record","Submitted by","Details"];
+  const list=mode==="pending"?Object.keys(names).flatMap(type=>(device[type]||[]).map(r=>devicePendingEvent(type,r)).filter((e):e is EventRow=>Boolean(e))):events[area];
+  for(const e of list){const times=auditEventTimes(e);const changed=[...new Set([...Object.keys(e.before||{}),...Object.keys(e.after||{})])].filter(k=>e.before?.[k]!==e.after?.[k]);const diff=changed.map(k=>k+": "+show(e.before?.[k])+" → "+show(e.after?.[k])).join("; ");const vals=[date(times.deviceTime),date(times.serverTime)+" · "+times.outcome,e.action,label(e.entityType)+" · "+auditRecordName(e),e.actorEmail||"Not confirmed",diff];
+   add(e.id,e.entityType,e.action,(times.serverTime||times.deviceTime)?.slice(0,10)||"",vals,[vals[0],<>{date(times.serverTime)}<small>{times.outcome}</small></>,<span className="fa-badge">{e.action}</span>,<><b>{label(e.entityType)}</b><small>{auditRecordName(e)}</small></>,<>{e.actorEmail||"Not confirmed"}<small>{e.actorRole||"—"}</small></>,<details className="fa-details"><summary>Details</summary><div className="fa-detail-grid"><div><b>Field</b><span>Before</span><span>After</span></div>{changed.map(k=><div key={k}><b>{k}</b><span>{show(e.before?.[k])}</span><span>{show(e.after?.[k])}</span></div>)}</div><small>Device: {e.deviceId||"—"}</small></details>]);
+  }
+ }else if(view==="cashbook"){
+  columns=["Date","Currency","Method","Fee receipts","Other income","Expenses"];
+  for(const r of report.cashbook)add(r.date+r.currency+r.method,"","",r.date,[r.date,r.currency,r.method,amount(r.fees),amount(r.income),amount(r.expense)]);
+ }else{
+  columns=["Level","Record","Finding"];
+  for(const r of report.issues)add(r.recordId+r.code,r.table,r.severity,"",[r.severity,label(r.table)+" · "+r.reference,r.message],[<span className={"fa-badge "+r.severity}>{r.severity}</span>,<><b>{label(r.table)}</b><small>{r.reference}</small></>,r.message]);
+ }
+ rows=rows.filter(r=>(!table||r.table===table)&&(!action||r.action===action)&&(!from||r.when&&r.when>=from)&&(!to||r.when&&r.when<=to)&&(!query||r.values.some(v=>show(v).toLowerCase().includes(query.toLowerCase()))));
+ const reset=()=>{setTable("");setAction("");setFrom("");setTo("");setQuery("");setFeedback("");};
+ const changeMode=(m:typeof mode)=>{setMode(m);reset();};
+ const changeSource=(s:typeof source)=>{setSource(s);setChecked((s==="device"?"Device snapshot":"Server ledger")+" checked · fictional example");reset();};
+ const title=(people?area==="students"?"Student":"Teacher":"Finance")+" "+(register?"register":view==="cashbook"?"cashbook":view==="reconciliation"?"reconciliation":recordMode?"record history":"audit events");
+ return <div className="ps-audit-demo fa-workspace"><style>{auditWorkspaceStyles}</style>
+  <div className="fa-bar"><div className="fa-tabs" role="group" aria-label="Sample workspace tabs">{people?<><button className={peopleTab==="register"?"active":""} onClick={()=>{setPeopleTab("register");reset();}}>Register</button><button className={peopleTab==="audit"?"active":""} onClick={()=>{setPeopleTab("audit");reset();}}>Audit</button></>:([["reconciliation","Reconciliation"],["history","History"],["cashbook","Cashbook"]] as const).map(([k,v])=><button className={view===k?"active":""} key={k} onClick={()=>onView(k)}>{v}</button>)}</div>
+   <div className="fa-actions"><button onClick={()=>setFilter(s=>!s)} aria-expanded={filter}>Filter</button><button onClick={()=>setMore(s=>!s)} aria-expanded={more}>More ···</button></div></div>
+  {!register&&<div className="fa-bar"><div className="fa-actions">{history?([["local-records","Device records"],["server-records","Server records"],["events","Audit events"],["pending","Device changes"]] as const).map(([k,v])=><button className={mode===k?"active":""} key={k} onClick={()=>changeMode(k)}>{v}</button>):<><button className={source==="device"?"active":""} onClick={()=>changeSource("device")}>Check device</button><button className={source==="cloud"?"active":""} onClick={()=>changeSource("cloud")}>Check cloud</button></>}</div></div>}
+  {filter&&<div className="fa-panel fa-filters"><label>Search<input value={query} onChange={e=>setQuery(e.target.value)}/></label>{!register&&view!=="cashbook"&&<label>Record type<select value={table} onChange={e=>setTable(e.target.value)}><option value="">All records</option>{Object.entries(names).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>}{!register&&history&&!recordMode&&<label>Action<select value={action} onChange={e=>setAction(e.target.value)}><option value="">All actions</option>{["create","update","delete","restore","conflict","change"].map(k=><option key={k}>{k}</option>)}</select></label>}{!register&&(history||view==="cashbook")&&<><label>From<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></>}<button onClick={()=>setFilter(false)}>Apply filters</button><button onClick={reset}>Clear filters</button></div>}
+  {more&&<div className="fa-bar fa-panel"><button onClick={()=>{save("eleeveon-demo-audit.csv","\uFEFF"+safeFinanceCsv([["Fictional demonstration only"],columns,...rows.map(r=>r.values)]),"text/csv;charset=utf-8");setFeedback("Sample CSV prepared.");}}>Export CSV</button><button onClick={()=>{save("eleeveon-demo-audit.json",JSON.stringify({demonstration:true,title,source:history?mode:source,columns,rows:rows.map(r=>r.values)},null,2),"application/json");setFeedback("Sample evidence prepared.");}}>Export evidence (JSON)</button><button onClick={()=>setFeedback(printSample(title,columns,rows)?"Sample print opened.":"Allow pop-ups to print the sample.")}>Print</button></div>}
+  <div className="fa-note" aria-live="polite"><b>Interactive demonstration</b> · {register?"Fictional register":history?recordMode?"Retained record metadata, not verified historical authors or events.":mode==="pending"?"Latest pending device records; no confirmed server acceptance.":"Sample server audit events with separate device and server times.":checked}{feedback?" · "+feedback:""}</div>
+  {view==="reconciliation"&&<><div className="fa-totals">{report.totals.map(r=><article key={r.currency}><strong>{r.currency}</strong><dl><dt>Billed</dt><dd>{amount(r.billed)}</dd><dt>Recorded paid</dt><dd>{amount(r.recordedPaid)}</dd><dt>Fee receipts</dt><dd>{amount(r.receipts)}</dd><dt>Outstanding</dt><dd>{amount(r.outstanding)}</dd><dt>Other income</dt><dd>{amount(r.income)}</dd><dt>Expenses</dt><dd>{amount(r.expense)}</dd></dl></article>)}</div><div className="fa-note">{report.issueCount} finding(s) · Review only; no balances are changed.</div></>}
+  <DemoTable columns={columns} rows={rows}/>
+ </div>;
+}

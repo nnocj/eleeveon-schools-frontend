@@ -337,15 +337,25 @@
 .ps-notice-sample,.ps-exam-sheet{overflow:hidden;background:#fff;border:1px solid #d5dbe5;border-radius:5px;box-shadow:0 8px 26px #182e5320;max-width:100%;margin:auto}
 .ps-notice-sample img,.ps-exam-sheet img{display:block;width:100%;height:auto;object-fit:contain;aspect-ratio:620/877;user-select:none;-webkit-user-drag:none}
 .ps-exam-layout{margin-top:clamp(32px,5vw,68px)}
-.ps-credential-savings{margin-top:24px;padding:clamp(16px,3vw,30px);border:1px solid var(--ps-line);border-radius:16px;display:grid;gap:16px;background:var(--ps-surface,#fff)}
-.ps-credential-savings h3{font-size:1.25rem;font-weight:700;margin-bottom:6px}
-.ps-savings-fields,.ps-savings-result{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.ps-savings-fields label{display:grid;gap:5px;font-size:13px;font-weight:600}
-.ps-savings-fields input{min-width:0;width:100%;border:1px solid #c7d0de;border-radius:7px;background:var(--ps-surface,#fff);color:inherit;padding:9px;font:inherit}
-.ps-savings-result>div{display:grid;gap:3px;padding:13px;border-radius:8px;background:#edf2f8;color:#19365e}
-.ps-savings-result strong{font-size:clamp(1.1rem,3vw,1.6rem);font-weight:750}
-.ps-savings-result span{font-size:12px}
-@media(max-width:720px){.ps-finance-layout,.ps-exam-layout{grid-template-columns:minmax(0,1fr)}.ps-finance-figure{max-width:480px;margin:auto;width:100%}.ps-savings-fields{grid-template-columns:1fr}}
+/* Concrete school savings and growth opportunities; no hypothetical calculator. */
+.ps-school-value{background:var(--ps-bg);border-bottom:1px solid var(--ps-line)}
+.ps-school-value-heading{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,.84fr);align-items:end;gap:clamp(22px,4vw,56px);margin-bottom:32px}
+.ps-school-value-heading h2 span{color:var(--ps-brand)}
+.ps-school-value-heading p{font-size:16px;line-height:1.65;color:var(--ps-muted);margin:0}
+.ps-school-value-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}
+.ps-school-value-card{min-width:0;padding:clamp(18px,2vw,27px);border:1px solid var(--ps-line);border-radius:15px;background:var(--ps-surface)}
+.ps-school-value-card h3{margin:0;font-size:clamp(19px,1.7vw,23px);line-height:1.25;letter-spacing:-.025em;font-weight:700;color:var(--ps-brand);padding-bottom:16px;border-bottom:1px solid var(--ps-line)}
+.ps-school-value-list{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.ps-school-value-list li{position:relative;padding:15px 0 15px 24px;border-bottom:1px solid var(--ps-line)}
+.ps-school-value-list li:last-child{border-bottom:0;padding-bottom:0}
+.ps-school-value-list li::before{content:"✓";position:absolute;left:0;top:15px;color:var(--ps-brand);font-weight:800}
+.ps-school-value-list strong{display:block;color:var(--ps-ink);font-size:15px;font-weight:700;line-height:1.35}
+.ps-school-value-list span{display:block;color:var(--ps-muted);font-size:13px;line-height:1.55;margin-top:4px}
+.ps-school-value-note{margin:18px 0 0;color:var(--ps-muted);font-size:12px;line-height:1.6;max-width:920px}
+.ps-growth-action{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+@media(max-width:1050px){.ps-school-value-heading{grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:24px}.ps-school-value-grid{grid-template-columns:minmax(0,1fr);gap:12px}.ps-school-value-card{padding:19px}.ps-school-value-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}.ps-school-value-list li:last-child{padding-bottom:15px}}
+@media(max-width:560px){.ps-school-value-list{grid-template-columns:minmax(0,1fr);gap:0}.ps-school-value-list li:last-child{padding-bottom:0}.ps-school-value-heading{gap:12px;margin-bottom:20px}}
+@media(max-width:720px){.ps-finance-layout,.ps-exam-layout{grid-template-columns:minmax(0,1fr)}.ps-finance-figure{max-width:480px;margin:auto;width:100%}}
 
 @media(max-width:800px){.ps-nav{flex-wrap:wrap;justify-content:flex-start;column-gap:14px;row-gap:8px}}
 
@@ -385,3 +395,13 @@
  .ps-audit-caption small{display:block;max-width:none;text-align:left;margin-top:12px}
 }
 @media(max-width:760px){.ps-audit-preview picture{max-width:390px;margin-inline:auto}}
+
+/* The audit demonstration is isolated from real portals and uses the native audit styles. */
+.ps-audit-demo{--card-bg:var(--ps-surface);--text:var(--ps-ink);--muted:var(--ps-muted);--border:var(--ps-line);--primary:var(--ps-brand);background:var(--ps-stage);min-width:0;line-height:1.45}
+.ps-audit-demo.fa-workspace{padding:12px}
+.ps-audit-demo .fa-records{max-width:100%;box-sizing:border-box}
+.ps-audit-demo .fa-bar{margin-top:0}
+.ps-audit-demo .fa-records table{font-size:12px}
+.ps-audit-demo .fa-details summary{color:var(--ps-ink)}
+.ps-audit-demo .fa-totals article{min-width:0}
+@media(max-width:700px){.ps-audit-demo.fa-workspace{padding:8px}.ps-audit-demo .fa-records td small{margin-left:0}.ps-audit-demo .fa-records td:before{min-width:0;display:block}.ps-audit-demo .fa-records td[data-label="Details"]:before{display:none}}

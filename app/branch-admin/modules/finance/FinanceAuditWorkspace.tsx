@@ -12,9 +12,12 @@ import {db} from "../../../lib/db/db";
 import {FINANCE_TABLE_LABELS,RECONCILIATION_TABLES,financeReconciliation,safeFinanceCsv,type AuditRow,type Reconciliation} from "../../../lib/finance/financeAuditCore";
 
 type Scope={accountId:string;schoolId:string;branchId:string;membershipId:string};
+import {auditWorkspaceStyles} from "../../../lib/audit/auditWorkspaceStyles";
+import {recordHistoryProjection,type RecordHistoryRow} from "../../../lib/audit/recordHistory";
 import {AUDIT_AREA_LABEL,AUDIT_TABLE_LABELS,auditEventTimes,auditRecordName,devicePendingEvent,type AuditArea,type EventRow} from "../../../lib/audit/recordAudit";
 
 type History=Scope&{events:EventRow[];nextCursor:string|null};
+type RecordHistory=Scope&{records:RecordHistoryRow[];nextCursor:string|null};
 type Ledger=Scope&{report:Reconciliation|null;asOf:string;limit?:number};
 const date=(v:string|null|undefined)=>{const d=new Date(v||"");return Number.isFinite(d.getTime())?d.toLocaleString():"—";};
 const money=(v:number)=>v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -47,11 +50,13 @@ function Details({event}:{event:EventRow}){
 function FinanceAuditInner({scope,area}:{scope:Scope;area:AuditArea}){
   const people=area!=="finance",areaTitle=AUDIT_AREA_LABEL[area];
   const [tab,setTab]=useState<"reconcile"|"history"|"cashbook">(people?"history":"reconcile");
-  const [historySource,setHistorySource]=useState<"cloud"|"device">("cloud");
+  const [historySource,setHistorySource]=useState<"cloud"|"device"|"local-records"|"server-records">("local-records");
   const [source,setSource]=useState<"device"|"cloud">("device");
   const [report,setReport]=useState<Reconciliation|null>(null);
   const [asOf,setAsOf]=useState("");
   const [events,setEvents]=useState<EventRow[]>([]);
+  const [records,setRecords]=useState<RecordHistoryRow[]>([]);
+  const recordView=historySource==="local-records"||historySource==="server-records";
   const [next,setNext]=useState<string|null>(null);
   const [loaded,setLoaded]=useState(false);
   const [busy,setBusy]=useState(false), [error,setError]=useState("");
@@ -95,7 +100,7 @@ function FinanceAuditInner({scope,area}:{scope:Scope;area:AuditArea}){
     }catch(e){if(seq.current===n)setError(e instanceof Error?e.message:"Unable to check the ledger.");}finally{if(seq.current===n)setBusy(false);}
   }
   async function history(cursor?:string){
-    setHistorySource("cloud");setPage(0);if(action==="change")setAction("");
+    setHistorySource("cloud");setRecords([]);setPage(0);if(action==="change")setAction("");
     const {n,g,signal}=start();if(!cursor){setEvents([]);setLoaded(false);setNext(null);}
     try{
       const params=new URLSearchParams({membershipId:scope.membershipId,area});
@@ -106,7 +111,7 @@ function FinanceAuditInner({scope,area}:{scope:Scope;area:AuditArea}){
     }catch(e){if(seq.current===n)setError(e instanceof Error?e.message:"Unable to load history.");}finally{if(seq.current===n)setBusy(false);}
   }
   async function deviceChanges(){
-    const {n,g}=start();setHistorySource("device");if(action==="conflict")setAction("");setEvents([]);setLoaded(false);setNext(null);setPage(0);
+    const {n,g}=start();setHistorySource("device");setRecords([]);if(action==="conflict")setAction("");setEvents([]);setLoaded(false);setNext(null);setPage(0);
     try{
       // On-demand, scoped read; no polling, no sync calls, and no mutation.
       const tables=Object.keys(AUDIT_TABLE_LABELS[area]);
@@ -125,10 +130,46 @@ function FinanceAuditInner({scope,area}:{scope:Scope;area:AuditArea}){
       setEvents(rows);setLoaded(true);
     }catch(e){if(seq.current===n)setError(e instanceof Error?e.message:"Unable to inspect device changes.");}finally{if(seq.current===n)setBusy(false);}
   }
+  async function recordHistory(target:"local-records"|"server-records",cursor?:string){
+    const {n,g,signal}=start();setHistorySource(target);setAction("");setPage(0);setEvents([]);
+    if(!cursor){setRecords([]);setLoaded(false);setNext(null);}
+    try{
+      if(target==="server-records"){
+        const params=new URLSearchParams({membershipId:scope.membershipId,area});
+        for(const [k,v] of Object.entries({from,to,table,record,cursor:cursor||""}))if(v.trim())params.set(k,v.trim());
+        const result=await syncHttp<RecordHistory>("/finance/audit/records?"+params,{signal});
+        verifyCloud(result,g,n);
+        if(!Array.isArray(result.records))throw Error("Invalid record history response.");
+        setRecords(result.records);setNext(result.nextCursor);setLoaded(true);
+      }else{
+        const tables=Object.keys(AUDIT_TABLE_LABELS[area]);
+        const rows:RecordHistoryRow[]=[];
+        await db.transaction("r",tables.map(t=>db.table(t)),async()=>{
+          for(const name of tables){
+            if(table&&table!==name)continue;
+            const local=await db.table(name).where("accountId").equals(scope.accountId).toArray() as AuditRow[];
+            for(const row of local){
+              if(!scoped(row,scope)||!row.id||name==="classSubjects"&&!row.teacherId)continue;
+              if(record&&String(row.id)!==record.trim()&&row.cloudId!==record.trim())continue;
+              const r=recordHistoryProjection(name,String(row.id),row);
+              const day=r.reportedUpdatedAt?.slice(0,10)||"";
+              if((from&&(!day||day<from))||(to&&(!day||day>to)))continue;
+              rows.push(r);
+            }
+          }
+        });check(g,n);
+        rows.sort((a,b)=>(b.reportedUpdatedAt||"").localeCompare(a.reportedUpdatedAt||"")||a.key.localeCompare(b.key));
+        setRecords(rows);setLoaded(true);
+      }
+    }catch(e){if(seq.current===n)setError(e instanceof Error?e.message:"Unable to load record history.");}finally{if(seq.current===n)setBusy(false);}
+  }
+  // Opening the audit history is an explicit user action. Read existing local
+  // data once, without triggering sync, even when offline. Server reads remain on demand.
+  useEffect(()=>{if(tab==="history"&&historySource==="local-records"&&!loaded&&!busy)void recordHistory("local-records");},[tab]);
   // Never run cloud history/reconciliation in the background. No extra sync polling.
-  const switchTab=(t:typeof tab)=>{controller.current?.abort();seq.current++;setBusy(false);setError("");setTab(t);setQuery("");setTable("");setPage(0);setShowFilter(false);setShowMore(false);};
+  const switchTab=(t:typeof tab)=>{controller.current?.abort();seq.current++;setBusy(false);setError("");setTab(t);setQuery("");setTable("");setPage(0);setShowFilter(false);setShowMore(false);if(t==="history"){setHistorySource("local-records");setLoaded(false);setRecords([]);setEvents([]);setNext(null);setFrom("");setTo("");setRecord("");setAction("");}};
   // A dirty history filter invalidates any previously fetched page and cursor.
-  const historyDirty=()=>{if(tab==="history"){controller.current?.abort();seq.current++;setBusy(false);setLoaded(false);setEvents([]);setNext(null);setError("");}setPage(0);};
+  const historyDirty=()=>{if(tab==="history"){controller.current?.abort();seq.current++;setBusy(false);setLoaded(false);setEvents([]);setRecords([]);setNext(null);setError("");}setPage(0);};
   const matches=(...values:unknown[])=>!query.trim()||values.some(v=>String(v??"").toLowerCase().includes(query.trim().toLowerCase()));
   const shownEvents=events.filter(e=>{
     if(historySource==="device"){
@@ -141,8 +182,14 @@ function FinanceAuditInner({scope,area}:{scope:Scope;area:AuditArea}){
   const shownBook=(report?.cashbook||[]).filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)&&(!currency||r.currency===currency)&&matches(r.date,r.currency,r.method));
   const pageSize=50,pageRows=(tab==="cashbook"?shownBook:shownIssues).slice(page*pageSize,(page+1)*pageSize);
   const visibleEvents=historySource==="device"?shownEvents.slice(page*pageSize,(page+1)*pageSize):shownEvents;
+  const shownRecords=records.filter(r=>matches(r.recordId,r.name,r.reference,r.state,r.createdByDeviceId,r.updatedByDeviceId,r.recordDeviceId,r.linkedStudentId,r.linkedTeacherId,r.linkedClassId,r.linkedSubjectId,label(r.table)));
+  const visibleRecords=historySource==="local-records"?shownRecords.slice(page*pageSize,(page+1)*pageSize):shownRecords;
+  const recordSource=historySource==="server-records"?"Server record metadata":"Device record metadata (may be incomplete)";
+  const recordColumns=["Record type","Record","Record ID","State","Revision","Created (reported, UTC)","Last modified (reported, UTC)","Creating device","Updating device","Stored record device","First stored on server (UTC)","Stored revision timestamp (UTC; not acceptance time)","Local sync status","Student ID","Teacher ID","Class ID","Subject ID","Snapshot key"];
+  const recordRows=visibleRecords.map(r=>[label(r.table),r.name+(r.reference&&r.reference!==r.name?" · "+r.reference:""),r.recordId,r.state,r.revision,r.reportedCreatedAt,r.reportedUpdatedAt,r.createdByDeviceId,r.updatedByDeviceId,r.recordDeviceId,r.serverFirstStoredAt,r.serverRevisionTime,r.syncStatus,r.linkedStudentId,r.linkedTeacherId,r.linkedClassId,r.linkedSubjectId,r.key]);
   const filePrefix="eleeveon-"+area+"-"+tab+"-"+new Date().toISOString().slice(0,10);
   function exportCsv(){
+    if(tab==="history"&&recordView){download(filePrefix+"-records.csv","\uFEFF"+safeFinanceCsv([["Branch",scope.branchId],["Source",recordSource+" · displayed page"],["Evidence","Retained metadata only; not a complete history of edits or confirmed authors."],[],recordColumns,...recordRows]),"text/csv;charset=utf-8");setShowMore(false);return;}
     const info=[["Branch",scope.branchId],["Source",tab==="history"?(historySource==="cloud"?"Cloud audit (displayed page)":"Device pending snapshot (displayed page)"):source==="cloud"?"Cloud reconciliation":"Device snapshot"],["As of",tab==="history"?new Date().toISOString():asOf],[]];
     const rows=tab==="history"?[["Reported device time (UTC)","Server event time (UTC)","Server outcome","Action","Record type","Record ID","Authenticated submitter","Role","Device","Device-reported user ID","Device-reported membership ID","Device status","Before","After","Event ID"],...visibleEvents.map(e=>{const t=auditEventTimes(e);return [t.deviceTime,t.serverTime,t.outcome,e.action,label(e.entityType),e.entityId,e.actorEmail||e.actorUserId,e.actorRole,e.deviceId,e.metadata?.reportedLocalUserId,e.metadata?.reportedLocalMembershipId,e.metadata?.syncStatus,JSON.stringify(e.before||null),JSON.stringify(e.after||null),e.id];})]:
       tab==="cashbook"?[["Date","Currency","Method","Fee receipts","Other income","Expenses"],...shownBook.map(r=>[r.date,r.currency,r.method,r.fees,r.income,r.expense])]:
@@ -150,11 +197,18 @@ function FinanceAuditInner({scope,area}:{scope:Scope;area:AuditArea}){
     download(filePrefix+".csv","\uFEFF"+safeFinanceCsv([...info,...rows]),"text/csv;charset=utf-8");setShowMore(false);
   }
   function exportEvidence(){
+    if(tab==="history"&&recordView){download(filePrefix+"-records.json",JSON.stringify({scope,source:historySource,kind:"record-metadata",asOf:new Date().toISOString(),filters:{from,to,table,record,query},records:visibleRecords,morePages:Boolean(next)||historySource==="local-records"&&(page+1)*pageSize<shownRecords.length},null,2),"application/json");setShowMore(false);return;}
     download(filePrefix+".json",JSON.stringify({scope,source:tab==="history"?historySource:source,asOf:tab==="history"?new Date().toISOString():asOf,
       ...(tab==="history"?{filters:{from,to,table,action,record,query},events:visibleEvents.map(e=>({...e,times:auditEventTimes(e)})),morePages:Boolean(next)||historySource==="device"&&(page+1)*pageSize<shownEvents.length}:{report,filters:{from,to,table,severity,currency,query}})},null,2),"application/json");setShowMore(false);
   }
   function printAudit(){
     if(tab==="history"?!loaded:!report)return;
+    if(tab==="history"&&recordView){
+      const columns=["Record","Status / revision","Created / modified (reported)","Creating / updating device","First stored on server","Details"];
+      const rows=visibleRecords.map(r=>[label(r.table)+" · "+r.name+" · "+r.recordId,r.state+" / "+text(r.revision),date(r.reportedCreatedAt)+" / "+date(r.reportedUpdatedAt),text(r.createdByDeviceId)+" / "+text(r.updatedByDeviceId),date(r.serverFirstStoredAt),"Stored device: "+text(r.recordDeviceId)+" · stored revision time: "+date(r.serverRevisionTime)+" · sync status: "+text(r.syncStatus)]);
+      printBranchTable({title:areaTitle+" record history",subtitle:recordSource+" · displayed page · retained metadata, not confirmed historical authors or events",columns:columns.map((label,key)=>({key:String(key),label})),rows:rows.map(r=>Object.fromEntries(r.map((value,key)=>[String(key),value])))});
+      return;
+    }
     const columns=tab==="history"?["Device time (reported)","Server event time / outcome","Action","Record","Submitted by","Details"]:tab==="cashbook"?["Date","Currency","Method","Fee receipts","Other income","Expenses"]:["Level","Record","Finding"];
     const rows=tab==="history"?visibleEvents.map(e=>{const t=auditEventTimes(e);return [date(t.deviceTime),date(t.serverTime)+" · "+t.outcome,e.action,label(e.entityType)+" · "+auditRecordName(e),e.actorEmail||e.actorUserId||"Not confirmed",fieldsFor(e).map(k=>k+": "+text(e.before?.[k])+" → "+text(e.after?.[k])).join("; ")];}):tab==="cashbook"?shownBook.map(r=>[r.date,r.currency,r.method,money(r.fees),money(r.income),money(r.expense)]):shownIssues.map(i=>[i.severity,label(i.table)+" · "+i.reference+" · "+i.recordId,i.message]);
     printBranchTable({title:areaTitle+" "+(tab==="history"?"audit history":tab==="cashbook"?"cashbook":"reconciliation"),subtitle:tab==="history"?(historySource==="cloud"?"Cloud history · displayed page":"Device pending snapshot · displayed page"):(source==="cloud"?"Cloud ledger":"Device snapshot (may be incomplete)")+" · "+date(asOf),columns:columns.map((label,key)=>({key:String(key),label})),rows:rows.map(r=>Object.fromEntries(r.map((value,key)=>[String(key),value])))});
@@ -164,30 +218,43 @@ function FinanceAuditInner({scope,area}:{scope:Scope;area:AuditArea}){
 
   const ready=tab==="history"?loaded:!!report;
   return <section className="fa-workspace">
-    <style>{styles}</style>
+    <style>{auditWorkspaceStyles}</style>
     <div className="fa-bar report-no-print">
       <div className="fa-tabs" role="group" aria-label="Audit sections">
         {people?null:(["reconcile","history","cashbook"] as const).map(t=><button key={t} className={tab===t?"active":""} aria-pressed={tab===t} onClick={()=>switchTab(t)}>{t==="reconcile"?"Reconciliation":t==="history"?"History":"Cashbook"}</button>)}
       </div>
-      <div className="fa-actions">{tab==="history"?<><button className={historySource==="cloud"?"active":""} disabled={busy||independent} onClick={()=>history()}>{busy&&historySource==="cloud"?"Loading…":"Load history"}</button><button className={historySource==="device"?"active":""} disabled={busy} onClick={deviceChanges}>{busy&&historySource==="device"?"Loading…":"Device changes"}</button></>:<>
+      <div className="fa-actions">{tab==="history"?<><button className={historySource==="local-records"?"active":""} disabled={busy} onClick={()=>recordHistory("local-records")}>Device records</button>{!independent&&<><button className={historySource==="server-records"?"active":""} disabled={busy} onClick={()=>recordHistory("server-records")}>Server records</button><button className={historySource==="cloud"?"active":""} disabled={busy} onClick={()=>history()}>Audit events</button></>}<button className={historySource==="device"?"active":""} disabled={busy} onClick={deviceChanges}>Device changes</button></>:<>
         <button disabled={busy} className={source==="device"?"active":""} onClick={()=>reconcile("device")}>Check device</button>
         {!independent&&<button disabled={busy} className={source==="cloud"?"active":""} onClick={()=>reconcile("cloud")}>Check cloud</button>}</>}
       </div>
     </div>
     {showMore&&<div className="fa-bar fa-panel report-no-print"><button disabled={!ready} onClick={exportCsv}>Export CSV{tab==="history"?" (page)":""}</button><button disabled={!ready} onClick={exportEvidence}>Export evidence (JSON)</button><button disabled={!ready} onClick={printAudit}>Print</button></div>}
     {showFilter&&<div className="fa-panel fa-filters report-no-print">
-      {(tab==="history"||tab==="cashbook")&&<><label>From<input type="date" value={from} onChange={e=>{setFrom(e.target.value);historyDirty();}}/></label><label>To<input type="date" value={to} onChange={e=>{setTo(e.target.value);historyDirty();}}/></label></>}
+      {(tab==="history"||tab==="cashbook")&&<><label>{tab==="history"&&recordView?(historySource==="server-records"?"First stored from":"Last modified from"):"From"}<input type="date" value={from} onChange={e=>{setFrom(e.target.value);historyDirty();}}/></label><label>{tab==="history"&&recordView?(historySource==="server-records"?"First stored to":"Last modified to"):"To"}<input type="date" value={to} onChange={e=>{setTo(e.target.value);historyDirty();}}/></label></>}
       {tab!=="cashbook"&&<label>Record type<select value={table} onChange={e=>{setTable(e.target.value);historyDirty();}}><option value="">All records</option>{Object.entries(AUDIT_TABLE_LABELS[area]).filter(([t])=>tab==="history"||RECONCILIATION_TABLES.includes(t as typeof RECONCILIATION_TABLES[number])).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>}
-      {tab==="history"&&<><label>Action<select value={action} onChange={e=>{setAction(e.target.value);historyDirty();}}><option value="">All actions</option>{(historySource==="device"?["create","update","delete","restore","change"]:(people?["create","update","delete","restore"]:["create","update","delete","restore","conflict"])).map(a=><option key={a} value={a}>{a}</option>)}</select></label><label>Exact record ID<input value={record} onChange={e=>{setRecord(e.target.value);historyDirty();}}/></label></>}
+      {tab==="history"&&<>{!recordView&&<label>Action<select value={action} onChange={e=>{setAction(e.target.value);historyDirty();}}><option value="">All actions</option>{(historySource==="device"?["create","update","delete","restore","change"]:(people?["create","update","delete","restore"]:["create","update","delete","restore","conflict"])).map(a=><option key={a} value={a}>{a}</option>)}</select></label>}<label>Exact record ID<input value={record} onChange={e=>{setRecord(e.target.value);historyDirty();}}/></label></>}
       {tab==="reconcile"&&<label>Level<select value={severity} onChange={e=>{setSeverity(e.target.value);setPage(0);}}><option value="">All levels</option><option value="warning">Warning</option><option value="review">Review</option></select></label>}
       {tab==="cashbook"&&<label>Currency<select value={currency} onChange={e=>{setCurrency(e.target.value);setPage(0);}}><option value="">All currencies</option>{report?.totals.map(r=><option key={r.currency}>{r.currency}</option>)}</select></label>}
       <label>Search {tab==="history"?"current page":""}<input value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
-      {tab==="history"&&<button disabled={busy||historySource==="cloud"&&independent} onClick={()=>historySource==="device"?deviceChanges():history()}>Apply filters</button>}
+      {tab==="history"&&<button disabled={busy||(historySource==="cloud"||historySource==="server-records")&&independent} onClick={()=>recordView?recordHistory(historySource as "local-records"|"server-records"):historySource==="device"?deviceChanges():history()}>Apply filters</button>}
     </div>}
     {error&&<div role="alert" className="fa-state error">{error}</div>}
-    {tab==="history"?<>
-      <div className="fa-note">{historySource==="device"?"Latest locally pending, failed or conflicting revisions. Server acceptance and submitter are not confirmed.":independent?"Cloud audit history is unavailable in Independent mode. Device changes remain available.":`Server history starts with ${people?"Phase 15C":"Phase 15"}. Device timestamps are reported by the originating device; server timestamps are recorded on acceptance or rejection.`}</div>
-      {busy?<div className="fa-state">Loading audit history…</div>:!loaded?<div className="fa-state">Load history or inspect pending device changes.</div>:shownEvents.length===0?<div className="fa-state">No matching audit events.</div>:<div className="fa-records">
+    {tab==="history"?recordView?<>
+      <div className="fa-note"><b>{recordSource}</b> · Creation and modification metadata retained on existing records, including retained deletions. These dates are reported by the stored record; devices do not establish who performed past edits. {historySource==="server-records"?"First stored is the server row creation time, not the time of the latest sync.":independent?"Server timestamps are not available in a device snapshot.":"Server timestamps are not available in a device snapshot. Use Server records for stored cloud evidence."}</div>
+      {busy?<div className="fa-state">Loading record history…</div>:!loaded?<div className="fa-state">Select a record source or apply filters.</div>:!shownRecords.length?<div className="fa-state">No matching records in this {historySource==="server-records"?"server page":"device snapshot"}.{historySource==="local-records"&&!independent&&<> <button onClick={()=>recordHistory("server-records")}>Check server records</button></>}</div>:<div className="fa-records">
+        <table><thead><tr><th>Record</th><th>State / revision</th><th>Created (reported)</th><th>Last modified (reported)</th><th>First stored on server</th><th>Details</th></tr></thead><tbody>{visibleRecords.map(r=><tr key={r.key}>
+          <td data-label="Record"><b>{r.name}</b><small>{label(r.table)}{r.reference&&r.reference!==r.name?" · "+r.reference:""}</small></td>
+          <td data-label="State / revision"><span className="fa-badge">{r.state}</span><small>Revision {text(r.revision)}{r.syncStatus?" · "+r.syncStatus:""}</small></td>
+          <td data-label="Created">{date(r.reportedCreatedAt)}<small>{r.createdByDeviceId?"Device: "+r.createdByDeviceId:"Device not recorded"}</small></td>
+          <td data-label="Last modified">{date(r.reportedUpdatedAt)}<small>{r.updatedByDeviceId?"Device: "+r.updatedByDeviceId:"Device not recorded"}</small></td>
+          <td data-label="First stored">{r.serverFirstStoredAt?date(r.serverFirstStoredAt):"Not available"}</td>
+          <td data-label="Details"><details className="fa-details"><summary>Details</summary><small>Record ID: {r.recordId}</small><small>Snapshot: {r.key}</small><small>Stored device: {text(r.recordDeviceId)}</small>{r.serverRevisionTime&&<small>Stored revision time: {date(r.serverRevisionTime)} (not confirmed acceptance time)</small>}{r.linkedStudentId&&<small>Student: {r.linkedStudentId}</small>}{r.linkedTeacherId&&<small>Teacher: {r.linkedTeacherId}</small>}{r.linkedClassId&&<small>Class: {r.linkedClassId}</small>}{r.linkedSubjectId&&<small>Subject: {r.linkedSubjectId}</small>}<small>Historical author and individual edits are not confirmed by this metadata.</small></details></td>
+        </tr>)}</tbody></table></div>}
+      {historySource==="local-records"&&shownRecords.length>pageSize&&<div className="fa-bar report-no-print"><button disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous</button><small>Page {page+1}</small><button disabled={(page+1)*pageSize>=shownRecords.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>}
+      {historySource==="server-records"&&loaded&&<div className="fa-bar report-no-print"><button disabled={busy} onClick={()=>recordHistory("server-records")}>First page</button><button disabled={busy||!next} onClick={()=>next&&recordHistory("server-records",next)}>Older records</button></div>}
+    </>:<>
+      <div className="fa-note">{historySource==="device"?"Latest locally pending, failed or conflicting revisions. Server acceptance and submitter are not confirmed.":independent?"Cloud audit history is unavailable in Independent mode. Device changes remain available.":"Verified server audit events show reported device save and server acceptance or rejection times. For existing records, use Device records or Server records."}</div>
+      {busy?<div className="fa-state">Loading audit history…</div>:!loaded?<div className="fa-state">Select Audit events or inspect pending device changes.</div>:shownEvents.length===0?<div className="fa-state">No matching audit events. Existing record metadata is available under Device records or Server records.</div>:<div className="fa-records">
         <table><thead><tr><th>Device saved (reported)</th><th>Server event</th><th>Action</th><th>Record</th><th>Submitted by</th><th>Details</th></tr></thead><tbody>{visibleEvents.map(e=>{const times=auditEventTimes(e);return <tr key={e.id}>
           <td data-label="Device saved">{times.deviceTime?date(times.deviceTime):"Not recorded"}{times.clockAhead&&<small>Device clock ahead</small>}</td><td data-label="Server event">{times.serverTime?date(times.serverTime):"—"}<small>{times.outcome}</small></td><td data-label="Action"><span className="fa-badge">{e.action}</span>{e.metadata?.syncStatus!=null&&<small>{text(e.metadata.syncStatus)}</small>}</td><td data-label="Record"><b>{label(e.entityType)}</b><small>{auditRecordName(e)}</small></td>
           <td data-label="Submitted by">{e.actorEmail||e.actorUserId||"Not confirmed"}<small>{e.actorRole||"—"}</small>{e.metadata?.source==="device-pending"&&e.metadata?.reportedLocalUserId!=null&&<small>Device-reported: {text(e.metadata.reportedLocalUserId)}</small>}</td><td data-label="Details"><Details event={e}/></td>
@@ -213,11 +280,3 @@ export default function FinanceAuditWorkspace({area="finance"}:{area?:AuditArea}
   const scope={accountId:s.accountId,schoolId:s.schoolId,branchId:s.branchId,membershipId};
   return <FinanceAuditInner key={Object.values(scope).join("/")} scope={scope} area={area}/>;
 }
-const styles=`
-.fa-workspace{--fa-bg:var(--card-bg,var(--surface,#fff));--fa-text:var(--text,#182235);--fa-muted:var(--muted,#64748b);--fa-border:var(--border,#d4dae3);color:var(--fa-text);font:12px/1.45 var(--font-family,system-ui,sans-serif);padding:5px 8px 14px}
-.fa-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;margin:5px 0 8px}.fa-tabs,.fa-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.fa-workspace button,.fa-workspace select,.fa-workspace input{font:inherit;color:inherit;background:var(--fa-bg);border:1px solid var(--fa-border);border-radius:8px;padding:7px 9px;min-height:32px;max-width:100%;box-sizing:border-box}.fa-workspace button{font-weight:650;cursor:pointer}.fa-workspace button:disabled{opacity:.5;cursor:default}.fa-workspace button.active{border-color:var(--primary,var(--primary-color,#214b90));background:color-mix(in srgb,var(--fa-bg) 87%,var(--primary,var(--primary-color,#214b90)) 13%)}
-.fa-panel,.fa-records,.fa-totals article,.fa-state{background:var(--fa-bg);border:1px solid var(--fa-border);border-radius:11px;padding:9px}.fa-filters{display:flex;flex-wrap:wrap;gap:9px;align-items:end}.fa-filters label{display:grid;gap:4px;min-width:120px}.fa-note{color:var(--fa-muted);font-size:11.5px;padding:5px 3px;overflow-wrap:anywhere}.fa-note span{display:block}.fa-state{text-align:center;color:var(--fa-muted);padding:24px 8px;margin:8px 0}.fa-state.error{text-align:left;color:var(--fa-text);border-color:#c24141;padding:10px}.fa-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:9px;margin:6px 0}.fa-totals dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:7px 0 0}.fa-totals dt{color:var(--fa-muted)}.fa-totals dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
-.fa-records{padding:5px;overflow:auto}.fa-records table{width:100%;border-collapse:collapse;text-align:left}.fa-records th,.fa-records td{padding:9px 8px;vertical-align:top;border-bottom:1px solid var(--fa-border);overflow-wrap:anywhere}.fa-records th{font-size:11px;text-transform:uppercase;letter-spacing:.025em;background:color-mix(in srgb,var(--fa-bg) 84%,var(--fa-text) 16%);color:var(--fa-text)}.fa-records tr:nth-child(even){background:color-mix(in srgb,var(--fa-bg) 92%,var(--fa-text) 8%)}.fa-records small,.fa-details small{display:block;color:var(--fa-muted);margin-top:3px;overflow-wrap:anywhere}.fa-badge{border-radius:999px;padding:3px 8px;background:color-mix(in srgb,var(--fa-bg) 84%,var(--primary,var(--primary-color,#214b90)) 16%);font-weight:650;text-transform:capitalize;white-space:nowrap}.fa-badge.warning{color:var(--fa-text);background:color-mix(in srgb,var(--fa-bg) 82%,#be6138 18%)}.fa-badge.review{color:var(--fa-text);background:color-mix(in srgb,var(--fa-bg) 84%,#d5a02b 16%)}.fa-details summary{cursor:pointer;font-weight:650}.fa-detail-grid>div{display:grid;grid-template-columns:minmax(74px,1fr) minmax(80px,1fr) minmax(80px,1fr);gap:6px;padding:5px;border-bottom:1px solid var(--fa-border);font-size:11px;overflow-wrap:anywhere}.fa-detail-grid>div:first-child::before{content:none}.fa-detail-grid span{white-space:pre-wrap}
-@media(max-width:700px){.fa-workspace{padding:5px 3px}.fa-bar{align-items:flex-start}.fa-records{background:none;border:0;padding:0;overflow:visible}.fa-records thead{display:none}.fa-records table,.fa-records tbody,.fa-records tr,.fa-records td{display:block;width:100%}.fa-records tr,.fa-records tr:nth-child(even){padding:9px;margin:7px 0;background:var(--fa-bg);border:1px solid var(--fa-border);border-radius:12px;box-sizing:border-box}.fa-records td{border:0;padding:4px 2px;box-sizing:border-box}.fa-records td:before{content:attr(data-label);display:inline-block;min-width:88px;margin-right:5px;color:var(--fa-muted);font-size:10px}.fa-records td[data-label="Details"]:before{display:none}.fa-records td small{margin-left:93px}.fa-detail-grid>div{grid-template-columns:1fr 1fr}.fa-detail-grid b{grid-column:1/-1}.fa-filters label{flex:1 1 130px;min-width:0}.fa-actions button{padding:6px 7px}}
-@media print{.fa-workspace .report-no-print,.fa-actions,.fa-tabs{display:none!important}.fa-records{overflow:visible}.fa-records table{font-size:10px}.fa-records tr{break-inside:avoid}}
-`;

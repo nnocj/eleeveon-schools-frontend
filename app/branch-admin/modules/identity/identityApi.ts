@@ -1,4 +1,5 @@
 "use client";
+import {currentScanScope,scopeGuard,rememberIdentityResponse,forgetCard} from "../../../lib/identity/scan-cache";
 import { apiRequest } from "../../../lib/platformApi";
 import { isIndependentIdentity, localGetCard, localIssueCard, localRevokeCard, readLocalIdentityPolicy, saveLocalIdentityPolicy } from "../../../lib/identity/independentIdentity";
 import { readVerifiedBrowserLicense } from "../../../lib/independent/browserLicense";
@@ -25,6 +26,7 @@ export type IdentityCardResult = {
   expiresAt?: string | null;
   version?: number;
   verificationUrl?: string;
+  barcodeValue?: string;
 };
 export type IdentityTarget = {
   schoolId: string;
@@ -47,16 +49,18 @@ export const identityApi = {
   get: async (p: IdentityTarget) => {
     const license=await independentForScope(p.schoolId,p.branchId);
     if(license) return localGetCard(p);
-    return apiRequest<IdentityCardResult>(`/identity/card?subjectType=${encode(p.subjectType)}&subjectId=${encode(p.subjectId)}&schoolId=${encode(p.schoolId)}&branchId=${encode(p.branchId)}`);
+    const scope=currentScanScope(),guard=scope?scopeGuard(scope):null;
+    const result=await apiRequest<IdentityCardResult>(`/identity/card?subjectType=${encode(p.subjectType)}&subjectId=${encode(p.subjectId)}&schoolId=${encode(p.schoolId)}&branchId=${encode(p.branchId)}`);
+    guard?.();await rememberIdentityResponse(scope,p,result);return result;
   },
   issue: async (p: IdentityTarget, replace = false) => {
     const license=await independentForScope(p.schoolId,p.branchId);
     if(license) return localIssueCard(p,replace);
-    return apiRequest<IdentityCardResult>('/identity/card/issue',{method:'POST',body:JSON.stringify({...p,replace})});
+    const scope=currentScanScope(),guard=scope?scopeGuard(scope):null;const result=await apiRequest<IdentityCardResult>('/identity/card/issue',{method:'POST',body:JSON.stringify({...p,replace})});guard?.();await rememberIdentityResponse(scope,p,result);return result;
   },
   revoke: async (p: IdentityTarget) => {
     const license=await independentForScope(p.schoolId,p.branchId);
     if(license) return localRevokeCard(p);
-    return apiRequest<{status:'revoked'}>('/identity/card/revoke',{method:'POST',body:JSON.stringify(p)});
+    const scope=currentScanScope(),guard=scope?scopeGuard(scope):null;const result=await apiRequest<{status:'revoked'}>('/identity/card/revoke',{method:'POST',body:JSON.stringify(p)});guard?.();if(scope)await forgetCard(scope,p.subjectType,p.subjectId);return result;
   },
 };

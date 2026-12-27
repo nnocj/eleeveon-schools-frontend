@@ -194,7 +194,7 @@ export default function IdentityCardBatch({
       id: p.id, subjectId: p.id, subjectType, credentialType: "qr_code", status: "active",
       credentialReference: p.admissionNumber || p.staffNumber || "",
       generatedAt: millis(card.issuedAt), expiresAt: millis(card.expiresAt),
-      metadata: { qrValue: card.verificationUrl! },
+      metadata: { qrValue: card.verificationUrl!,barcodeValue:card.barcodeValue },
     } as Partial<IdentityCredential>;
     return { credential, subject };
   }), [ready, lookups, subjectType, academicYear, images]);

@@ -1,3 +1,9 @@
+import { getStoredActiveMembership } from "../auth/activeMembership";
+import { AUDIT_TABLE_LABELS } from "../audit/recordAudit";
+import { projectFeeLedger } from "../finance/feeLedgerProjection";
+import { isSettledFeePayment, paymentDeletionPlan } from "../finance/paymentDeletionPlan";
+import { portalJournalFlag } from "../independent/portalJournalWrite";
+import { FINANCE_AUDIT_TABLES } from "../finance/financeAuditCore";
 import { assertExpectedLocalRecord } from "../finance/requirementReceiptHistory";
 /**
  * app/lib/sync/syncUtils.ts
@@ -443,6 +449,25 @@ export async function findExistingLocalRecord(
   return null;
 }
 
+const financeAuditTables = new Set<string>(FINANCE_AUDIT_TABLES);
+function stampFinanceBase(tableName:string,prepared:SyncableRecord,existing?:SyncableRecord){
+  if(!prepared.branchId)return;
+  if(financeAuditTables.has(tableName)||Object.hasOwn(AUDIT_TABLE_LABELS.students,tableName)||Object.hasOwn(AUDIT_TABLE_LABELS.teachers,tableName)){
+    const member=getStoredActiveMembership();
+    const matches=member && (!member.accountId||String(member.accountId)===String(prepared.accountId)) && String(member.schoolId||"")===String(prepared.schoolId||"") && String(member.branchId||member.schoolBranchId||"")===String(prepared.branchId);
+    // This is a device-reported hint, not authentication. Server records the authenticated submitter separately.
+    let cachedId="";
+    try{const user=JSON.parse(localStorage.getItem("eleeveon_account_user")||"null");if(user?.accountId===prepared.accountId)cachedId=String(user.id||"");}catch{/* Cache unavailable; omit reported user. */}
+    prepared.auditClient={version:prepared.version,updatedAt:prepared.updatedAt,action:prepared.isDeleted?"delete":existing?.isDeleted?"restore":existing?"update":"create",
+      ...(matches?{membershipId:member.id,userId:String(member.userId||member.user?.id||cachedId||"")||undefined}:{}),
+      ...(tableName==="classSubjects"?{teacherAssignmentChanged:Boolean((existing?.teacherId||prepared.teacherId)&&(existing?.teacherId!==prepared.teacherId||existing?.isDeleted!==prepared.isDeleted))}:{})};
+  }
+  if(!financeAuditTables.has(tableName))return;
+  const base=existing?.synced===SYNC_STATUS_VALUE.SYNCED?Number(existing.version):existing?.financeBaseVersion;
+  if(!existing)prepared.financeBaseVersion=0;
+  else if(Number.isSafeInteger(base)&&base>=0)prepared.financeBaseVersion=base;
+  else delete prepared.financeBaseVersion; // Legacy unsynced changes retain compatibility.
+}
 export async function createLocal<T extends SyncableRecord>(
   tableName: SyncTableName | string,
   data: T,
@@ -452,6 +477,7 @@ export async function createLocal<T extends SyncableRecord>(
   assertLocalAccountScope(scope);
   const table = getSyncTable(tableName);
   const prepared = prepareSyncData(data);
+  stampFinanceBase(String(tableName),prepared);
   assertLocalRecordAccount(prepared, scope.accountId);
 
   /**
@@ -502,7 +528,10 @@ export async function updateLocal<T extends SyncableRecord>(tableName: SyncTable
 
   if (expected) assertExpectedLocalRecord(existing, expected);
   assertImmutableLocalIdentity(existing, patch);
+  if(financeAuditTables.has(String(tableName))&&existing.branchId&&((patch.schoolId!==undefined&&patch.schoolId!==existing.schoolId)||(patch.branchId!==undefined&&patch.branchId!==existing.branchId)))throw Error("Financial records cannot move to another school branch.");
   const prepared = prepareSyncData({ ...existing, ...patch } as T, existing);
+  stampFinanceBase(String(tableName),prepared,existing);
+  if(financeAuditTables.has(String(tableName)) && !Object.prototype.hasOwnProperty.call(patch,"auditReason")) (prepared as SyncableRecord).auditReason=undefined;
   assertLocalRecordAccount(prepared, scope.accountId);
   if (!await journalPortalWrite(String(tableName), scope.accountId, id, existing, prepared)) {
     assertLocalAccountScope(scope);
@@ -533,7 +562,7 @@ export async function updateLocal<T extends SyncableRecord>(tableName: SyncTable
   return localAccountScopeCurrent(scope) && belongsToLocalAccount(saved, scope.accountId) ? saved : undefined;
 }
 
-export async function softDeleteLocal(tableName: SyncTableName | string, id: string, expected?: Readonly<Record<string, unknown>>) {
+export async function softDeleteLocal(tableName: SyncTableName | string, id: string, expected?: Readonly<Record<string, unknown>>, auditReason?: string) {
   const scope = captureLocalAccountScope();
   await assertLocalMutationAllowed(scope.accountId, String(tableName));
   const table = getSyncTable(tableName);
@@ -544,6 +573,8 @@ export async function softDeleteLocal(tableName: SyncTableName | string, id: str
 
   if (expected) assertExpectedLocalRecord(existing, expected);
   const prepared = prepareSoftDelete(existing);
+  stampFinanceBase(String(tableName),prepared,existing);
+  if (financeAuditTables.has(String(tableName))) { prepared.auditReason=undefined; if(auditReason?.trim())prepared.auditReason=auditReason.trim().slice(0,300); }
   assertLocalRecordAccount(prepared, scope.accountId);
   if (!await journalPortalWrite(String(tableName), scope.accountId, id, existing, prepared)) {
     assertLocalAccountScope(scope);
@@ -572,6 +603,61 @@ export async function softDeleteLocal(tableName: SyncTableName | string, id: str
 
   const saved = await table.get(id);
   return localAccountScopeCurrent(scope) && belongsToLocalAccount(saved, scope.accountId) ? saved : undefined;
+}
+
+/** Receipt and invoice changes are one IndexedDB transaction. The optional
+ * independent Owner journal retains its original, separately verified write path. */
+type FeeScope={accountId:string;schoolId:string;branchId:string};
+const exactFeeScope=(r:SyncableRecord|undefined,s:FeeScope)=>!!r&&r.accountId===s.accountId&&r.schoolId===s.schoolId&&r.branchId===s.branchId;
+const sameFeeRevision=(r:SyncableRecord,expected:SyncableRecord)=>r.version===expected.version&&r.updatedAt===expected.updatedAt&&r.isDeleted===expected.isDeleted;
+function usesExperimentalJournal(accountId:string){return db.name.startsWith("EleeveonIndependentDB")&&typeof localStorage!=="undefined"&&Boolean(localStorage.getItem(portalJournalFlag(accountId)));}
+export async function recordFeePaymentAtomic(scope:FeeScope, expectedInvoice:SyncableRecord, receipt:SyncableRecord, expectedPaid:number, expectedBilled:number):Promise<boolean>{
+  if(usesExperimentalJournal(scope.accountId))return false;
+  const guard=captureLocalAccountScope();if(guard.accountId!==scope.accountId)throw Error("Workspace changed.");
+  await assertLocalMutationAllowed(scope.accountId,"studentFeePayments");await assertLocalMutationAllowed(scope.accountId,"studentFeeInvoices");
+  const invoices=getSyncTable("studentFeeInvoices"),payments=getSyncTable("studentFeePayments");
+  await db.transaction("rw",invoices,payments,async()=>{
+    assertLocalAccountScope(guard);
+    const current=await invoices.get(expectedInvoice.id);
+    if(!current||!exactFeeScope(current,scope)||!sameFeeRevision(current,expectedInvoice)||current.studentId!==receipt.studentId||receipt.invoiceId!==current.id||!exactFeeScope(receipt,scope))throw Error("Invoice changed. Reopen the payment form.");
+    const siblings=(await payments.where("invoiceId").equals(current.id).toArray()).filter((r:SyncableRecord)=>exactFeeScope(r,scope));
+    const reference=String(receipt.referenceNumber||"").trim().toLowerCase();
+    if(reference&&siblings.some((p:SyncableRecord)=>isActiveRecord(p)&&isSettledFeePayment({status:p.status})&&String(p.referenceNumber||"").trim().toLowerCase()===reference))throw Error("A settled payment already has this reference on the invoice.");
+    const ledger=projectFeeLedger(current,siblings,receipt.currencyCode);
+    const amount=Number(receipt.amount),minor=Math.round(amount*100);
+    if(ledger.state!=="ready"||ledger.paid!==expectedPaid||ledger.billed!==expectedBilled||ledger.currencyCode!==receipt.currencyCode||!Number.isSafeInteger(minor)||minor<=0||Math.abs(amount*100-minor)>0.00001||minor>Math.round(ledger.balance*100))throw Error("Invoice or payment amount changed. Reopen the payment form.");
+    const nextPaid=(Math.round(ledger.paid*100)+minor)/100,balance=Math.max(0,Math.round(ledger.billed*100)-Math.round(nextPaid*100))/100;
+    const created=prepareSyncData(receipt);stampFinanceBase("studentFeePayments",created);
+    const updated=prepareSyncData({...current,amountPaid:nextPaid,balance,status:balance===0?"paid":"part_paid",paidAt:balance===0?String(receipt.date):undefined},current);
+    delete updated.auditReason;stampFinanceBase("studentFeeInvoices",updated,current);
+    assertLocalAccountScope(guard);await payments.add(created);await invoices.put(updated);
+  });
+  if(!localAccountScopeCurrent(guard))throw Error("Workspace changed after recording payment; check history before retrying.");
+  publishLocalWrite({accountId:scope.accountId,changedTables:["studentFeePayments","studentFeeInvoices"]});scheduleLocalWriteSync("studentFeePayments");scheduleLocalWriteSync("studentFeeInvoices");
+  return true;
+}
+export async function deleteFeePaymentAtomic(scope:FeeScope,paymentId:string,reason?:string):Promise<boolean>{
+  if(usesExperimentalJournal(scope.accountId))return false;
+  const guard=captureLocalAccountScope();if(guard.accountId!==scope.accountId)throw Error("Workspace changed.");
+  await assertLocalMutationAllowed(scope.accountId,"studentFeePayments");await assertLocalMutationAllowed(scope.accountId,"studentFeeInvoices");
+  const invoices=getSyncTable("studentFeeInvoices"),payments=getSyncTable("studentFeePayments");
+  await db.transaction("rw",invoices,payments,async()=>{
+    assertLocalAccountScope(guard);
+    const payment=await payments.get(paymentId);
+    if(!payment||!exactFeeScope(payment,scope)||!isActiveRecord(payment))throw Error("Payment is no longer available.");
+    const invoice=payment.invoiceId?await invoices.get(payment.invoiceId):undefined;
+    if(invoice&&(!exactFeeScope(invoice,scope)||invoice.studentId!==payment.studentId))throw Error("Payment belongs to a different student or branch.");
+    if(invoice&&isActiveRecord(invoice)){
+      const siblings=(await payments.where("invoiceId").equals(invoice.id).toArray()).filter((r:SyncableRecord)=>exactFeeScope(r,scope));
+      const plan=paymentDeletionPlan(invoice,payment,siblings);
+      if(plan){const updated=prepareSyncData({...invoice,...plan,auditReason:reason?.slice(0,300)},invoice);stampFinanceBase("studentFeeInvoices",updated,invoice);await invoices.put(updated);}
+    }
+    const removed=prepareSoftDelete(payment);delete removed.auditReason;if(reason?.trim())removed.auditReason=reason.trim().slice(0,300);stampFinanceBase("studentFeePayments",removed,payment);
+    assertLocalAccountScope(guard);await payments.put(removed);
+  });
+  if(!localAccountScopeCurrent(guard))throw Error("Workspace changed after deleting payment; check history.");
+  publishLocalWrite({accountId:scope.accountId,changedTables:["studentFeePayments","studentFeeInvoices"]});scheduleLocalWriteSync("studentFeePayments");scheduleLocalWriteSync("studentFeeInvoices");
+  return true;
 }
 
 export async function restoreLocal(tableName: SyncTableName | string, id: string) {

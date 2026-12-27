@@ -2,6 +2,7 @@
 import React,{useState} from "react";
 import {moveSelectedQuestions,reorderSection,reorderSelectedQuestions} from "../../../lib/documents/question-bank-tools";
 import {questionCount,sectionAwardedMarks,type QuestionSet} from "../../../lib/documents/question-set";
+import {sectionLabel} from "../../../lib/documents/question-layout";
 import {richPlainText} from "../../../lib/documents/rich-document";
 type Props={value:QuestionSet;onChange:(set:QuestionSet)=>boolean;onClose:()=>void};
 export default function QuestionOrganizer({value,onChange,onClose}:Props){
@@ -24,10 +25,10 @@ export default function QuestionOrganizer({value,onChange,onClose}:Props){
    <label className="organize-destination">Move to<select value={targetValid?target:""} onChange={e=>setTarget(e.target.value)}><option value="">Choose section</option>{value.sections.map((s,i)=><option key={s.id} value={s.id}>{s.title||"Section "+(i+1)}</option>)}</select></label><button type="button" disabled={!canMove} onClick={()=>change(()=>moveSelectedQuestions(value,valid,target))}>Move selected</button></div>
   <small className="question-muted">Move selected questions together within their sections, or append them to another section. Marks and answer keys move with the questions.</small>
   {message&&<p role="status" className="question-status">{message}</p>}
-  <div className="organize-list">{value.sections.map((s,i)=><section className="organize-section" key={s.id}>
+  <div className="organize-list">{value.sections.map((s,i)=>{if(s.bodyLayout?.start!=null)n=s.bodyLayout.start-1;return <section className="organize-section" key={s.id}>
    <div className="question-toolbar"><h3>{s.title||"Section "+(i+1)} · {sectionAwardedMarks(s)} marks</h3><button type="button" aria-label={"Move section "+(i+1)+" up"} disabled={i===0} onClick={()=>change(()=>reorderSection(value,s.id,-1))}>↑</button><button type="button" aria-label={"Move section "+(i+1)+" down"} disabled={i===value.sections.length-1} onClick={()=>change(()=>reorderSection(value,s.id,1))}>↓</button><button type="button" disabled={!s.questions.length} onClick={()=>toggle(s.questions.map(q=>q.id),!s.questions.every(q=>valid.has(q.id)))}>{s.questions.length&&s.questions.every(q=>valid.has(q.id))?"Deselect section":"Select section"}</button></div>
-   {s.questions.map(q=><label key={q.id} className="organize-row"><input type="checkbox" checked={valid.has(q.id)} onChange={e=>toggle([q.id],e.target.checked)}/><span>{++n}. {richPlainText(q.prompt).trim()||"Illustration / draft question"} · {q.marks} marks</span></label>)}
+   {s.questions.map(q=><label key={q.id} className="organize-row"><input type="checkbox" checked={valid.has(q.id)} onChange={e=>toggle([q.id],e.target.checked)}/><span>{sectionLabel(++n,s.bodyLayout)} {richPlainText(q.prompt).trim()||"Illustration / draft question"} · {q.marks} marks</span></label>)}
    {!s.questions.length&&<small className="question-muted">No questions</small>}
-  </section>)}</div>
+  </section>;})}</div>
  </section>;
 }

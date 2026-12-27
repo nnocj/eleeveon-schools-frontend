@@ -637,7 +637,7 @@ function PublicHome() {
             <GridMark/><div><strong>Eleeveon Schools</strong><small>Cloud</small></div>
           </Link>
           <nav aria-label="Main navigation" className="ps-nav">
-            <a href="#growth">Why Eleeveon</a><a href="#capabilities">Academics</a><a href="#workspaces">Experience</a><a href="#pricing">Pricing</a>
+            <a href="#growth">Why Eleeveon</a><a href="#capabilities">Academics</a><a href="#finance">Finance</a><a href="#documents">Documents</a><a href="#workspaces">Experience</a><a href="#pricing">Pricing</a>
           </nav>
           <div className="ps-header-actions">
             {themeReady?<ThemeToggle theme={theme} onToggle={toggleTheme}/>:<span className="block h-10 w-10" aria-hidden="true"/>}

@@ -215,7 +215,9 @@ function FinanceLedgerModule({kind}: {kind: Kind}) {
     method,amount:sum(row=>str(row.paymentMethod)===method)
   }));
   const setField = (key: keyof FormState, value: string) => setForm(old => ({...old,[key]:value}));
+  const editingRevision=useRef<AnyRow|null>(null);
   function edit(row?:AnyRow) {
+    editingRevision.current=row?{...row}:null;
     const code = str(row?.currencyCode) || preferredCurrency;
     setNotice(null);
     setForm(row ? {
@@ -249,18 +251,29 @@ function FinanceLedgerModule({kind}: {kind: Kind}) {
         ...(income ? {source:form.source,receivedBy:form.receivedBy.trim()} :
           {expenseSourceType:form.source,paidTo:form.paidTo.trim(),approvedBy:form.approvedBy.trim()}),
       };
-      if (form.id) await updateLocal(kind as any,form.id,payload);
-      else await createLocal(kind as any,payload);
+      if (form.id) {
+        const original=editingRevision.current;
+        if(!original||idOf(original)!==form.id)throw Error("Reopen this record before editing.");
+        const changed=["amount","currencyCode","paymentMethod","date","referenceNumber","receiptNumber"].some(k=>String(original[k]??"")!==String(payload[k]??""));
+        if(changed){
+          const reason=window.prompt("Reason for changing the financial details (required):")?.trim().slice(0,300);
+          if(!reason)return;
+          payload.auditReason=reason;
+        }
+        await updateLocal(kind as any,form.id,payload,{accountId:account,schoolId:school,branchId:branch,version:original.version,updatedAt:original.updatedAt,isDeleted:original.isDeleted});
+      } else await createLocal(kind as any,payload);
       setEditorOpen(false);
       setNotice({message:`${noun} ${form.id?"updated":"saved"}.`});
       await load();
-    } catch(error) {console.error(error);setNotice({message:`Could not save ${noun.toLowerCase()}.`,error:true});}
+    } catch(error) {console.error(error);setNotice({message:error instanceof Error?error.message:`Could not save ${noun.toLowerCase()}.`,error:true});}
     finally {setBusy(false);}
   }
   async function remove(row:AnyRow) {
     const key = idOf(row);
     if (!key || !window.confirm(`Delete ${noun.toLowerCase()} ${str(row.title)||"record"}?`)) return;
-    try {await softDeleteLocal(kind as any,key);setSelectedRow(null);
+    const reason=window.prompt("Reason for deleting this financial record (required):")?.trim().slice(0,300);
+    if(!reason)return;
+    try {await softDeleteLocal(kind as any,key,{accountId:account,schoolId:school,branchId:branch,version:row.version,updatedAt:row.updatedAt},reason);setSelectedRow(null);
       setNotice({message:`${noun} deleted.`});await load();}
     catch(error) {console.error(error);setNotice({message:`Could not delete ${noun.toLowerCase()}.`,error:true});}
   }

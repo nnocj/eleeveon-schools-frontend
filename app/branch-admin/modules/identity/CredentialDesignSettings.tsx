@@ -7,6 +7,9 @@ import {
   type IdentityCredentialDesignSetting,
   type School,
 } from "../../../lib/db";
+import {DEFAULT_BARCODE_STYLE,cardBarcodeError} from "../../../lib/identity/barcode-design";
+import {DEFAULT_QR_COLORS,qrColorError} from "../../../lib/identity/credential-qr-colors";
+import ShowcaseColourPicker from "../../../components/marketing/ShowcaseColourPicker";
 import IdentityCredentialPreview from "./IdentityCredentialPreview";
 import { SyncStatus } from "../../../lib/constants/syncStatus";
 import { createLocal, updateLocal } from "../../../lib/sync/syncUtils";
@@ -92,6 +95,8 @@ function defaultDesign(
     showQrCode: true,
     qrPosition: "front_right",
     qrSize: "medium",
+    ...DEFAULT_QR_COLORS,
+    showBarcode:false, barcodeSide:"back",barcodeWidthMm:66,barcodeHeightMm:13,...DEFAULT_BARCODE_STYLE,
     showCredentialReference: true,
     showIssueDate: false,
     showExpiryDate: true,
@@ -208,6 +213,9 @@ export default function CredentialDesignSettings({
       setMessage("Account and school context are required.");
       return;
     }
+    const qrError=qrColorError(form);
+    if(qrError){setMessage(qrError);return;}
+    const barError=cardBarcodeError(form);if(barError){setMessage(barError);return;}
     setSaving(true);
     setMessage("");
     try {
@@ -478,7 +486,7 @@ export default function CredentialDesignSettings({
         </section>
 
         <section className="credential-settings-sub">
-          <h3>QR and visible elements</h3>
+          <h3>Codes and visible elements</h3>
           <div className="credential-settings-grid">
             <label>
               QR position
@@ -509,6 +517,22 @@ export default function CredentialDesignSettings({
                 <option value="large">Large</option>
               </select>
             </label>
+            <ShowcaseColourPicker key={form.id+":bg"} buttonLabel="QR background" value={form.qrBackgroundColor??DEFAULT_QR_COLORS.qrBackgroundColor} onChange={v=>update("qrBackgroundColor",v)}/>
+            <ShowcaseColourPicker key={form.id+":fg"} buttonLabel="QR modules" value={form.qrForegroundColor??DEFAULT_QR_COLORS.qrForegroundColor} onChange={v=>update("qrForegroundColor",v)}/>
+            <button type="button" onClick={()=>setForm(f=>({...f,...DEFAULT_QR_COLORS}))}>Reset QR colours</button>
+            {qrColorError(form)&&<small role="alert">{qrColorError(form)} The preview uses safe colours until corrected.</small>}
+            <label>Barcode<input type="checkbox" checked={form.showBarcode===true} onChange={e=>update("showBarcode",e.target.checked)}/></label>
+            {form.showBarcode&&<>
+             <label>Barcode side<select value={form.barcodeSide??"back"} onChange={e=>update("barcodeSide",e.target.value as "front"|"back")}><option value="back">Back</option><option value="front">Front</option></select></label>
+             <label>Barcode length (mm)<input type="number" min={60} max={78} value={form.barcodeWidthMm??66} onChange={e=>update("barcodeWidthMm",Number(e.target.value))}/></label>
+             <label>Barcode height (mm)<input type="number" min={12} max={18} value={form.barcodeHeightMm??13} onChange={e=>update("barcodeHeightMm",Number(e.target.value))}/></label>
+             <label>Barcode rotation<select value={form.barcodeRotation??0} onChange={e=>update("barcodeRotation",Number(e.target.value) as 0|90|180|270)}>{[0,90,180,270].map(n=><option key={n} value={n}>{n}°</option>)}</select></label>
+             <label>Print code number<input type="checkbox" checked={form.barcodeShowText===true} onChange={e=>update("barcodeShowText",e.target.checked)}/></label>
+             <ShowcaseColourPicker key={form.id+":barcodebg"} buttonLabel="Barcode background" value={form.barcodeBackgroundColor??DEFAULT_BARCODE_STYLE.barcodeBackgroundColor} onChange={v=>update("barcodeBackgroundColor",v)}/>
+             <ShowcaseColourPicker key={form.id+":barcodefg"} buttonLabel="Barcode bars" value={form.barcodeForegroundColor??DEFAULT_BARCODE_STYLE.barcodeForegroundColor} onChange={v=>update("barcodeForegroundColor",v)}/>
+             <button type="button" onClick={()=>setForm(f=>({...f,...DEFAULT_BARCODE_STYLE}))}>Reset barcode style</button>
+             {cardBarcodeError(form)&&<small role="alert">{cardBarcodeError(form)}</small>}
+            </>}
             <label>
               Footer
               <input

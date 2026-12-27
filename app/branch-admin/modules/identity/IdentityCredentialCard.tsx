@@ -5,6 +5,10 @@ import type {
   IdentityCredential,
   IdentityCredentialDesignSetting,
 } from "../../../lib/db/db";
+import {credentialQrColors} from "../../../lib/identity/credential-qr-colors";
+import RecordBarcode from "../../../components/identity/RecordBarcode";
+import {BARCODE_PREVIEW,recordBarcode,verificationIdentityId} from "../../../lib/identity/record-barcode";
+import {barcodeStyle,cardBarcodeError} from "../../../lib/identity/barcode-design";
 import IdentityQrCode from "./IdentityQrCode";
 
 export type IdentityCredentialCardSubject = {
@@ -135,6 +139,7 @@ export default function IdentityCredentialCard({
   const border = design.borderColor || primary;
   const qrPosition = design.qrPosition || "front_right";
   const qrSize = design.qrSize || "medium";
+  const qrColors=credentialQrColors(design);
   const schoolLogoSources = branding.schoolLogoCandidates?.length
     ? branding.schoolLogoCandidates : [branding.schoolLogoUrl];
   const branchLogoSources = branding.branchLogoCandidates?.length
@@ -148,6 +153,12 @@ export default function IdentityCredentialCard({
   ].filter(Boolean) as {key:string;sources:(string|null|undefined)[]}[];
   const showQr = design.showQrCode !== false && Boolean(qrValue(credential));
   const qrOnBack = qrPosition.startsWith("back_");
+  const metadata=(credential?.metadata||{}) as Record<string,unknown>;
+  const barcodeValue=metadata.barcodePreview===true?BARCODE_PREVIEW:typeof metadata.barcodeValue==="string"?metadata.barcodeValue:recordBarcode("identity",verificationIdentityId(String(metadata.qrValue||"")));
+  const barcodeOnSide=design.showBarcode===true&&!cardBarcodeError(design)&&!!barcodeValue&&(design.barcodeSide??"back")===side;
+  const barStyle=barcodeStyle(design),px=380/85.6;
+  const barLength=(design.barcodeWidthMm??66)*px,barHeight=(design.barcodeHeightMm??13)*px,vertical=barStyle.barcodeRotation===90||barStyle.barcodeRotation===270;
+  const barArt=barcodeOnSide?<div style={{position:"absolute",zIndex:3,width:vertical?barHeight:barLength,height:vertical?barLength:barHeight,...(vertical?{right:8,top:"50%",transform:"translateY(-50%)"}:{bottom:8,left:"50%",transform:"translateX(-50%)"})}}><RecordBarcode value={barcodeValue} style={barStyle}/></div>:null;
 
   const fieldRows = [
     visible.admissionNumber !== false && subject.admissionNumber
@@ -209,12 +220,12 @@ export default function IdentityCredentialCard({
         </div>
         <div
           style={{
-            padding: 18,
+            padding: barcodeOnSide?(vertical?`10px ${barHeight+14}px 10px 10px`:`10px 12px ${barHeight+14}px`):18,
             height: "calc(100% - 8px)",
             boxSizing: "border-box",
             display: "flex",
             flexDirection: "column",
-            gap: 12,
+            gap: barcodeOnSide?5:12,
             alignItems: "center",
             textAlign: "center",
           }}
@@ -229,7 +240,7 @@ export default function IdentityCredentialCard({
           {branding.address && design.showAddress !== false ? (
             <span style={{ fontSize: 10, color: muted }}>{branding.address}</span>
           ) : null}
-          {showQr && qrOnBack && <IdentityQrCode value={qrValue(credential)} size={qrSize} />}
+          {showQr && qrOnBack && <IdentityQrCode value={qrValue(credential)} size={qrSize} foregroundColor={qrColors.qrForegroundColor} backgroundColor={qrColors.qrBackgroundColor} />}
           {design.showCredentialReference !== false &&
           credential?.credentialReference ? (
             <code style={{ fontSize: 9, wordBreak: "break-all" }}>
@@ -246,6 +257,7 @@ export default function IdentityCredentialCard({
               "This credential remains the property of the issuing school."}
           </p>
         </div>
+        {barArt}
       </article>
     );
   }
@@ -324,7 +336,7 @@ export default function IdentityCredentialCard({
 
       <div
         style={{
-          padding: 14,
+          padding: barcodeOnSide&&vertical?`14px ${barHeight+14}px 14px 14px`:14,
           display: "grid",
           gridTemplateColumns: landscape ? "82px 1fr" : "1fr",
           gap: 12,
@@ -402,7 +414,7 @@ export default function IdentityCredentialCard({
 
       {showQr && !qrSideBack ? (
         <div style={{ position: "absolute", ...qrAbsolute }}>
-          <IdentityQrCode value={qrValue(credential)} size={qrSize} />
+          <IdentityQrCode value={qrValue(credential)} size={qrSize} foregroundColor={qrColors.qrForegroundColor} backgroundColor={qrColors.qrBackgroundColor} />
         </div>
       ) : null}
 
@@ -412,13 +424,13 @@ export default function IdentityCredentialCard({
           alt="Authorized signature" style={{display:"block",height:25,maxWidth:88,objectFit:"contain"}} />
         <span style={{borderTop:`1px solid ${muted}`}}>{design.signatureLabel || "Authorized Signature"}</span>
       </div>}
-      {design.showAddress && branding.address && <div style={{position:"absolute",bottom:24,left:12,right:12,fontSize:8,color:muted}}>{branding.address}</div>}
+      {design.showAddress && branding.address && <div style={{position:"absolute",bottom:barcodeOnSide&&!vertical?barHeight+28:24,left:12,right:12,fontSize:8,color:muted}}>{branding.address}</div>}
       <footer
         style={{
           position: "absolute",
           left: 12,
           right: 12,
-          bottom: 8,
+          bottom: barcodeOnSide&&!vertical?barHeight+12:8,
           maxWidth: showQr && !qrSideBack ? "56%" : "100%",
           fontSize: 7.5,
           color: muted,
@@ -426,6 +438,7 @@ export default function IdentityCredentialCard({
       >
         {design.footerText || (design.showMotto !== false ? branding.motto : "") || "Official school credential"}
       </footer>
+    {barArt}
     </article>
   );
 }

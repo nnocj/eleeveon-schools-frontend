@@ -1,4 +1,5 @@
 'use client';
+import {recordBarcode} from './record-barcode';
 import { db, type IdentityCredential } from '../db/db';
 import { apiRequest } from '../platformApi';
 import { readVerifiedBrowserLicense, browserInstallationId } from '../independent/browserLicense';
@@ -44,7 +45,7 @@ async function provision(target:IdentityTarget){
  return {saved,claims};
 }
 async function localRecord(t:IdentityTarget){const {claims}=await account();const rows=await db.identityCredentials.where('subjectId').equals(t.subjectId).toArray().catch(()=>db.identityCredentials.toArray());return rows.filter(x=>x.accountId===claims.accountId&&x.schoolId===t.schoolId&&x.branchId===t.branchId&&x.subjectType===t.subjectType&&x.credentialType==='qr_code'&&x.provider==='eleeveon_independent').sort((a,b)=>(b.generatedAt||0)-(a.generatedAt||0))[0]||null;}
-const cardResponse=(r:IdentityCredential|null):IdentityCardResult=>!r?{status:'not_issued'}:{status:r.status==='active'&&r.expiresAt&&r.expiresAt<Date.now()?'expired':r.status as any,issuedAt:new Date(r.generatedAt||Date.now()).toISOString(),expiresAt:r.expiresAt?new Date(r.expiresAt).toISOString():null,verificationUrl:String(r.metadata?.verificationUrl||'')};
+const cardResponse=(r:IdentityCredential|null):IdentityCardResult=>!r?{status:'not_issued'}:{status:r.status==='active'&&r.expiresAt&&r.expiresAt<Date.now()?'expired':r.status as any,issuedAt:new Date(r.generatedAt||Date.now()).toISOString(),expiresAt:r.expiresAt?new Date(r.expiresAt).toISOString():null,verificationUrl:String(r.metadata?.verificationUrl||''),barcodeValue:recordBarcode('independent',r.id)};
 export async function localGetCard(t:IdentityTarget){return cardResponse(await localRecord(t));}
 export async function localIssueCard(t:IdentityTarget,replace=false,detail?:string){
  const {claims}=await account();

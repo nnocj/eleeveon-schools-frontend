@@ -108,7 +108,7 @@ export default function IdentityCardActions({
     credentialReference: subject.admissionNumber || subject.staffNumber || "",
     generatedAt: timestamp(card?.issuedAt),
     expiresAt: timestamp(card?.expiresAt),
-    metadata: { qrValue: card?.verificationUrl || "" },
+    metadata: { qrValue: card?.verificationUrl || "",barcodeValue:card?.barcodeValue },
   } as Partial<IdentityCredential>;
   useEffect(() => {
     if (copyState === "idle" && !printStarted) return;

@@ -24,8 +24,7 @@ import { useActiveBranch } from "../context/active-branch-context";
 import { runSync } from "../lib/sync/syncEngine";
 
 // Main report-focused destinations
-import Students from "./modules/Students";
-import Teachers from "./modules/Teachers";
+import PeopleRecordsWorkspace from "./modules/PeopleRecordsWorkspace";
 import Parents from "./modules/Parents";
 import Classes from "./modules/Classes";
 import Payroll from "./modules/Payroll";
@@ -499,10 +498,10 @@ export const NAV_SECTIONS: RoleNavSection[] = [
 const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
   assessmentEntries: AssessmentEntries,
   reportsWorkspace: BranchReportsWorkspace,
-  students: Students,
+  students: () => <PeopleRecordsWorkspace area="students" />,
   classes: Classes, // Legacy/contextual route; class setup stays under Setup.
   financeWorkspace: BranchFinanceWorkspace,
-  teachers: Teachers,
+  teachers: () => <PeopleRecordsWorkspace area="teachers" />,
   setupWorkspace: BranchSetupWorkspace,
   documentsWorkspace: DocumentsWorkspace,
   certificatesWorkspace: CertificatesWorkspace,

@@ -28,3 +28,8 @@ export async function storeCertificateHistoryPage(scope:string,key:string,data:{
 export async function clearCertificateHistoryPages(scope:string){
   try{await cache().pages.where("scope").equals(scope).delete();}catch{}
 }
+
+export async function findCachedCertificate(scope:string,id:string,token?:string){
+ try{const pages=await cache().pages.where("scope").equals(scope).reverse().sortBy("cachedAt");for(const page of pages.sort((a,b)=>b.cachedAt-a.cachedAt)){const record=page.records.find(r=>id?r.id===id:token&&r.verificationUrl.endsWith("/"+token));if(record)return {record,cachedAt:page.cachedAt};}}catch{}
+ return undefined;
+}

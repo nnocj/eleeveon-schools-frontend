@@ -6,8 +6,11 @@
  * Mobile: one-row selector + contextual actions; 3x2 card menu on demand.
  * Pin cards is optional and is remembered on this device.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoleNavItem } from "../RolePortalShell";
+import {useBranchWorkspaceScope} from "../../../hooks/useBranchWorkspaceScope";
+import SchoolRecordScanner from "../../identity/scanning/SchoolRecordScanner";
+import {scanScopeKey,type ScanScope} from "../../../lib/identity/scan-cache";
 import HubUnreadBadge from "./HubUnreadBadge";
 import SchoolsBrandMark from "../../branding/SchoolsBrandMark";
 import { printVisibleBranchTable } from "./BranchTablePrint";
@@ -70,6 +73,13 @@ export default function BranchWorkspaceNavigation({
   memberName, onOpenStatus, onOpenAccount,
 }: Props) {
   const identity = navIdentity(items);
+  const workspace=useBranchWorkspaceScope();
+  const scanScope:ScanScope|null=workspace.ready&&workspace.accountId&&workspace.schoolId&&workspace.branchId&&workspace.membership?.id&&(workspace.role==="branch_admin"||workspace.role==="accountant")?{accountId:workspace.accountId,schoolId:workspace.schoolId,branchId:workspace.branchId,membershipId:String(workspace.membership.id),role:workspace.role}:null;
+  const scanKey=scanScope?scanScopeKey(scanScope):"";
+  const [moreOpen,setMoreOpen]=useState(false),[scannerKey,setScannerKey]=useState("");
+  const closeScanner=useCallback(()=>setScannerKey(""),[]);
+  useEffect(()=>{setScannerKey("");setMoreOpen(false);},[scanKey,activeKey]);
+
   const toolbar = useBranchWorkspaceToolbar();
   const registered = toolbar?.handlers[activeKey];
   const activeLabel = activeKey === HUB_KEY ? "Eleeveon Hub" : items.find((item) => item.key === activeKey)?.label || "Workspace";
@@ -134,10 +144,11 @@ export default function BranchWorkspaceNavigation({
     }
   };
 
+  useEffect(()=>{if(!moreOpen)return;const dismiss=(e:PointerEvent)=>{if(!rootRef.current?.contains(e.target as Node))setMoreOpen(false);};const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")setMoreOpen(false);};document.addEventListener("pointerdown",dismiss);document.addEventListener("keydown",escape);return()=>{document.removeEventListener("pointerdown",dismiss);document.removeEventListener("keydown",escape);};},[moreOpen]);
   const actions = (
     <div className="ba-v7-tools" role="toolbar" aria-label={`${activeLabel} actions`}>
       {ACTIONS.map(({ key, label }) => (
-        <button type="button" key={key} className="ba-v7-tool" onClick={() => execute(key)}
+        <button type="button" key={key} className="ba-v7-tool" onClick={() => key==="more"&&scanScope?setMoreOpen(v=>!v):execute(key)}
           aria-label={`${label} in ${activeLabel}`} title={`${label} in ${activeLabel}`}>
           <ActionIcon name={key} />
         </button>
@@ -222,6 +233,7 @@ export default function BranchWorkspaceNavigation({
             {cards}
           </div>
         )}
+        {moreOpen&&scanScope&&<div role="group" aria-label="More actions" style={{position:"absolute",right:12,top:"100%",zIndex:40,display:"grid",gap:5,minWidth:168,padding:6,border:"1px solid var(--border,#cad2df)",borderRadius:9,background:"var(--surface,#fff)",color:"var(--text,#172332)",boxShadow:"0 8px 22px #0002"}}><button type="button" onClick={()=>{setMoreOpen(false);execute("more");}}>Workspace options</button><button type="button" onClick={()=>{setMoreOpen(false);setScannerKey(scanKey);}}>Scan record</button></div>}
         {feedback && (
           <div className="ba-v7-feedback" role="status">
             {feedback}<button type="button" aria-label="Dismiss notice" onClick={() => setFeedback("")}>✕</button>
@@ -238,6 +250,7 @@ export default function BranchWorkspaceNavigation({
         {cards}
       </div>
     )}
+    {scanScope&&scannerKey===scanKey&&<SchoolRecordScanner key={scanKey} scope={scanScope} onClose={closeScanner}/> }
     </>
   );
 }

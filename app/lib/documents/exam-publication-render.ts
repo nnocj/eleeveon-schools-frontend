@@ -1,15 +1,18 @@
+import {recordBarcode} from "../identity/record-barcode";
+import {code128Bars} from "../identity/code128";
+import {barcodeStyle,validateBarcodeBounds} from "../identity/barcode-design";
 import {validateExamDesign,validateExamPublication,type ExamDesign,type ExamPublication,type ExamElement} from "./exam-publication-design";
 import {examPreset} from "./exam-publication-presets";
 import {cachedExamDesign} from "./exam-publication-api";
 import {questionSetMarks} from "./question-set";
 import {formatExamDate,normalizeExamColor} from "./exam-layout";
 import {validatedExamLogo} from "./exam-branding";
-import type {DocumentExportContent} from "./documentExport";
-import type {PageLayout} from "./page-layout";
+import {effectivePageLayout,type DocumentExportContent} from "./documentExport";
+import {pageDimensions,type PageLayout} from "./page-layout";
 export type ExamArtwork={data:string;width:number;height:number;fullPage:boolean;instructionText:string;text:string[]};
 const line=(label:string,value:string)=>value?label+": "+value:"";
 export function publicationFields(source:DocumentExportContent,p:ExamPublication):Record<string,string>{
- return {"School name":source.school,"School logo":p.showLogo?validatedExamLogo(source.examBranding?.logo)?.data??"":"","School motto":source.examBranding?.motto??"","School contact":source.examBranding?.contact??"","Branch name":source.branch,"Academic period":source.period,"Class":line("Class",source.className),"Subject":source.subjectName,"Paper title":source.title,"Document title":source.title,"Candidate signature":"Signature: __________________","Exam type":source.documentType,"Paper code":line("Paper code",p.paperCode||source.questionSet?.layout?.paperCode||""),"Paper number":line("Paper",p.paperNumber),"Exam date":line("Date",formatExamDate(p.date||source.questionSet?.layout?.date||"")),"Duration":line("Duration",p.duration||(source.questionSet?.durationMinutes!=null?source.questionSet.durationMinutes+" minutes":"")),"Total marks":line("Total marks",p.totalMarks||(source.questionSet?String(questionSetMarks(source.questionSet)):"")),"Candidate name":p.candidateName?"Name: ______________________________":"", "Candidate number":p.candidateNumber?(p.format==="wassce"?"Index no.: ______________":"Index / admission no.: ______________"):"", "Candidate class":p.candidateClass?(p.format==="wassce"?"Class: ____":"Class: _____________"):"","Centre number":p.centreNumber?line("Centre",p.centreNumber):p.format==="wassce"||p.format.includes("international")||p.format.includes("bece")||p.format.includes("wassce")?"Centre: __________":"","Instructions":p.instructions?"Instructions\n"+p.instructions:""};
+ return {"Document barcode":source.questionAudience==="key"?"":recordBarcode("document",source.documentId),"School name":source.school,"School logo":p.showLogo?validatedExamLogo(source.examBranding?.logo)?.data??"":"","School motto":source.examBranding?.motto??"","School contact":source.examBranding?.contact??"","Branch name":source.branch,"Academic period":source.period,"Class":line("Class",source.className),"Subject":source.subjectName,"Paper title":source.title,"Document title":source.title,"Candidate signature":"Signature: __________________","Exam type":source.documentType,"Paper code":line("Paper code",p.paperCode||source.questionSet?.layout?.paperCode||""),"Paper number":line("Paper",p.paperNumber),"Exam date":line("Date",formatExamDate(p.date||source.questionSet?.layout?.date||"")),"Duration":line("Duration",p.duration||(source.questionSet?.durationMinutes!=null?source.questionSet.durationMinutes+" minutes":"")),"Total marks":line("Total marks",p.totalMarks||(source.questionSet?String(questionSetMarks(source.questionSet)):"")),"Candidate name":p.candidateName?"Name: ______________________________":"", "Candidate number":p.candidateNumber?(p.format==="wassce"?"Index no.: ______________":"Index / admission no.: ______________"):"", "Candidate class":p.candidateClass?(p.format==="wassce"?"Class: ____":"Class: _____________"):"","Centre number":p.centreNumber?line("Centre",p.centreNumber):p.format==="wassce"||p.format.includes("international")||p.format.includes("bece")||p.format.includes("wassce")?"Centre: __________":"","Instructions":p.instructions?"Instructions\n"+p.instructions:""};
 }
 export async function resolveExamDesign(scope:string,p:ExamPublication):Promise<ExamDesign|undefined>{
  if(p.format==="original")return;
@@ -21,12 +24,26 @@ export async function resolveExamDesign(scope:string,p:ExamPublication):Promise<
 }
 export function examinerCells(e:ExamElement,source?:DocumentExportContent):string[][]{
  const fallback=e.cells??[["Section","Marks"],["A",""],["B",""],["Total",""]];
- if(e.tableMode==="manual"||!source?.questionSet)return fallback;
+ if(!e.tableMode||e.tableMode==="manual"||!source?.questionSet)return fallback;
  const set=source.questionSet;
  const names=e.tableMode==="sections"?set.sections.map((s,i)=>s.title||"Section "+(i+1)):set.sections.flatMap(s=>s.questions).map((_,i)=>String(i+1));
  // Limit dynamic grids to the allowed design size. Large papers should use a manually sized section grid.
  if(names.length>38)throw Error("This examiner grid has too many rows. Use a section-based or custom table.");
  return [fallback[0],...names.map(n=>[n,""]),["Total",""]];
+}
+/** The same cell spans and proportions drive both the designer and printable artwork. */
+export function examTableGeometry(e:ExamElement,source?:DocumentExportContent){
+ const rows=examinerCells(e,source),count=rows[0].length;
+ const columnWeights=e.columnWeights??Array(count).fill(1) as number[],rowWeights=e.tableMode==="manual"&&e.rowWeights?.length===rows.length?e.rowWeights:Array(rows.length).fill(1) as number[];
+ const offsets=(weights:number[])=>{const total=weights.reduce((a,b)=>a+b,0);let acc=0;return [0,...weights.map(v=>(acc+=v)/total)];};
+ const xs=offsets(columnWeights),ys=offsets(rowWeights);
+ const merges=e.tableMode==="manual"?e.merges??[]:[],cells=rows.flatMap((row,r)=>row.flatMap((value,c)=>{
+  const m=merges.find(v=>r>=v.row&&r<v.row+v.rows&&c>=v.column&&c<v.column+v.columns);
+  if(m&&(r!==m.row||c!==m.column))return [];
+  const rs=m?.rows??1,cs=m?.columns??1;
+  return [{row:r,column:c,rows:rs,columns:cs,value,x:xs[c],y:ys[r],w:xs[c+cs]-xs[c],h:ys[r+rs]-ys[r]}];
+ }));
+ return {cells,rows,columnWeights,rowWeights};
 }
 function dash(ctx:CanvasRenderingContext2D,style:ExamElement["strokeStyle"],width:number){
  ctx.setLineDash(style==="dotted"?[width,width*2]:style==="dashed"?[width*4,width*2]:[]);
@@ -67,18 +84,30 @@ export async function renderExamArtwork(design:ExamDesign,source:DocumentExportC
   const data=e.field==="School logo"?fields[e.field]:e.image;
   const value=e.field?fields[e.field]??"":e.text;
   if(e.field&&!value&&!data&&!(e.inputStyle&&e.inputStyle!=="none"&&e.field==="Centre number"))continue;
-  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+  const radius=Math.min(w/2,h/2,(e.cornerRadius??0)*ratio);
+  const frame=(inset=0)=>{ctx.beginPath();if(radius>0&&typeof ctx.roundRect==="function")ctx.roundRect(x+inset,y+inset,w-2*inset,h-2*inset,Math.max(0,radius-inset));else ctx.rect(x+inset,y+inset,w-2*inset,h-2*inset);};
+  ctx.save();frame();ctx.clip();
   if(e.fill){ctx.fillStyle=theme(e.fill);ctx.fillRect(x,y,w,h);}
   const stroke=(e.border??.8)*ratio*25.4/72;
   ctx.strokeStyle=theme(e.borderColor??e.color);
-  if(e.border&&e.kind!=="line"&&e.kind!=="table"&&(!e.inputStyle||e.inputStyle==="none")){ctx.lineWidth=stroke;dash(ctx,e.strokeStyle,stroke);ctx.strokeRect(x+stroke/2,y+stroke/2,w-stroke,h-stroke);if(e.strokeStyle==="double"&&w>stroke*4&&h>stroke*4){ctx.lineWidth=stroke/3;ctx.strokeRect(x+stroke*1.5,y+stroke*1.5,w-stroke*3,h-stroke*3);}ctx.setLineDash([]);}
-  if(e.kind==="line"){strokeLine(ctx,x,y+h/2,x+w,y+h/2,e.strokeStyle,Math.min(h/2,stroke));}
+  if(e.border&&e.kind!=="line"&&e.kind!=="table"&&(!e.inputStyle||e.inputStyle==="none")){ctx.lineWidth=stroke;dash(ctx,e.strokeStyle,stroke);if(w>stroke&&h>stroke){frame(stroke/2);ctx.stroke();}if(e.strokeStyle==="double"&&w>stroke*4&&h>stroke*4){ctx.lineWidth=stroke/3;frame(stroke*1.5);ctx.stroke();}ctx.setLineDash([]);}
+  if(e.field==="Document barcode"){
+   const layout=effectivePageLayout(source),geometry=pageDimensions(layout),scale=Math.min(geometry.contentMm/d.width,(d.purpose==="footer"?Math.max(3,layout.bottom-12):geometry.bodyHeightMm-8)/d.height);
+   validateBarcodeBounds(e.w*d.width*scale/100,e.h*d.height*scale/100,e);
+   const cfg=barcodeStyle(e),rot=cfg.barcodeRotation,vertical=rot===90||rot===270,ww=vertical?h:w,hh=vertical?w:h,pattern=code128Bars(value),barH=cfg.barcodeShowText?.78:.94;
+   ctx.translate(x+w/2,y+h/2);ctx.rotate(rot*Math.PI/180);ctx.translate(-ww/2,-hh/2);ctx.fillStyle=cfg.barcodeBackgroundColor;ctx.fillRect(0,0,ww,hh);ctx.fillStyle=cfg.barcodeForegroundColor;
+   for(const bar of pattern.bars){const left=Math.round(bar.x*ww/pattern.width),right=Math.round((bar.x+bar.width)*ww/pattern.width);ctx.fillRect(left,hh*.02,Math.max(1,right-left),hh*barH);}
+   if(cfg.barcodeShowText){ctx.font=Math.min(hh*.15,ww/48)+"px monospace";ctx.textBaseline="bottom";ctx.textAlign="center";ctx.fillText(value,ww/2,hh*.98);}
+  }
+  else if(e.kind==="line"){strokeLine(ctx,x,y+h/2,x+w,y+h/2,e.strokeStyle,Math.min(h/2,stroke));}
   else if(e.kind==="table"){
-   const rows=examinerCells(e,source),count=rows[0].length,weights=e.columnWeights??Array(count).fill(1),sum=weights.reduce((a,b)=>a+b,0),rh=h/rows.length;
-   if(rh<4*ratio)throw Error("The examiner table rows are too small. Enlarge the table or choose fewer rows.");
-   for(let i=0;i<rows.length;i++){let cx=x;for(let j=0;j<count;j++){const cellW=w*weights[j]/sum,cy=y+i*rh;
+   const geometry=examTableGeometry(e,source);
+   for(const cell of geometry.cells){
+    const cx=x+cell.x*w,cy=y+cell.y*h,cellW=cell.w*w,rh=cell.h*h;
+    if(rh<4*ratio)throw Error("The examiner table rows are too small. Enlarge the table or choose fewer rows.");
     ctx.strokeStyle=theme(e.borderColor??e.color);ctx.lineWidth=Math.max(1,stroke);dash(ctx,e.strokeStyle,ctx.lineWidth);ctx.strokeRect(cx+ctx.lineWidth/2,cy+ctx.lineWidth/2,cellW-ctx.lineWidth,rh-ctx.lineWidth);ctx.setLineDash([]);
-    ctx.fillStyle=theme(e.color);ctx.textBaseline="middle";ctx.textAlign="center";let size=Math.min(e.size*ratio*25.4/72,rh*.65);ctx.font=(i===0||e.bold?"bold ":"")+size+"px "+(e.font??"Arial");ctx.fillText(rows[i][j]??"",cx+cellW/2,cy+rh/2,Math.max(1,cellW-5));cx+=cellW;}}
+    ctx.fillStyle=theme(e.color);ctx.textBaseline="middle";ctx.textAlign="center";let size=Math.min(e.size*ratio*25.4/72,rh*.65);ctx.font=(cell.row===0||e.bold?"bold ":"")+size+"px "+(e.font??"Arial");ctx.fillText(cell.value,cx+cellW/2,cy+rh/2,Math.max(1,cellW-5));
+   }
   }
   else if(e.inputStyle&&e.inputStyle!=="none"){
    const label=e.inputLabel||e.field||e.text,actual=e.field==="Centre number"&&p.centreNumber?p.centreNumber:"";
@@ -103,7 +132,7 @@ export async function renderExamArtwork(design:ExamDesign,source:DocumentExportC
  }
  // Removing a field from a design must actually remove it from the paper.
  const supplementary=overflowInstructions&&fields.Instructions?[fields.Instructions]:[];
- return {data:canvas.toDataURL("image/jpeg",.94),width:cw,height:ch,fullPage:d.placement?d.placement==="cover":d.height/d.width>=.8,instructionText:supplementary.join("\n"),text:d.elements.flatMap(e=>e.kind==="table"?examinerCells(e,source).map(r=>r.join(" | ")):e.field==="School logo"||e.image||e.kind==="line"||e.kind==="shape"?[]:[e.field?fields[e.field]??"":e.text]).filter(Boolean)};
+ return {data:canvas.toDataURL("image/jpeg",.94),width:cw,height:ch,fullPage:d.placement?d.placement==="cover":d.height/d.width>=.8,instructionText:supplementary.join("\n"),text:d.elements.flatMap(e=>e.kind==="table"?examinerCells(e,source).map(r=>r.join(" | ")):e.field==="School logo"||e.field==="Document barcode"||e.image||e.kind==="line"||e.kind==="shape"?[]:[e.field?fields[e.field]??"":e.text]).filter(Boolean)};
 }
 export function artworkSize(art:ExamArtwork,layout:PageLayout,geometry:{contentMm:number;bodyHeightMm:number}){
  const w=Math.min(geometry.contentMm,(geometry.bodyHeightMm-8)*art.width/art.height);

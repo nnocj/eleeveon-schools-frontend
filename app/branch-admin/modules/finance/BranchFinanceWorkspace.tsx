@@ -2,12 +2,13 @@
 import React from "react";
 import {WorkspacePickerTrail} from "../../../components/role-portals/assessments/WorkspacePickerCards";
 import TermFeesRequirements from "./TermFeesRequirements";
+import FinanceAuditWorkspace from "./FinanceAuditWorkspace";
 import FinanceHistoricalReviewWorkspace from "./FinanceHistoricalReviewWorkspace";
 import Incomes from "../Incomes";
 import Expenses from "../Expenses";
 import {branchWorkspaceCss} from "./branchWorkspaceCss";
 type RouteProps = { navigate: (key: string) => void };
-type FinanceView = "notices" | "tracking" | "incomes" | "expenses";
+type FinanceView = "notices" | "tracking" | "incomes" | "expenses" | "audit";
 
 export default function BranchFinanceWorkspace(_props: RouteProps) {
   const [view, setView] = React.useState<FinanceView>("notices");
@@ -27,6 +28,7 @@ export default function BranchFinanceWorkspace(_props: RouteProps) {
             ["tracking", "Fee Tracking"],
             ["incomes", "Incomes"],
             ["expenses", "Expenses"],
+            ["audit", "Audit"],
           ] as const).map(([key, label]) => (
             <button
               type="button"
@@ -55,6 +57,8 @@ export default function BranchFinanceWorkspace(_props: RouteProps) {
         <Incomes />
       ) : view === "expenses" ? (
         <Expenses />
+      ) : view === "audit" ? (
+        <FinanceAuditWorkspace />
       ) : (
         <TermFeesRequirements key={view} mode={view} />
       )}

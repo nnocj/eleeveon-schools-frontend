@@ -1,5 +1,5 @@
 "use client";
-import React,{useRef,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {RibbonSlot,useAuthoringRibbon} from "./AuthoringRibbon";
 import QuestionBankPanel from "./QuestionBankPanel";
 import QuestionOrganizer from "./QuestionOrganizer";
@@ -9,6 +9,9 @@ import type {PasteMode,PasteSection} from "../../../lib/documents/question-paste
 import {appendApprovedImport,type ImportApproval} from "../../../lib/documents/question-import-review";
 import DocumentPaperCanvas,{DocumentPaperHeading,DocumentPaperFooter} from "./DocumentPaperCanvas";
 import AuthoringDialog from "./AuthoringDialog";
+import {LayoutPicker,StarterControls,SectionControls,AnswerSheetTool,QuestionSample,layoutToolCss} from "./QuestionLayoutTools";
+import {DEFAULT_SECTION,DEFAULT_ANSWER_SHEET,questionLayoutPreset,sectionLabel,sectionWidths,optionColumns,sectionFits,validateQuestionLayoutDesign,type QuestionLayoutDesign} from "../../../lib/documents/question-layout";
+import {pageDimensions,DEFAULT_PAGE_LAYOUT} from "../../../lib/documents/page-layout";
 import QuestionPromptPreview,{type PromptFocus} from "./QuestionPromptPreview";
 import RichDocumentEditor from "./RichDocumentEditor";
 import ExamLayoutEditor from "./ExamLayoutEditor";
@@ -19,16 +22,19 @@ import {QUESTION_TYPES,QUESTION_LABELS,MAX_QUESTIONS,MAX_SECTIONS,insertQuestion
 import {richPlainText} from "../../../lib/documents/rich-document";
 import {canAccessGroup,type DocumentScope,type DocumentGroup,type Relations} from "../../../lib/documents/document-model";
 
-type Props={school:string;branch:string;branding:ExamBranding;scope:DocumentScope;group:DocumentGroup;relations:Relations;currentDocumentId?:string;pageLayoutOverride?:boolean;title:string;value:QuestionSet;onTitleChange:(v:string)=>void;onChange:(v:QuestionSet)=>void;onPasteReviewChange?:(open:boolean)=>void};
+type Props={school:string;branch:string;branding:ExamBranding;scope:DocumentScope;group:DocumentGroup;relations:Relations;currentDocumentId?:string;pageLayoutOverride?:boolean;title:string;value:QuestionSet;onTitleChange:(v:string)=>void;onChange:(v:QuestionSet)=>void;onPasteReviewChange?:(open:boolean)=>void;requestStarter?:boolean;onStarterOpened?:()=>void;periodId?:string;periodLabel?:string};
 type EditField="instructions"|"sectionTitle"|"sectionInstructions"|"prompt"|"answer"|"topic"|"option"|"criterion";
 const id=()=>crypto.randomUUID();
 const summary=(q:Question)=>richPlainText(q.prompt).trim().replace(/\s+/g," ")||"Untitled question";
 const errorText=(error:unknown)=>error instanceof Error?error.message:"Unable to update questions.";
 
-export default function QuestionPaperEditor({school,branch,branding,scope,group,relations,currentDocumentId,pageLayoutOverride,title,value,onTitleChange,onChange,onPasteReviewChange}:Props){
+export default function QuestionPaperEditor({school,branch,branding,scope,group,relations,currentDocumentId,pageLayoutOverride,title,value,onTitleChange,onChange,onPasteReviewChange,requestStarter,onStarterOpened,periodId,periodLabel}:Props){
  const ribbon=useAuthoringRibbon();
  const [fieldTitleHost,setFieldTitleHost]=useState<HTMLDivElement|null>(null);
  const [pasteOpen,setPasteOpen]=useState(false);
+ const [starterOpen,setStarterOpen]=useState(false),[sectionLayoutOpen,setSectionLayoutOpen]=useState(false),[answerOpen,setAnswerOpen]=useState(false),[starter,setStarter]=useState(()=>questionLayoutPreset("bece")),[combined,setCombined]=useState(false),[essayCount,setEssayCount]=useState(5);
+ useEffect(()=>{if(requestStarter){setStarterOpen(true);onStarterOpened?.();}},[requestStarter,onStarterOpened]);
+
  const [layoutOpen,setLayoutOpen]=useState(false),[criterionIndex,setCriterionIndex]=useState(0);
  const bank=group.kind==="question_bank";
  const [sectionId,setSectionId]=useState(value.sections[0].id),[questionId,setQuestionId]=useState("");
@@ -49,7 +55,7 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
  const access=canAccessGroup(scope,group,relations);
  function commit(next:QuestionSet):boolean{
   if(!access){setMessage("This class subject is no longer available.");return false;}
-  try{const normalized=validateQuestionSet(next);setRef.current=normalized;onChange(normalized);setMessage("");return true;}
+  try{const normalized=validateQuestionSet(next);if(normalized.sections.some(s=>s.bodyLayout&&!sectionFits(pageDimensions(ribbon?.paperLayout??DEFAULT_PAGE_LAYOUT).contentMm,s.bodyLayout)))throw Error("This section is too narrow for the current paper. Choose fewer columns or change the margins.");setRef.current=normalized;onChange(normalized);setMessage("");return true;}
   catch(error){setMessage(errorText(error));return false;}
  }
  function updateSection(sectionId:string,fn:(s:QuestionSection)=>QuestionSection){
@@ -77,7 +83,7 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
   const sections=current.sections.filter(s=>s.id!==section.id);
   if(commit({...current,sections}))selectSection(sections[0].id);
  }
- function addQuestion(q=emptyQuestion(id(),newType),target=section.id,after:string|null=target===section.id?question?.id??null:null){
+ function addQuestion(q=({...emptyQuestion(id(),newType),...(newType==="multiple_choice"&&section.bodyLayout?{options:Array(section.questions.find(q=>q.type==="multiple_choice")?.options.length??4).fill("")}:{})}),target=section.id,after:string|null=target===section.id?question?.id??null:null){
   try{if(commit(insertQuestionAfter(setRef.current,target,after,q))){selectQuestion(target,q.id,true);setOutlineOpen(false);}}
 
   catch(error){setMessage(errorText(error));}
@@ -127,7 +133,7 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
   catch(error){setMessage(errorText(error));return false;}
  }
  const sharedWak={wakEnabled,onWakToggle:setWakEnabled,title,onTitleChange};
- const modalOpen=pasteOpen||reuseOpen||organizeOpen||layoutOpen||!!settingsOpen;
+ const modalOpen=pasteOpen||reuseOpen||organizeOpen||layoutOpen||!!settingsOpen||starterOpen||sectionLayoutOpen||answerOpen;
  function openReview(which:"paste"|"reuse"|"organize"){setMessage("");setPasteOpen(which==="paste");setReuseOpen(which==="reuse");setOrganizeOpen(which==="organize");onPasteReviewChange?.(true);}
  function closeReuse(){setReuseOpen(false);onPasteReviewChange?.(false);}
  function closeOrganizer(){setOrganizeOpen(false);onPasteReviewChange?.(false);}
@@ -136,9 +142,23 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
  const typePicker=<select aria-label="New question type" value={newType} onChange={e=>setNewType(e.target.value as QuestionType)}>{QUESTION_TYPES.map(t=><option key={t} value={t}>{QUESTION_LABELS[t]}</option>)}</select>;
  const quickAdd=<div className="question-add">{typePicker}<button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>addQuestion()}>+ Question</button><button type="button" disabled={!access||value.sections.length>=MAX_SECTIONS} onClick={addSection}>+ Section</button><button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>openReview("paste")}>Add many / import</button></div>;
  let paperNumber=0;
+ function insertStarter(){
+  try{const d=validateQuestionLayoutDesign(starter),current=setRef.current;const make=(design:QuestionLayoutDesign):QuestionSection=>({id:id(),title:design.heading,instructions:design.instructions,bodyLayout:design.section,questions:Array.from({length:design.count},()=>({...emptyQuestion(id(),design.questionType as QuestionType),marks:design.marks,...(design.questionType==="multiple_choice"?{options:Array(design.options).fill("")}:{})}))});
+   const next=make(d),extra=combined?[make({...questionLayoutPreset("theory"),count:essayCount,heading:"Paper 2 — Essay",instructions:"Answer the required questions."})]:[];
+   const existing=current.sections.length===1&&!current.sections[0].questions.length&&!current.sections[0].title&&!current.sections[0].instructions?[]:current.sections;
+   if(commit({...current,sections:[...existing,next,...extra],answerSheet:current.answerSheet??d.answerSheet})){setStarterOpen(false);setNewType(d.questionType as QuestionType);selectQuestion(next.id,next.questions[0].id,true);}
+  }catch(e){setMessage(errorText(e));}
+ }
+ const className=String(relations.classes.find(c=>c.id===group.classId)?.name??"");
+ const subjectName=String(relations.subjects.find(c=>c.id===group.subjectId)?.name??"");
+
 
  return <div className="question-editor">
-  <style>{css}</style>
+  <style>{css+layoutToolCss}</style>
+  {starterOpen&&<AuthoringDialog title="Question templates" onClose={()=>setStarterOpen(false)}><div className="ql-tools"><LayoutPicker scope={scope} onChoose={setStarter}/><div className="ql-form-layout"><div className="ql-tools"><StarterControls value={starter} onChange={setStarter}/><details><summary>Section layout</summary><SectionControls value={starter.section} onChange={bodyLayout=>setStarter({...starter,section:bodyLayout})}/></details>{!bank&&<label className="ql-check"><input type="checkbox" checked={combined} onChange={e=>setCombined(e.target.checked)}/>Add a separate essay section</label>}{combined&&<label>Essay questions<input type="number" min={1} max={30} value={essayCount} onChange={e=>setEssayCount(Math.max(1,Math.min(30,Math.round(Number(e.target.value)||1))))}/></label>}</div><div className="ql-preview-scroll"><QuestionSample design={starter}/></div></div><footer><button type="button" onClick={()=>setStarterOpen(false)}>Cancel</button><button type="button" className="ql-primary" disabled={!access||count+starter.count+(combined?essayCount:0)>MAX_QUESTIONS} onClick={insertStarter}>Insert {starter.count+(combined?essayCount:0)} questions</button></footer>{message&&<small role="alert">{message}</small>}</div></AuthoringDialog>}
+  {sectionLayoutOpen&&<AuthoringDialog title="Section layout" onClose={()=>setSectionLayoutOpen(false)}><div className="ql-tools"><strong>{section.title||"Current section"}</strong><SectionControls value={section.bodyLayout??DEFAULT_SECTION} onChange={bodyLayout=>updateSection(section.id,s=>({...s,bodyLayout}))}/><footer><button type="button" onClick={()=>setSectionLayoutOpen(false)}>Done</button></footer>{message&&<small role="alert">{message}</small>}</div></AuthoringDialog>}
+  {answerOpen&&<AuthoringDialog title="Objective answer sheets" onClose={()=>setAnswerOpen(false)}><AnswerSheetTool scope={scope} relations={relations} group={group} value={value} periodId={periodId} layout={value.answerSheet??DEFAULT_ANSWER_SHEET} identity={{documentId:currentDocumentId,school,branch,subject:subjectName,exam:title,period:periodLabel,logo:branding.logo?.data,paper:/^\d+$/.test(value.layout?.paperCode??"")?value.layout?.paperCode:""}} onSave={answerSheet=>commit({...setRef.current,answerSheet})} onClose={()=>setAnswerOpen(false)}/></AuthoringDialog>}
+
   {pasteOpen&&<AuthoringDialog title="Import and review questions" onClose={()=>{if(window.confirm("Close this review and discard unapplied questions?"))closePaste();}}><QuestionPastePanel destination={section.title||"Current section"} existing={value} destinationSectionId={section.id} onClose={closePaste} onApply={applyPaste}/>{message&&<div className="question-status" role="alert">{message}</div>}</AuthoringDialog>}
   {reuseOpen&&<AuthoringDialog title="Copy questions" onClose={closeReuse}><QuestionBankPanel scope={scope} group={group} relations={relations} currentDocumentId={currentDocumentId} value={value} sectionId={section.id} onClose={closeReuse} onApply={applyBank}/>{message&&<div className="question-status" role="alert">{message}</div>}</AuthoringDialog>}
   {organizeOpen&&<AuthoringDialog title="Organize paper" onClose={closeOrganizer}><QuestionOrganizer value={value} onChange={next=>{if(!commit(next))return false;const moved=next.sections.find(s=>s.questions.some(q=>q.id===questionId));if(moved)setSectionId(moved.id);return true;}} onClose={closeOrganizer}/></AuthoringDialog>}
@@ -147,13 +167,13 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
    <strong>{count} {count===1?"question":"questions"} · {questionSetMarks(value)} marks</strong>
    {!bank&&<label className="question-duration">Minutes<input type="number" min="1" max="1440" step="1" value={value.durationMinutes??""} placeholder="Optional" onChange={e=>{const v=e.target.value;commit({...setRef.current,durationMinutes:v===""?null:Number(v)});}}/></label>}
    <button type="button" className={activeField==="instructions"?"question-selected":""} onClick={()=>selectSection(section.id,"instructions")}>Instructions</button>
-   <button type="button" onClick={()=>addQuestion()} disabled={!access||count>=MAX_QUESTIONS}>+ Question</button>
+   <button type="button" onClick={()=>setStarterOpen(true)} disabled={!access||count>=MAX_QUESTIONS}>Question templates</button><button type="button" onClick={()=>addQuestion()} disabled={!access||count>=MAX_QUESTIONS}>+ Question</button>
    <button type="button" onClick={addSection} disabled={!access||value.sections.length>=MAX_SECTIONS}>+ Section</button>
    <button type="button" className={reuseOpen?"question-selected":""} aria-expanded={reuseOpen} onClick={()=>openReview("reuse")}>Copy questions</button>
    <button type="button" disabled={!access||!count} onClick={()=>openReview("organize")}>Organize</button>
    <button type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>openReview("paste")}>Import / paste questions</button>
   </div></RibbonSlot>
-  <RibbonSlot tab="layout" label="Examination template" visible={!bank}>{!bank&&<button type="button" className={layoutOpen?"question-selected":""} aria-expanded={layoutOpen} onClick={()=>setLayoutOpen(true)}>Paper template</button>}</RibbonSlot>
+  <RibbonSlot tab="content" label="Question layout"><button type="button" onClick={()=>setSectionLayoutOpen(true)}>Section layout</button>{!bank&&<button type="button" onClick={()=>setAnswerOpen(true)}>Answer sheet</button>}</RibbonSlot><RibbonSlot tab="layout" label="Examination template" visible={!bank}>{!bank&&<button type="button" className={layoutOpen?"question-selected":""} aria-expanded={layoutOpen} onClick={()=>setLayoutOpen(true)}>Paper template</button>}</RibbonSlot>
   {layoutOpen&&!bank&&<AuthoringDialog title="Paper template" onClose={()=>setLayoutOpen(false)}><ExamLayoutEditor pageLayoutOverride={pageLayoutOverride} value={value.layout??DEFAULT_EXAM_LAYOUT} onChange={layout=>commit({...setRef.current,layout})} school={school} branch={branch} branding={branding} title={title}/></AuthoringDialog>}
   <RibbonSlot tab="view" label="Question authoring"><button type="button" aria-pressed={wholePaper} onClick={()=>{setWholePaper(true);if(question)setField("prompt");else setField("instructions");}}>Whole paper</button><button type="button" aria-pressed={!wholePaper} onClick={()=>setWholePaper(false)}>Focused question</button></RibbonSlot>
   {message&&<div className="question-status" role="status">{message}</div>}
@@ -164,7 +184,7 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
     <div id="question-outline-items" className={"question-outline-items"+(outlineOpen?" is-open":"")}>
     {value.sections.map((s,i)=><section className="question-section" key={s.id}>
      <button type="button" className={"question-section-head"+(section.id===s.id?" question-selected":"")} onClick={()=>{selectSection(s.id,"sectionTitle",wholePaper);setOutlineOpen(false);}}><span>{s.title||"Section "+(i+1)}</span><small>{sectionAwardedMarks(s)} marks{!bank&&s.answerCount!=null?" · Answer "+s.answerCount:""}</small></button>
-     {s.questions.map(q=><button type="button" className={"question-row"+(question?.id===q.id?" question-selected":"")} key={q.id} onClick={()=>{selectQuestion(s.id,q.id,true);setOutlineOpen(false);}}><span className="question-number">{++number}.</span><span><strong>{summary(q)}</strong><small>{QUESTION_LABELS[q.type]} · {q.marks}{questionReadiness(q)?" · Draft":""}</small></span></button>)}
+     {(s.bodyLayout?.start!=null?(number=s.bodyLayout.start-1,null):null)}{s.questions.map(q=><button type="button" className={"question-row"+(question?.id===q.id?" question-selected":"")} key={q.id} onClick={()=>{selectQuestion(s.id,q.id,true);setOutlineOpen(false);}}><span className="question-number">{sectionLabel(++number,s.bodyLayout)}</span><span><strong>{summary(q)}</strong><small>{QUESTION_LABELS[q.type]} · {q.marks}{questionReadiness(q)?" · Draft":""}</small></span></button>)}
     </section>)}
     </div>
     {quickAdd}
@@ -184,14 +204,18 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
       {value.sections.map((s,i)=><section key={s.id} className="continuous-section" id={"paper-section-"+s.id} aria-label={s.title||"Section "+(i+1)}>
        <div className="continuous-section-heading">{section.id===s.id&&activeField==="sectionTitle"?plainField():<button type="button" className="question-paper-text section-title-text" onClick={()=>selectSection(s.id,"sectionTitle",true)}>{s.title||<span className="question-placeholder">Section {i+1}</span>}</button>}{s.answerCount!=null&&<small>Answer {s.answerCount}</small>}</div>
        <div>{section.id===s.id&&activeField==="sectionInstructions"?plainField():<button type="button" className="question-paper-text" onClick={()=>selectSection(s.id,"sectionInstructions",true)}>{s.instructions||<span className="question-placeholder">Section instructions (optional)</span>}</button>}</div>
-       {s.questions.map(q=>{const selected=question?.id===q.id;const n=++paperNumber;return <article className={"continuous-question"+(selected?" is-selected":"")} id={"question-paper-"+q.id} key={q.id}>
-        <span className="continuous-number">{n}.</span><div className="continuous-question-main">
+       {(s.bodyLayout?.start!=null?(paperNumber=s.bodyLayout.start-1,null):null)}
+       {(()=>{const cfg=s.bodyLayout;const renderQ=(q:Question)=>{const selected=question?.id===q.id;const n=++paperNumber;return <article style={s.bodyLayout?{breakInside:s.bodyLayout.keepTogether?"avoid":"auto",marginBottom:s.bodyLayout.questionGap+"pt"}:undefined} className={"continuous-question"+(selected?" is-selected":"")} id={"question-paper-"+q.id} key={q.id}>
+        <span className="continuous-number">{sectionLabel(n,s.bodyLayout)}</span><div className="continuous-question-main">
          {selected&&activeField==="prompt"?promptField(q,true):<QuestionPromptPreview value={q.prompt} onActivate={focus=>selectQuestion(s.id,q.id,focus)}/>}
-         {choicesFor(q).length>0&&<div className="continuous-choices">{choicesFor(q).map((v,j)=><div key={j} className="continuous-choice"><span>{optionLabel(j)}.</span>{q.type==="multiple_choice"?(selected&&activeField==="option"&&selectedOption===j?plainField():<button type="button" className="question-paper-text" onClick={()=>{setSectionId(s.id);setQuestionId(q.id);setOption(j);setField("option");setFocusRequest(undefined);focusPlain(v);}}>{v||<span className="question-placeholder">Option {optionLabel(j)}</span>}</button>):<span>{v}</span>}</div>)}</div>}
+         {choicesFor(q).length>0&&<div className="continuous-choices" style={s.bodyLayout?{gridTemplateColumns:`repeat(${optionColumns(s.bodyLayout,choicesFor(q).length)},minmax(0,1fr))`,gap:s.bodyLayout.choiceGap+"pt"}:undefined}>{choicesFor(q).map((v,j)=><div key={j} className="continuous-choice"><span>{optionLabel(j)}.</span>{q.type==="multiple_choice"?(selected&&activeField==="option"&&selectedOption===j?plainField():<button type="button" className="question-paper-text" onClick={()=>{setSectionId(s.id);setQuestionId(q.id);setOption(j);setField("option");setFocusRequest(undefined);focusPlain(v);}}>{v||<span className="question-placeholder">Option {optionLabel(j)}</span>}</button>):<span>{v}</span>}</div>)}</div>}
          {/* Teacher-only data intentionally never appears on the candidate writing surface. */}
-        </div><button type="button" className="continuous-marks" aria-label={"Settings for question "+n} onClick={()=>{if(!selected)selectQuestion(s.id,q.id);setSettingsOpen("question");}}>{q.marks} {q.marks===1?"mark":"marks"} ⚙</button>
-       </article>;})}
-       <button className="continuous-add" type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>addQuestion(emptyQuestion(id(),newType),s.id,null)}>+ Question</button>
+        </div><button type="button" className="continuous-marks" aria-label={"Settings for question "+n} onClick={()=>{if(!selected)selectQuestion(s.id,q.id);setSettingsOpen("question");}}>{s.bodyLayout&&!s.bodyLayout.showMarks?"⚙":q.marks+" "+(q.marks===1?"mark":"marks")+" ⚙"}</button>
+       </article>;};
+        if(cfg?.columns===2&&cfg.firstWidth!==50){const cut=Math.ceil(s.questions.length*cfg.firstWidth/100);return <div style={{display:"grid",gridTemplateColumns:sectionWidths(cfg).map(w=>w+"fr").join(" "),gap:cfg.gap+"mm",position:"relative",fontSize:cfg.fontSize+"pt"}}>{cfg.divider!=="none"&&<span aria-hidden="true" style={{position:"absolute",top:0,bottom:0,left:`calc(${cfg.firstWidth}% + ${(.5-cfg.firstWidth/100)*cfg.gap}mm)`,borderLeft:`${cfg.dividerWidth}pt ${cfg.divider} ${cfg.dividerColor}`}}/>}<div>{s.questions.slice(0,cut).map(renderQ)}</div><div>{s.questions.slice(cut).map(renderQ)}</div></div>;}
+        return <div className="continuous-section-questions" style={cfg?{columnCount:cfg.columns,columnGap:cfg.gap+"mm",columnRule:cfg.divider==="none"?"none":cfg.dividerWidth+"pt "+cfg.divider+" "+cfg.dividerColor,fontSize:cfg.fontSize+"pt"}:undefined}>{s.questions.map(renderQ)}</div>;
+       })()}
+       <button className="continuous-add" type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>addQuestion({...emptyQuestion(id(),newType),...(newType==="multiple_choice"&&s.bodyLayout?{options:Array(s.questions.find(q=>q.type==="multiple_choice")?.options.length??4).fill("")}:{})},s.id,null)}>+ Question</button>
       </section>)}
       <button className="continuous-add" type="button" disabled={!access||value.sections.length>=MAX_SECTIONS} onClick={addSection}>+ Section</button>
      <DocumentPaperFooter/></div></DocumentPaperCanvas>

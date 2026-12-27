@@ -1,3 +1,4 @@
+import {validateSectionLayout,sectionWidths} from "./question-layout";
 import {pageDimensions,pageNumberText,type PageLayout} from "./page-layout";
 import type {ExamArtwork} from "./exam-publication-render";
 import {CSS_PX_PER_MM} from "./paper-view";
@@ -46,9 +47,10 @@ function flowTokens(source:HTMLElement):PageToken<Item>[]{
  for(const child of Array.from(source.children) as HTMLElement[]){
   if(child.matches(".document-watermark,.preview-running"))continue;
   if(child.classList.contains("document-flow")){
-   tokens.push({kind:"section",columns:Number(child.style.columnCount) as 1|2|3,nextPage:child.classList.contains("document-page-start")});
+   tokens.push({kind:"section",columns:Number(child.style.columnCount) as 1|2|3,nextPage:child.classList.contains("document-page-start"),layout:child.dataset.sectionLayout?validateSectionLayout(JSON.parse(child.dataset.sectionLayout)):undefined});
    for(const el of Array.from(child.children) as HTMLElement[]){
     if(el.classList.contains("exam-group")){
+     if(el.dataset.keepTogether==="true"&&!el.querySelector(".document-column-break")){push(el);continue;}
      const items=Array.from(el.children) as HTMLElement[];
      items.forEach((n,i)=>push(n,i===items.length-1?5*96/72:0,/^H[234]$/.test(n.tagName)||el.classList.contains("question")&&i===0&&items.length>1));
     }else push(el,0,/^H[234]$/.test(el.tagName));
@@ -86,7 +88,7 @@ export const PAGINATED_PRINT_CSS=`
 `;
 /** One measurement and page tree serves both screen and print. If content
  * cannot be split without loss, throw and leave the native-print source intact. */
-export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningHeader:string,footerArt?:ExamArtwork):Result{
+export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningHeader:string,footerArt?:ExamArtwork,hasCover=false):Result{
  const doc=source.ownerDocument,win=doc.defaultView;if(!win)throw Error("Preview window is unavailable.");
  const g=pageDimensions(layout),px=CSS_PX_PER_MM,width=g.contentMm*px,height=g.bodyHeightMm*px-PAGE_MEASURE_SAFETY;
  const measureRoot=doc.createElement("main");measureRoot.className=source.className+" pagination-measure";measureRoot.setAttribute("aria-hidden","true");
@@ -104,6 +106,17 @@ export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningH
  }
  function split(item:Item,w:number,available:number):[Item,Item]|null{
   const node=item.node;
+  if(node.classList.contains("exam-group")&&node.dataset.keepTogether==="true"){
+   if(measure(item,w)<=height)return null;
+   const children=Array.from(node.children);
+   for(let i=children.length-1;i>=1;i--){
+    const a=node.cloneNode(false) as HTMLElement,b=node.cloneNode(false) as HTMLElement;
+    children.slice(0,i).forEach(c=>a.append(c.cloneNode(true)));children.slice(i).forEach(c=>b.append(c.cloneNode(true)));
+    const left={node:a,after:0},right={node:b,after:item.after};
+    if(measure(left,w)<=available)return [left,right];
+   }
+   return null;
+  }
   if(isText(node)){
    const marker=node.querySelector("[data-print-list-marker]"),text=(node.textContent??"").slice(marker?.textContent?.length??0),offsets=bounds(text);
    if(offsets.length<3)return null;
@@ -154,10 +167,13 @@ export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningH
    p.bands.forEach(b=>{
     if(!b.cells.some(c=>c.items.length))return;
     const band=doc.createElement("div");band.className="page-band";band.style.setProperty("--page-columns",String(b.columns));
+    if(b.layout){band.style.columnGap=b.layout.gap+"mm";band.style.gridTemplateColumns=sectionWidths(b.layout).map(v=>v+"fr").join(" ");band.style.position="relative";
+     if(b.layout.divider!=="none"&&b.columns>1){let cumulative=0;const widths=sectionWidths(b.layout);widths.slice(0,-1).forEach((v,i)=>{cumulative+=v;const line=doc.createElement("span");line.setAttribute("aria-hidden","true");line.style.cssText="position:absolute;top:0;bottom:0;border-left:"+b.layout!.dividerWidth+"pt "+b.layout!.divider+" "+b.layout!.dividerColor+";pointer-events:none;left:calc("+cumulative+"% + "+((i+.5)-(b.columns-1)*cumulative/100)*b.layout!.gap+"mm);";band.append(line);});}}
+
     b.cells.forEach(c=>{const cell=doc.createElement("div");cell.className="page-cell";c.items.forEach(item=>cell.append(wrap(item)));band.append(cell);});content.append(band);
    });
    sheet.append(content);
-   const number=pageNumberText(layout,index,plan.length);
+   const number=pageNumberText(layout,index,plan.length,hasCover);
    running(sheet,[layout.footerText,number].filter(Boolean).join(" · "),"bottom");
    shell.append(sheet);host.append(shell);pages.push(sheet);wrappers.push(shell);
   });

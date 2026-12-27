@@ -64,7 +64,7 @@ export default function IdentityQrCode({
         size={resolvedSize}
         fgColor={foregroundColor}
         bgColor={backgroundColor}
-        includeMargin={includeMargin}
+        marginSize={includeMargin?4:0}
         level="M"
       />
     </div>

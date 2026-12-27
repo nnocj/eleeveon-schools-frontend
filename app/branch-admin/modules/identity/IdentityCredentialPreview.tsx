@@ -1,5 +1,6 @@
 "use client";
 
+import {recordBarcode,verificationIdentityId} from "../../../lib/identity/record-barcode";
 import React from "react";
 import AcademicDesignPreview from "../../../components/templates/AcademicDesignPreview";
 import type { IdentityCredential, IdentityCredentialDesignSetting } from "../../../lib/db/db";
@@ -36,7 +37,7 @@ export default function IdentityCredentialPreview({
     credentialType: "qr_code",
     status: "active", generatedAt: Date.now(),
     expiresAt: Date.now() + 365 * 24 * 60 * 60 * 1000,
-    metadata: { qrValue: "eleeveon://credential/ELV-STD-2026-014" },
+    metadata: { qrValue: "eleeveon://credential/ELV-STD-2026-014", barcodePreview:true },
   };
   const dual = design.sides === "front_and_back";
   const metadata = (credential?.metadata || {}) as Record<string, unknown>;
@@ -53,5 +54,5 @@ export default function IdentityCredentialPreview({
     </div>
   );
   if (!kind || !credential || !subject) return original;
-  return <AcademicDesignPreview kind={kind} data={{fields:{'Recipient name':subject.fullName ?? undefined,'Admission number':subject.admissionNumber ?? undefined,'Staff number':subject.staffNumber ?? undefined,'Class':subject.className ?? undefined,'School name':branding.schoolName,'Branch name':branding.branchName ?? undefined,'Credential reference':credential.credentialReference ?? undefined,'Credential QR':qr},images:{'Student photo':subject.photoUrl ?? undefined,'School logo':branding.schoolLogoUrl ?? undefined},rows:[]}}>{original}</AcademicDesignPreview>;
+  return <AcademicDesignPreview kind={kind} data={{fields:{'Recipient name':subject.fullName ?? undefined,'Admission number':subject.admissionNumber ?? undefined,'Staff number':subject.staffNumber ?? undefined,'Class':subject.className ?? undefined,'School name':branding.schoolName,'Branch name':branding.branchName ?? undefined,'Credential reference':credential.credentialReference ?? undefined,'Credential QR':qr,'Credential barcode':typeof metadata.barcodeValue==='string'?metadata.barcodeValue:recordBarcode('identity',verificationIdentityId(qr))},images:{'Student photo':subject.photoUrl ?? undefined,'School logo':branding.schoolLogoUrl ?? undefined},rows:[]}}>{original}</AcademicDesignPreview>;
 }

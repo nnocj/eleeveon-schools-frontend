@@ -12,6 +12,7 @@
  * collect payments or update financial records.
  */
 
+import {recordBarcode} from "../../../lib/identity/record-barcode";
 import React from "react";
 import AcademicDesignPreview from "../../../components/templates/AcademicDesignPreview";
 import type { FeeStructureItem } from "../../../lib/db/db";
@@ -47,6 +48,8 @@ export type TermNoticePrintTemplateProps = {
 
   className: string;
   studentName?: string;
+  studentId?: string;
+  nextInvoiceId?: string;
   admissionNumber?: string;
 
   // Retained for compatibility; current-term line items are not printed.
@@ -581,5 +584,5 @@ export default function TermNoticePrintTemplate(props: TermNoticePrintTemplatePr
  const original = <OriginalTermNotice {...props}/>;
  if (!props.studentName) return original;
  const money = (amount: number | undefined, currency?: string) => amount === undefined || !Number.isFinite(amount) ? undefined : formatFinanceMoney(amount, currency || "GHS");
- return <AcademicDesignPreview kind="Fee notice" data={{fields:{'Recipient name':props.studentName,'Admission number':props.admissionNumber,'School name':props.schoolName,'Branch name':props.branchName,'School address':props.schoolAddress,'School phone':props.schoolPhone,'School motto':props.schoolMotto,'Class':props.className,'Current period':props.academicPeriod,'Next period':props.nextAcademicPeriod,'Current balance':props.currentBalanceReason ? undefined : money(props.studentBalance,props.currencyCode),'Next balance':props.nextReviewReason ? undefined : money(props.nextInvoiceBalance,props.nextCurrencyCode),'Next invoice':props.nextInvoiceNumber,'Due date':props.nextDueDate,'Instructions':props.nextNotice,'Date':props.issuedOn},images:{'School logo':props.schoolLogo},rows:props.nextReviewReason?[]:(props.nextFees || []).map(item=>({name:item.name,amount:money(item.amount,props.nextCurrencyCode)}))}}>{original}</AcademicDesignPreview>;
+ return <AcademicDesignPreview kind="Fee notice" data={{fields:{'Recipient name':props.studentName,'Admission number':props.admissionNumber,'Student barcode':recordBarcode('student',props.studentId),'Invoice barcode':recordBarcode('invoice',props.nextInvoiceId),'School name':props.schoolName,'Branch name':props.branchName,'School address':props.schoolAddress,'School phone':props.schoolPhone,'School motto':props.schoolMotto,'Class':props.className,'Current period':props.academicPeriod,'Next period':props.nextAcademicPeriod,'Current balance':props.currentBalanceReason ? undefined : money(props.studentBalance,props.currencyCode),'Next balance':props.nextReviewReason ? undefined : money(props.nextInvoiceBalance,props.nextCurrencyCode),'Next invoice':props.nextInvoiceNumber,'Due date':props.nextDueDate,'Instructions':props.nextNotice,'Date':props.issuedOn},images:{'School logo':props.schoolLogo},rows:props.nextReviewReason?[]:(props.nextFees || []).map(item=>({name:item.name,amount:money(item.amount,props.nextCurrencyCode)}))}}>{original}</AcademicDesignPreview>;
 }

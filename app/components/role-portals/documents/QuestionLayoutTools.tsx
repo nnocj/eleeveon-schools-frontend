@@ -1,0 +1,132 @@
+"use client";
+import React,{useEffect,useRef,useState} from "react";
+import {createRoot} from "react-dom/client";
+import {flushSync} from "react-dom";
+import {ANSWER_SHAPES,bodyPresets,DEFAULT_SECTION,DEFAULT_ANSWER_SHEET,questionLayoutPreset,validateQuestionLayoutDesign,sectionWidths,optionColumns,type SectionLayout,type AnswerSheetLayout,type QuestionLayoutDesign} from "../../../lib/documents/question-layout";
+import {questionLayoutApi,readLayoutCache,saveLayoutCache,type LayoutScope,type LayoutMeta} from "../../../lib/documents/question-layout-api";
+import {answerSheetPages,sampleRows,answerRows,type AnswerIdentity,type AnswerPerson,type AnswerRow} from "../../../lib/documents/answer-sheet";
+import AnswerSheetPage from "./AnswerSheetPage";
+import {db} from "../../../lib/db/db";
+import {canAccessGroup,live,sameTenant,type DocumentGroup,type DocumentScope,type Relations} from "../../../lib/documents/document-model";
+import type {QuestionSet} from "../../../lib/documents/question-set";
+import {getSessionGeneration,isSessionGenerationCurrent} from "../../../lib/auth/sessionGeneration";
+
+export const layoutToolCss=`
+.ql-tools{display:grid;gap:9px;min-width:0;color:inherit}.ql-tools button,.ql-tools input,.ql-tools select,.ql-tools textarea{font:inherit;color:inherit;background:var(--surface,#fff);border:1px solid var(--border,#cbd5e1);border-radius:5px;padding:7px;min-height:32px;box-sizing:border-box}.ql-tools button{cursor:pointer}.ql-tools button:disabled{opacity:.5;cursor:default}.ql-tools button.ql-primary{background:var(--primary-color,#285b9d);color:white;font-weight:700}.ql-tools label{display:grid;gap:4px;font-size:12px;min-width:0}.ql-tools :is(input,select,textarea){width:100%;min-width:0}.ql-tools .ql-check{display:flex;align-items:center;gap:5px}.ql-tools input[type=checkbox]{width:16px;min-height:16px}.ql-tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;align-items:end}.ql-tool-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.ql-tools footer{display:flex;gap:7px;justify-content:flex-end;flex-wrap:wrap}.ql-preview-scroll{background:var(--surface-secondary,#e9edf1);padding:8px;overflow:auto;min-width:0}.ql-preview-scroll .answer-sheet-page{width:100%;max-width:794px;height:auto;margin:0 auto;border:1px solid #c6ccd3;box-shadow:0 2px 9px #0002}.ql-form-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px;align-items:start}.ql-form-layout details{border:1px solid var(--border,#d4dae3);border-radius:7px;padding:8px}.ql-form-layout summary{cursor:pointer;font-weight:650;margin-bottom:6px}.ql-roster{max-height:190px;overflow:auto;display:grid;gap:3px}.ql-roster .ql-check input:not([type=checkbox]){width:95px}.ql-roster .ql-check span{flex:1}.ql-message{font-size:12px;overflow-wrap:anywhere}.ql-paper-sample{background:white;color:#17202b;padding:14px;max-width:720px;width:100%;box-sizing:border-box;border:1px solid #cbd5e1;margin:auto;font-family:Arial,sans-serif}.ql-paper-sample h3,.ql-paper-sample p{margin:0 0 8px}.ql-paper-sample article{break-inside:avoid;overflow-wrap:anywhere}.ql-paper-sample b{display:block;margin-bottom:2px}.ql-studio{min-height:70vh}.ql-studio-header{display:flex;align-items:center;justify-content:space-between;gap:8px}.ql-studio-header strong{flex:1}.ql-tab-row{display:flex;overflow:auto;white-space:nowrap;gap:4px}.ql-tab-row button[aria-pressed=true]{border-color:var(--primary-color,#285b9d);font-weight:bold}.ql-studio .ql-form-layout{grid-template-columns:minmax(210px,1fr) minmax(0,2fr)}@media(max-width:720px){.ql-form-layout,.ql-studio .ql-form-layout{grid-template-columns:1fr}.ql-tools :is(input,select,textarea){font-size:16px}.ql-studio-header{flex-wrap:wrap}}
+`;
+const Num=({label,value,min,max,step=1,change}:{label:string;value:number;min:number;max:number;step?:number;change:(v:number)=>void})=><label>{label}<input type="number" min={min} max={max} step={step} value={value} onChange={e=>{if(e.target.value!==""&&Number.isFinite(Number(e.target.value)))change(Math.max(min,Math.min(max,Number(e.target.value))));}}/></label>;
+const Check=({label,value,change}:{label:string;value:boolean;change:(v:boolean)=>void})=><label className="ql-check"><input type="checkbox" checked={value} onChange={e=>change(e.target.checked)}/>{label}</label>;
+const Color=({label,value,change}:{label:string;value:string;change:(v:string)=>void})=><label>{label}<input type="color" value={value} onChange={e=>change(e.target.value)}/></label>;
+export function SectionControls({value:v,onChange}:{value:SectionLayout;onChange:(v:SectionLayout)=>void}){
+ const put=<K extends keyof SectionLayout>(key:K,val:SectionLayout[K])=>onChange({...v,[key]:val});
+ return <div className="ql-tools"><div className="ql-tool-grid">
+ <label>Columns<select aria-label="Columns" value={v.columns} onChange={e=>put("columns",Number(e.target.value) as SectionLayout["columns"])}>{[1,2,3].map(n=><option key={n}>{n}</option>)}</select></label>
+ <Num label="Column gap (mm)" value={v.gap} min={4} max={15} step={.5} change={n=>put("gap",n)}/>
+ {v.columns===2&&<Num label="Left width (%)" value={v.firstWidth} min={35} max={65} change={n=>put("firstWidth",n)}/>}
+ <label>Divider<select value={v.divider} onChange={e=>put("divider",e.target.value as SectionLayout["divider"])}>{["none","solid","dashed","dotted"].map(x=><option key={x}>{x}</option>)}</select></label>
+ {v.divider!=="none"&&<><Num label="Divider thickness (pt)" value={v.dividerWidth} min={.2} max={3} step={.1} change={n=>put("dividerWidth",n)}/><Color label="Divider colour" value={v.dividerColor} change={n=>put("dividerColor",n)}/></>}
+ <Num label="Text size (pt)" value={v.fontSize} min={8} max={18} change={n=>put("fontSize",n)}/>
+ <Num label="Question spacing (pt)" value={v.questionGap} min={0} max={20} change={n=>put("questionGap",n)}/>
+ <Num label="Choice spacing (pt)" value={v.choiceGap} min={0} max={12} change={n=>put("choiceGap",n)}/>
+ <label>Choice arrangement<select value={v.choiceLayout} onChange={e=>put("choiceLayout",e.target.value as SectionLayout["choiceLayout"])}><option value="vertical">One per line</option><option value="paired">Two per line</option><option value="horizontal">All on one row</option></select></label>
+ <label>Number style<select value={v.numberStyle} onChange={e=>put("numberStyle",e.target.value as SectionLayout["numberStyle"])}><option value="dot">1.</option><option value="parentheses">(1)</option></select></label>
+ <label>Start number<input type="number" min={1} max={999} placeholder="Continue" value={v.start??""} onChange={e=>put("start",e.target.value===""?null:Math.max(1,Math.min(999,Math.trunc(Number(e.target.value)||1))))}/></label>
+ </div><div className="ql-tool-row"><Check label="Show marks" value={v.showMarks} change={n=>put("showMarks",n)}/><Check label="Keep question together where possible" value={v.keepTogether} change={n=>put("keepTogether",n)}/></div></div>;
+}
+export function SheetControls({value:v,onChange}:{value:AnswerSheetLayout;onChange:(v:AnswerSheetLayout)=>void}){
+ const put=<K extends keyof AnswerSheetLayout>(key:K,val:AnswerSheetLayout[K])=>onChange({...v,[key]:val});
+ return <div className="ql-tools"><details open><summary>Response spaces</summary><div className="ql-tool-grid">
+ <label>Shape<select aria-label="Shape" value={v.shape} onChange={e=>put("shape",e.target.value as AnswerSheetLayout["shape"])}>{ANSWER_SHAPES.map(x=><option key={x}>{x}</option>)}</select></label>
+ <Num label="Width (mm)" value={v.width} min={3} max={12} step={.5} change={n=>put("width",n)}/><Num label="Height (mm)" value={v.height} min={2} max={8} step={.2} change={n=>put("height",n)}/>
+ <Num label="Border (mm)" value={v.stroke} min={.1} max={1} step={.05} change={n=>put("stroke",n)}/><Color label="Border colour" value={v.borderColor} change={n=>put("borderColor",n)}/><Color label="Letter colour" value={v.letterColor} change={n=>put("letterColor",n)}/>
+ <Num label="Letter size (pt)" value={v.fontSize} min={5} max={12} change={n=>put("fontSize",n)}/><Num label="Number size (pt)" value={v.numberSize} min={6} max={14} change={n=>put("numberSize",n)}/>
+ <Num label="Columns" value={v.columns} min={1} max={4} change={n=>put("columns",Math.round(n) as AnswerSheetLayout["columns"])}/><Num label="Column gap (mm)" value={v.columnGap} min={1} max={8} step={.5} change={n=>put("columnGap",n)}/><Num label="Row gap (mm)" value={v.rowGap} min={.5} max={5} step={.1} change={n=>put("rowGap",n)}/><Num label="Choice gap (mm)" value={v.choiceGap} min={.5} max={4} step={.1} change={n=>put("choiceGap",n)}/>
+ <Check label="Column divider" value={v.divider} change={n=>put("divider",n)}/><Color label="Divider colour" value={v.dividerColor} change={n=>put("dividerColor",n)}/>
+ </div></details><details><summary>School and candidate details</summary><label>Title<input maxLength={100} value={v.title} onChange={e=>put("title",e.target.value)}/></label><label>Instructions<textarea rows={3} maxLength={800} value={v.instructions} onChange={e=>put("instructions",e.target.value)}/></label><div className="ql-tool-grid"><Color label="Text colour" value={v.inkColor} change={n=>put("inkColor",n)}/>
+ {([["showLogo","School logo"],["showName","Candidate name"],["showAdmission","Admission number"],["showClass","Class"],["showIndex","Index grid"],["showCentre","Centre grid"],["showPaper","Paper code grid"],["showSupervisor","Absence field"]] as const).map(([key,label])=><Check key={key} label={label} value={v[key]} change={n=>put(key,n)}/>)}
+ <Check label="Student record barcode (personalized sheets)" value={v.showStudentBarcode===true} change={n=>put("showStudentBarcode",n)}/><Check label="Saved paper barcode" value={v.showDocumentBarcode===true} change={n=>put("showDocumentBarcode",n)}/>
+ {v.showIndex&&<Num label="Index digits" value={v.indexDigits} min={1} max={12} change={n=>put("indexDigits",Math.round(n))}/>}
+ {v.showCentre&&<Num label="Centre digits" value={v.centreDigits} min={1} max={8} change={n=>put("centreDigits",Math.round(n))}/>}
+ {v.showPaper&&<Num label="Paper code digits" value={v.paperDigits} min={1} max={8} change={n=>put("paperDigits",Math.round(n))}/>}
+ </div></details></div>;
+}
+export function LayoutPicker({scope,onChoose}:{scope:LayoutScope;onChoose:(v:QuestionLayoutDesign)=>void}){
+ const [cached,setCached]=useState(()=>readLayoutCache(scope)),[cloud,setCloud]=useState<LayoutMeta[]>([]),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
+ const generation=getSessionGeneration();
+ const load=async()=>{setBusy(true);try{const rows=await questionLayoutApi.list(scope);if(isSessionGenerationCurrent(generation))setCloud(rows);}catch(e){setNotice(e instanceof Error?e.message:"Branch templates unavailable.");}finally{setBusy(false);}};
+ return <div className="ql-tool-row"><select aria-label="Built-in question layout" defaultValue="" onChange={e=>{if(e.target.value)onChoose(questionLayoutPreset(e.target.value));}}><option value="">Choose a built-in layout</option>{bodyPresets.map(p=><option value={p[0]} key={p[0]}>{p[1]}</option>)}</select>
+ <button type="button" disabled={busy} onClick={()=>void load()}>Load branch layouts</button>
+ {cached.length>0&&<select aria-label="Saved layouts on device" value="" onChange={e=>{const d=cached.find(d=>d.id===e.target.value);if(d)onChoose(d);}}><option value="">Saved on device</option>{cached.map(d=><option value={d.id} key={d.id}>{d.name}</option>)}</select>}
+ {cloud.length>0&&<select aria-label="Published branch layouts" value="" disabled={busy} onChange={async e=>{if(!e.target.value)return;setBusy(true);try{const d=await questionLayoutApi.get(scope,e.target.value);if(isSessionGenerationCurrent(generation)){onChoose(d);setCached(readLayoutCache(scope));setNotice("");}}catch(e){setNotice(e instanceof Error?e.message:"Could not load layout.");}finally{setBusy(false);}}}><option value="">Choose branch layout</option>{cloud.map(d=><option value={d.id} key={d.id}>{d.name}</option>)}</select>}
+ {notice&&<small role="status">{notice}</small>}</div>;
+}
+export function StarterControls({value:v,onChange}:{value:QuestionLayoutDesign;onChange:(d:QuestionLayoutDesign)=>void}){
+ const put=<K extends keyof QuestionLayoutDesign>(key:K,val:QuestionLayoutDesign[K])=>onChange({...v,[key]:val});
+ return <div className="ql-tools"><div className="ql-tool-grid">
+ <label>Question type<select value={v.questionType} onChange={e=>put("questionType",e.target.value)}>{["multiple_choice","true_false","short_answer","fill_blank","theory","practical","matching"].map(t=><option key={t} value={t}>{t.replaceAll("_"," ")}</option>)}</select></label>
+ <Num label="Questions" value={v.count} min={1} max={100} change={n=>put("count",Math.round(n))}/>
+ {v.questionType==="multiple_choice"&&<Num label="Options per question" value={v.options} min={2} max={6} change={n=>put("options",Math.round(n))}/>}
+ <Num label="Marks per question" value={v.marks} min={0} max={1000} step={.25} change={n=>put("marks",Math.round(n*4)/4)}/>
+ </div><label>Section title<input maxLength={160} value={v.heading} onChange={e=>put("heading",e.target.value)}/></label><label>Instructions<textarea rows={2} maxLength={2000} value={v.instructions} onChange={e=>put("instructions",e.target.value)}/></label></div>;
+}
+export function QuestionSample({design:d}:{design:QuestionLayoutDesign}){
+ const cfg=d.section,cols=cfg.columns,rows=Array.from({length:Math.min(12,d.count)},(_,i)=>i),per=Math.ceil(rows.length/cols);
+ const options=d.questionType==="multiple_choice"?d.options:d.questionType==="true_false"?2:0;
+ return <div className="ql-paper-sample" style={{fontSize:cfg.fontSize+"pt"}}><h3 style={{textAlign:"center",fontSize:"14pt"}}>{d.heading||"Examination"}</h3><p>{d.instructions}</p><div style={{display:"grid",gridTemplateColumns:sectionWidths(cfg).map(n=>n+"fr").join(" "),gap:cfg.gap+"mm",position:"relative"}}>
+ {sectionWidths(cfg).slice(0,-1).map((_,i,a)=>cfg.divider!=="none"&&<span key={i} style={{position:"absolute",top:0,bottom:0,left:`calc(${a.slice(0,i+1).reduce((x,y)=>x+y,0)}% + ${(i+.5-(cols-1)*a.slice(0,i+1).reduce((x,y)=>x+y,0)/100)*cfg.gap}mm)`,borderLeft:`${cfg.dividerWidth}pt ${cfg.divider} ${cfg.dividerColor}`}}/>)}
+ {Array.from({length:cols},(_,c)=><div key={c}>{rows.slice(c*per,(c+1)*per).map(i=><article key={i} style={{marginBottom:cfg.questionGap+"pt"}}><b>{(cfg.start??1)+i}. Question {i+1}{cfg.showMarks?" · "+d.marks+" marks":""}</b>{options>0&&<div style={{display:"grid",gridTemplateColumns:`repeat(${optionColumns(cfg,options)},minmax(0,1fr))`,gap:cfg.choiceGap+"pt"}}>{Array.from({length:options},(_,j)=><span key={j}>{String.fromCharCode(65+j)}. {d.questionType==="true_false"?j?"False":"True":"________"}</span>)}</div>}</article>)}</div>)}
+ </div></div>;
+}
+export function LayoutStudio({scope,onBack}:{scope:LayoutScope;onBack:()=>void}){
+ const [design,setDesign]=useState(()=>({...questionLayoutPreset("bece"),id:crypto.randomUUID()})),[tab,setTab]=useState("Home"),[collapsed,setCollapsed]=useState(false),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
+ const [sheet,setSheet]=useState(false);
+ const root=useRef<HTMLDivElement>(null);
+ useEffect(()=>{const shell=root.current?.closest<HTMLElement>(".role-shell");if(!shell)return;shell.dataset.templateAuthoring="true";return()=>{delete shell.dataset.templateAuthoring;};},[]);
+ const save=async(publish:boolean)=>{try{setBusy(true);const d=validateQuestionLayoutDesign(design);if(publish)await questionLayoutApi.publish(scope,d);else saveLayoutCache(scope,d);setNotice(publish?"Published to this branch.":"Saved on this device.");}catch(e){setNotice(e instanceof Error?e.message:"Unable to save template.");}finally{setBusy(false);}};
+ const identity={school:"Sample School",branch:"Main Campus",subject:"Mathematics",exam:"Practice test",preview:true};
+ return <div ref={root} className="ql-tools ql-studio"><style>{layoutToolCss}</style><header className="ql-studio-header"><button type="button" onClick={onBack}>← Templates</button><strong>{design.name}</strong><button type="button" className="ql-primary" disabled={busy} onClick={()=>void save(true)}>Publish branch layout</button></header>
+ <div className="ql-tab-row">{["File","Home","Layout","Answer sheet","View"].map(t=><button type="button" aria-pressed={tab===t} key={t} onClick={()=>{setTab(t);setCollapsed(false);if(t==="Answer sheet")setSheet(true);if(t==="Home"||t==="Layout")setSheet(false);}}>{t}</button>)}<button type="button" aria-label="Toggle ribbon" onClick={()=>setCollapsed(v=>!v)}>{collapsed?"⌄":"⌃"}</button></div>
+ {!collapsed&&<div className="ql-form-layout"><div className="ql-tools">
+ {tab==="File"?<><LayoutPicker scope={scope} onChoose={d=>setDesign({...d,id:d.id.startsWith("preset-")?crypto.randomUUID():d.id})}/><label>Template name<input value={design.name} maxLength={160} onChange={e=>setDesign({...design,name:e.target.value})}/></label><button type="button" onClick={()=>setDesign({...design,id:crypto.randomUUID(),name:design.name+" (copy)"})}>Duplicate</button><button type="button" onClick={()=>void save(false)}>Save local draft</button></>:tab==="Home"?<><LayoutPicker scope={scope} onChoose={d=>setDesign({...d,id:d.id.startsWith("preset-")?crypto.randomUUID():d.id})}/><StarterControls value={design} onChange={setDesign}/></>:tab==="Layout"?<SectionControls value={design.section} onChange={section=>setDesign({...design,section})}/>:tab==="Answer sheet"?<SheetControls value={design.answerSheet} onChange={answerSheet=>setDesign({...design,answerSheet})}/>:<div className="ql-tool-row"><button type="button" onClick={()=>setSheet(false)}>Question layout</button><button type="button" onClick={()=>setSheet(true)}>Answer sheet</button></div>}
+ {notice&&<small role="status">{notice}</small>}</div><div className="ql-preview-scroll">{sheet?<SafeSheet rows={sampleRows(design.count,design.questionType==="true_false"?2:design.options)} layout={design.answerSheet} identity={identity}/>:<QuestionSample design={design}/>}</div></div>}
+ {collapsed&&<div className="ql-preview-scroll">{sheet?<SafeSheet rows={sampleRows(design.count,design.options)} layout={design.answerSheet} identity={identity}/>:<QuestionSample design={design}/>}</div>}
+ </div>;
+}
+function SafeSheet(props:React.ComponentProps<typeof AnswerSheetPage>){try{answerSheetPages(props.rows,props.layout);return <AnswerSheetPage {...props}/>;}catch(e){return <p role="alert">{e instanceof Error?e.message:"Invalid answer sheet."}</p>;}}
+export function AnswerSheetTool({scope,group,relations,value,layout,onSave,identity,onClose,periodId}:{scope:DocumentScope;group:DocumentGroup;relations:Relations;value:QuestionSet;layout:AnswerSheetLayout;onSave:(v:AnswerSheetLayout)=>boolean|void;identity:AnswerIdentity;onClose:()=>void;periodId?:string}){
+ const [v,setV]=useState(layout),[mode,setMode]=useState<"blank"|"batch">("blank"),[people,setPeople]=useState<AnswerPerson[]>([]),[selected,setSelected]=useState<string[]>([]),[indices,setIndices]=useState<Record<string,string>>({}),[copies,setCopies]=useState(1),[notice,setNotice]=useState(""),[centre,setCentre]=useState(""),[paper,setPaper]=useState(identity.paper??""),[version,setVersion]=useState(""),[page,setPage]=useState(0),[recipient,setRecipient]=useState(0);
+ const root=useRef<HTMLDivElement>(null),rows=answerRows(value),authorized=canAccessGroup(scope,group,relations);
+ const generation=getSessionGeneration();
+ const chosen=people.filter(p=>selected.includes(p.id)).map(p=>({...p,index:indices[p.id]??(new RegExp("^\\d{"+v.indexDigits+"}$").test(p.admission)?p.admission:"")}));
+ const id={...identity,centre,paper,version};
+ let plan:ReturnType<typeof answerSheetPages>|null=null,error="";try{plan=answerSheetPages(rows,v);}catch(e){error=e instanceof Error?e.message:"Invalid sheet.";}
+ const recipients=mode==="blank"?Array.from({length:copies},()=>undefined):chosen;
+ async function loadPeople(){try{
+  if(!authorized)return;const [ss,ee]=await Promise.all([db.students.where("accountId").equals(scope.accountId).toArray(),db.studentEnrollments.where("accountId").equals(scope.accountId).toArray()]);
+  if(!isSessionGenerationCurrent(generation))return;
+  const by=new Map<string,string>();for(const e of ee.filter(e=>sameTenant(e,scope)&&e.status==="active"&&!e.isDeleted&&(!periodId||!e.academicPeriodId||e.academicPeriodId===periodId)).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)))if(!by.has(e.studentId))by.set(e.studentId,e.classId);
+  const currentPeriod=String(relations.schoolBranchSettings?.find(r=>sameTenant(r,scope)&&live(r))?.currentAcademicPeriodId??"");
+  const allowCurrent=!periodId||!currentPeriod||periodId===currentPeriod;
+  const persons=ss.filter(s=>sameTenant(s,scope)&&!s.isDeleted&&(!s.status||s.status==="active")&&(by.get(s.id)??(allowCurrent?s.currentClassId:undefined))===group.classId).map(s=>({id:s.id,name:s.fullName,admission:s.admissionNumber??"",className:String(relations.classes.find(c=>c.id===group.classId)?.name??"")})).sort((a,b)=>a.name.localeCompare(b.name));
+  setPeople(persons);setSelected([]);setRecipient(0);setMode("batch");setNotice(persons.length?"":"No student records for this class are available on this device.");
+ }catch(e){setNotice(e instanceof Error?e.message:"Could not read class roster.");}}
+ function print(){
+  if(!plan||!authorized||!recipients.length||!root.current||!isSessionGenerationCurrent(generation))return;
+  if(v.showIndex&&chosen.some(p=>p.index&&!new RegExp("^\\d{"+v.indexDigits+"}$").test(p.index)))return setNotice("Candidate index numbers must contain exactly "+v.indexDigits+" digits, or be left blank.");
+  if(v.showCentre&&centre&&!new RegExp("^\\d{"+v.centreDigits+"}$").test(centre)||v.showPaper&&paper&&!new RegExp("^\\d{"+v.paperDigits+"}$").test(paper))return setNotice("Enter the configured number of digits for centre and paper codes, or leave them blank.");
+  const frame=document.createElement("iframe");frame.style.cssText="position:fixed;width:1px;height:1px;left:-100px;top:0;border:0;";document.body.append(frame);
+  const doc=frame.contentDocument,win=frame.contentWindow;if(!doc||!win){frame.remove();setNotice("Print is unavailable.");return;}
+  doc.open();doc.write('<!doctype html><html><head><title>Objective answer sheets</title><style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0}svg{display:block;width:210mm;height:296.6mm;break-after:page;page-break-after:always}svg:last-child{break-after:auto;page-break-after:auto}</style></head><body></body></html>');doc.close();
+  const printRoot=createRoot(doc.body);flushSync(()=>printRoot.render(<>{recipients.flatMap((person,i)=>plan!.pages.map((_,j)=><AnswerSheetPage key={i+"-"+j} rows={rows} layout={v} identity={id} person={person} page={j}/>))}</>));
+  const clean=()=>{printRoot.unmount();frame.remove();};win.addEventListener("afterprint",clean,{once:true});setTimeout(()=>{try{if(isSessionGenerationCurrent(generation)){win.focus();win.print();}else clean();}catch{clean();setNotice("Print could not open.");}},180);
+ }
+ return <div ref={root} className="ql-tools"><style>{layoutToolCss}</style><div className="ql-form-layout"><div className="ql-tools">
+ <LayoutPicker scope={scope} onChoose={d=>{setV(d.answerSheet);setPage(0);}}/>
+ <SheetControls value={v} onChange={n=>{setV(n);setPage(0);}}/><div className="ql-tool-grid"><label>Centre number<input maxLength={8} value={centre} onChange={e=>setCentre(e.target.value)}/></label><label>Paper code<input maxLength={8} value={paper} onChange={e=>setPaper(e.target.value)}/></label><label>Paper version<input maxLength={8} value={version} onChange={e=>setVersion(e.target.value)}/></label></div>
+ <div className="ql-tool-row"><button type="button" aria-pressed={mode==="blank"} onClick={()=>setMode("blank")}>Blank sheets</button><button type="button" aria-pressed={mode==="batch"} disabled={!authorized} onClick={()=>void loadPeople()}>Select class students</button></div>
+ {mode==="blank"?<Num label="Copies" min={1} max={100} value={copies} change={n=>setCopies(Math.round(n))}/>:<><div className="ql-tool-row"><button onClick={()=>{setSelected(people.map(p=>p.id));setRecipient(0);}} type="button">Select all</button><button onClick={()=>{setSelected([]);setRecipient(0);}} type="button">Clear</button><small>{selected.length} selected · local roster</small></div><div className="ql-roster">{people.map(p=><label className="ql-check" key={p.id}><input type="checkbox" checked={selected.includes(p.id)} onChange={e=>{setSelected(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id));setRecipient(0);}}/><span>{p.name} · {p.admission}</span>{v.showIndex&&selected.includes(p.id)&&<input aria-label={"Numeric index for "+p.name} placeholder="Index" inputMode="numeric" maxLength={v.indexDigits} value={indices[p.id]??(new RegExp("^\\d{"+v.indexDigits+"}$").test(p.admission)?p.admission:"")} onChange={e=>setIndices({...indices,[p.id]:e.target.value})}/>}</label>)}</div></>}
+ </div><div className="ql-tools"><div className="ql-preview-scroll">{plan?<AnswerSheetPage rows={rows} layout={v} identity={id} person={mode==="batch"?chosen[Math.min(recipient,chosen.length-1)]:undefined} page={Math.min(page,plan.pages.length-1)}/>:<p role="alert">{error}</p>}</div>{plan&&<div className="ql-tool-row">{plan.pages.length>1&&<><button type="button" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous page</button><small>{page+1} / {plan.pages.length}</small><button type="button" disabled={page>=plan.pages.length-1} onClick={()=>setPage(p=>p+1)}>Next page</button></>}{mode==="batch"&&chosen.length>0&&<select aria-label="Preview recipient" value={Math.min(recipient,chosen.length-1)} onChange={e=>setRecipient(Number(e.target.value))}>{chosen.map((p,i)=><option key={p.id} value={i}>{p.name}</option>)}</select>}</div>}</div></div>
+ {notice&&<small role="status">{notice}</small>}<footer><button type="button" onClick={onClose}>Close</button><button type="button" disabled={!authorized} onClick={()=>{if(onSave(v)!==false)setNotice("Sheet settings saved with this paper.");else setNotice("Unable to save sheet settings.");}}>Save design</button><button type="button" className="ql-primary" disabled={!plan||!recipients.length||!authorized||recipients.length>200} onClick={print}>Print / PDF ({(plan?.pages.length??0)*recipients.length})</button></footer>
+ {recipients.length>200&&<small role="status">Select up to 200 recipients per print batch.</small>}
+ </div>;
+}

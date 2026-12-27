@@ -328,3 +328,60 @@
 .ps-protected-document img{user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none}
 .ps-actual-identity-frame.ps-protected-document img{width:100%;height:auto;display:block;object-fit:contain}
 @media print{.ps-protected-document{visibility:hidden!important}}
+
+/* Protected raster samples of existing document templates; no renderer code in public bundle. */
+.ps-finance-layout,.ps-exam-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,480px);gap:clamp(24px,5vw,72px);align-items:center}
+.ps-finance{background:var(--ps-stage)}
+.ps-finance-figure{margin:0;min-width:0;text-align:center}
+.ps-finance-figure figcaption{font-size:12px;margin-top:10px;color:var(--ps-muted,#64748b)}
+.ps-notice-sample,.ps-exam-sheet{overflow:hidden;background:#fff;border:1px solid #d5dbe5;border-radius:5px;box-shadow:0 8px 26px #182e5320;max-width:100%;margin:auto}
+.ps-notice-sample img,.ps-exam-sheet img{display:block;width:100%;height:auto;object-fit:contain;aspect-ratio:620/877;user-select:none;-webkit-user-drag:none}
+.ps-exam-layout{margin-top:clamp(32px,5vw,68px)}
+.ps-credential-savings{margin-top:24px;padding:clamp(16px,3vw,30px);border:1px solid var(--ps-line);border-radius:16px;display:grid;gap:16px;background:var(--ps-surface,#fff)}
+.ps-credential-savings h3{font-size:1.25rem;font-weight:700;margin-bottom:6px}
+.ps-savings-fields,.ps-savings-result{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ps-savings-fields label{display:grid;gap:5px;font-size:13px;font-weight:600}
+.ps-savings-fields input{min-width:0;width:100%;border:1px solid #c7d0de;border-radius:7px;background:var(--ps-surface,#fff);color:inherit;padding:9px;font:inherit}
+.ps-savings-result>div{display:grid;gap:3px;padding:13px;border-radius:8px;background:#edf2f8;color:#19365e}
+.ps-savings-result strong{font-size:clamp(1.1rem,3vw,1.6rem);font-weight:750}
+.ps-savings-result span{font-size:12px}
+@media(max-width:720px){.ps-finance-layout,.ps-exam-layout{grid-template-columns:minmax(0,1fr)}.ps-finance-figure{max-width:480px;margin:auto;width:100%}.ps-savings-fields{grid-template-columns:1fr}}
+
+@media(max-width:800px){.ps-nav{flex-wrap:wrap;justify-content:flex-start;column-gap:14px;row-gap:8px}}
+
+/* Optional QR / barcode samples within the existing document gallery. */
+.ps-code-options{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;max-width:100%}
+.ps-code-options .ps-identity-flip[aria-pressed="true"]{background:var(--ps-brand);border-color:var(--ps-brand);color:var(--ps-bg)}
+.ps-certificate-code-options{margin-top:9px}
+
+.ps-identity-stack{display:grid;gap:10px;width:min(100%,345px)}
+
+/* Finance audit: a real, raster-only workspace example, separate from the live ledger. */
+.ps-finance-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.ps-finance-links .ps-secondary{margin-top:0}
+.ps-finance-audit{background:var(--ps-bg)}
+.ps-audit-heading{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);align-items:end;gap:clamp(20px,4vw,60px);margin-bottom:28px}
+.ps-audit-heading p{font-size:17px;line-height:1.65;color:var(--ps-muted);margin:20px 0 0;max-width:650px}
+.ps-audit-heading .ps-benefits{margin:0}
+.ps-audit-figure{border:1px solid var(--ps-line);border-radius:18px;overflow:hidden;background:var(--ps-surface);margin:0;box-shadow:0 12px 36px rgba(0,0,0,.05)}
+.ps-audit-selector{display:flex;flex-wrap:wrap;gap:6px;padding:14px 16px;border-bottom:1px solid var(--ps-line)}
+.ps-audit-selector button{font:inherit;font-size:13px;font-weight:650;border:1px solid var(--ps-line);border-radius:8px;min-height:40px;padding:8px 16px;background:var(--ps-surface);color:var(--ps-ink);cursor:pointer}
+.ps-audit-selector button[aria-pressed=true]{background:var(--ps-stage);color:var(--ps-brand);border-color:var(--ps-brand)}
+.ps-audit-selector button:focus-visible{outline:2px solid var(--ps-brand);outline-offset:2px}
+.ps-audit-preview{width:100%;background:#f2f6fa;min-width:0;overflow:hidden}
+.ps-audit-preview picture,.ps-audit-preview img{display:block;width:100%;height:auto}
+.ps-audit-caption{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:20px 24px;border-top:1px solid var(--ps-line)}
+.ps-audit-caption>div{min-width:0;max-width:760px}
+.ps-audit-caption h3{font-size:19px;line-height:1.35;letter-spacing:-.025em;color:var(--ps-ink);margin:0}
+.ps-audit-caption p{font-size:14px;line-height:1.55;color:var(--ps-muted);margin:7px 0 0}
+.ps-audit-caption small{max-width:180px;color:var(--ps-muted);font-size:11px;line-height:1.45;text-align:right}
+.ps-audit-note{color:var(--ps-muted);font-size:12px;line-height:1.6;margin:14px 0 0}
+@media(max-width:720px){
+ .ps-audit-heading{grid-template-columns:1fr;gap:18px;margin-bottom:20px}
+ .ps-audit-heading p{font-size:15px;margin-top:12px}
+ .ps-audit-selector{padding:10px 9px;gap:5px}
+ .ps-audit-selector button{flex:1 0 auto;padding:8px 7px;font-size:12px}
+ .ps-audit-caption{display:block;padding:16px}
+ .ps-audit-caption small{display:block;max-width:none;text-align:left;margin-top:12px}
+}
+@media(max-width:760px){.ps-audit-preview picture{max-width:390px;margin-inline:auto}}

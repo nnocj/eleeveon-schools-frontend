@@ -2451,6 +2451,16 @@ export interface IdentityCredentialDesignSetting extends BaseSync {
   showQrCode?: boolean;
   qrPosition?: IdentityCredentialQrPosition;
   qrSize?: IdentityCredentialQrSize;
+  qrForegroundColor?: string;
+  qrBackgroundColor?: string;
+  showBarcode?: boolean;
+  barcodeSide?: "front" | "back";
+  barcodeWidthMm?: number;
+  barcodeHeightMm?: number;
+  barcodeForegroundColor?: string;
+  barcodeBackgroundColor?: string;
+  barcodeRotation?: 0 | 90 | 180 | 270;
+  barcodeShowText?: boolean;
   showCredentialReference?: boolean;
   showIssueDate?: boolean;
   showExpiryDate?: boolean;

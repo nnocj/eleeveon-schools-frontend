@@ -367,7 +367,19 @@ async function applyPushResult(
 
   // The user may have edited or deleted this row during the request.
   // Only acknowledge exactly the revision that was sent.
-  if (!matchesSentRevision(existing, sent)) return;
+  if (!matchesSentRevision(existing, sent)) {
+    // A later local edit can descend from the finance revision just accepted.
+    // Advance its base only, leaving the newer revision pending.
+    if(result.ok && typeof existing.financeBaseVersion==="number" &&
+       existing.financeBaseVersion===sent.payload?.financeBaseVersion &&
+       Number(existing.version)>sent.version && result.version===sent.version &&
+       existing.updatedByDeviceId===sent.payload?.updatedByDeviceId &&
+       existing.schoolId===sent.payload?.schoolId && existing.branchId===sent.payload?.branchId &&
+       (!existing.cloudId||existing.cloudId===result.cloudId||existing.cloudId===sent.cloudId)){
+      await table.update(result.localId,{financeBaseVersion:result.version,cloudId:result.cloudId||existing.cloudId});
+    }
+    return;
+  }
 
   if (!result.ok) {
     if (result.conflictId) accumulator.conflicts++;
@@ -400,6 +412,7 @@ async function applyPushResult(
   };
 
   if (result.tableName === "mediaAssets") patch.ownerTempKey = undefined;
+  if (existing.financeBaseVersion !== undefined) patch.financeBaseVersion = undefined;
 
   await table.update(result.localId, patch);
   accumulator.pushed++;

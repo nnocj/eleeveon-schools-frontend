@@ -6,7 +6,7 @@ import {useAuthoringRibbon} from "./AuthoringRibbon";
 
 /** Local editing view only. The stored document and export remain unchanged. */
 export function DocumentPaperHeading(){const r=useAuthoringRibbon();return r?<>{r.paperRunningHeader&&<div className="doc-live-running-header">{r.paperRunningHeader}</div>}{r.paperHeading}</>:null;}
-export function DocumentPaperFooter(){const r=useAuthoringRibbon();if(!r)return null;const l=r.paperLayout??DEFAULT_PAGE_LAYOUT;const label=[l.footerText,pageNumberText(l,r.paperCover?1:0)].filter(Boolean).join(" · ");return (label||r.paperFooter)?<footer className="doc-live-footer" style={{textAlign:l.numbering?.align??"center"}}>{r.paperFooter}{label&&<small>{label}</small>}</footer>:null;}
+export function DocumentPaperFooter(){const r=useAuthoringRibbon();if(!r)return null;const l=r.paperLayout??DEFAULT_PAGE_LAYOUT;const label=[l.footerText,pageNumberText(l,r.paperCover?1:0,undefined,!!r.paperCover)].filter(Boolean).join(" · ");return (label||r.paperFooter)?<footer className="doc-live-footer" style={{textAlign:l.numbering?.align??"center"}}>{r.paperFooter}{label&&<small>{label}</small>}</footer>:null;}
 export default function DocumentPaperCanvas({children,fragment=false}:{children:ReactNode;fragment?:boolean}){
  const ribbon=useAuthoringRibbon();
  const viewport=useRef<HTMLDivElement>(null),[available,setAvailable]=useState(0);
@@ -34,7 +34,7 @@ export default function DocumentPaperCanvas({children,fragment=false}:{children:
     {ticks.map(t=><span className={t.major?"paper-tick paper-tick-major":"paper-tick"} key={t.mm} style={{left:t.percent+"%"}}>{t.label!==undefined&&<small>{t.label}</small>}</span>)}
     <span className="document-paper-ruler-unit">cm</span>
    </div>}
-   {!fragment&&ribbon.paperCover&&<div className="doc-live-cover" style={{padding:"var(--rich-paper-top) var(--rich-paper-right) var(--rich-paper-bottom) var(--rich-paper-left)"}}>{ribbon.paperRunningHeader&&<div className="doc-live-running-header">{ribbon.paperRunningHeader}</div>}{ribbon.paperCover}<footer className="doc-live-footer" style={{textAlign:layout.numbering?.align??"center"}}>{ribbon.paperFooter}<small>{[layout.footerText,pageNumberText(layout,0)].filter(Boolean).join(" · ")}</small></footer></div>}
+   {!fragment&&ribbon.paperCover&&<div className="doc-live-cover" style={{padding:"var(--rich-paper-top) var(--rich-paper-right) var(--rich-paper-bottom) var(--rich-paper-left)"}}>{ribbon.paperRunningHeader&&<div className="doc-live-running-header">{ribbon.paperRunningHeader}</div>}{ribbon.paperCover}<footer className="doc-live-footer" style={{textAlign:layout.numbering?.align??"center"}}>{ribbon.paperFooter}<small>{[layout.footerText,pageNumberText(layout,0,undefined,true)].filter(Boolean).join(" · ")}</small></footer></div>}
    {children}
   </div>
  </div>;

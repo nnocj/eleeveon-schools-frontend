@@ -1,5 +1,8 @@
 "use client";
 import React from "react";
+import RecordBarcode from "../identity/RecordBarcode";
+import {recordBarcode,BARCODE_PREVIEW} from "../../lib/identity/record-barcode";
+import {certificateQrColors} from "../../lib/identity/credential-qr-colors";
 import {QRCodeSVG} from "qrcode.react";
 import type {Design} from "./TemplateDesigner";
 import type {CertificateRecord} from "../../lib/certificates/certificate-api";
@@ -25,8 +28,8 @@ export function CertificatePreview({record:r,sample=false}:{record:CertificateVi
   {r.design.elements.map(e=>{
    const value=e.field?fields[e.field]||"":e.text;
    const size=fittedSize(e.size,value,e.field,e.w,e.h,r.design.width,r.design.height);
-   return <div key={e.id} data-certificate-layer={e.id} data-certificate-text={e.field!=="Certificate QR"&&!e.image&&e.kind!=="shape"?"true":undefined} style={{position:"absolute",zIndex:e.field==="Certificate QR"?3:undefined,left:e.x+"%",top:e.y+"%",width:e.w+"%",height:e.h+"%",overflow:"hidden",boxSizing:"border-box",whiteSpace:"pre-wrap",overflowWrap:"anywhere",lineHeight:1.18,fontSize:`${size*25.4/72/r.design.width*100}cqw`,color:e.color,background:e.fill||"transparent",border:e.border?`${e.border*25.4/72/r.design.width*100}cqw solid ${e.borderColor||e.color}`:undefined,fontFamily:e.font||"Arial",fontWeight:e.bold?700:400,fontStyle:e.italic?"italic":"normal",textAlign:e.align||"left"}}>
-    {e.field==="Certificate QR"?<QRCodeSVG value={official?r.verificationUrl!:"Eleeveon certificate preview only — not valid"} level="M" marginSize={4} style={{width:"100%",height:"100%",display:"block",background:"#fff"}}/>:e.image?<img src={e.image} alt="" draggable={false} style={{width:"100%",height:"100%",objectFit:"contain"}}/>:value}
+   return <div key={e.id} data-certificate-layer={e.id} data-certificate-text={e.field!=="Certificate barcode"&&e.field!=="Certificate QR"&&!e.image&&e.kind!=="shape"?"true":undefined} style={{position:"absolute",zIndex:e.field==="Certificate QR"||e.field==="Certificate barcode"?3:undefined,left:e.x+"%",top:e.y+"%",width:e.w+"%",height:e.h+"%",overflow:"hidden",boxSizing:"border-box",whiteSpace:"pre-wrap",overflowWrap:"anywhere",lineHeight:1.18,fontSize:`${size*25.4/72/r.design.width*100}cqw`,color:e.color,background:e.fill||"transparent",border:e.border?`${e.border*25.4/72/r.design.width*100}cqw solid ${e.borderColor||e.color}`:undefined,fontFamily:e.font||"Arial",fontWeight:e.bold?700:400,fontStyle:e.italic?"italic":"normal",textAlign:e.align||"left"}}>
+    {e.field==="Certificate barcode"?<RecordBarcode value={official?recordBarcode("certificate",r.id):BARCODE_PREVIEW} style={e}/>:e.field==="Certificate QR"?<QRCodeSVG value={official?r.verificationUrl!:"Eleeveon certificate preview only — not valid"} level="M" marginSize={4} fgColor={certificateQrColors(e).qrForegroundColor} bgColor={certificateQrColors(e).qrBackgroundColor} style={{width:"100%",height:"100%",display:"block"}}/>:e.image?<img src={e.image} alt="" draggable={false} style={{width:"100%",height:"100%",objectFit:"contain"}}/>:value}
    </div>;
   })}
   {!official&&<div style={{position:"absolute",zIndex:4,left:"10%",right:"10%",bottom:"1%",textAlign:"center",font:"700 1.1cqw Arial",background:"rgba(255,255,255,.93)",color:"#A1353F"}}>{r.revoked?"REVOKED — NOT VALID":sample?"PREVIEW · NOT ISSUED":"LOCAL LEGACY RECORD · NOT PUBLICLY VERIFIED"}</div>}

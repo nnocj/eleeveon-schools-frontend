@@ -28,12 +28,18 @@ function SampleReport({kind="classic_formal",eager=false,rotation=0,color="#245b
  </div>;
 }
 function SampleIdentity({allowFlip=false,color="#245b9b"}:{allowFlip?:boolean;color?:string}){
- const [side,setSide]=useState<"front"|"back">("front");
- return <div className="ps-actual-identity"><div className="ps-actual-identity-frame ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={previewUrl("identity-"+side,color)} alt={"Eleeveon sample identity card, "+side+", fictional student"} draggable={false} width={380} height={240}/></div>{allowFlip&&<button type="button" className="ps-identity-flip" onClick={()=>setSide(s=>s==="front"?"back":"front")}>{side==="front"?"View back":"View front"}</button>}</div>;
+ type Side="front"|"back-barcode"|"back";
+ const [side,setSide]=useState<Side|"both">(allowFlip?"both":"front");
+ const frame=(view:Side)=>{
+  const barcode=view==="back-barcode",src=barcode?"/marketing/protected-previews/identity-back-barcode-"+previewShade(color)+".webp?v=14.1":previewUrl("identity-"+view,color);
+  return <div key={view} className="ps-actual-identity-frame ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={src} alt={"Eleeveon sample identity card — "+(barcode?"barcode on back":view==="front"?"QR code on front":"standard back")+", fictional student"} draggable={false} width={380} height={240}/></div>;
+ };
+ return <div className="ps-actual-identity">{side==="both"?<div className="ps-identity-stack">{frame("front")}{frame("back-barcode")}</div>:frame(side)}{allowFlip&&<div className="ps-code-options" role="group" aria-label="Identity card preview">{([["both","Both sides"],["front","QR front"],["back-barcode","Barcode back"],["back","Standard back"]] as const).map(([id,label])=><button key={id} type="button" className="ps-identity-flip" aria-pressed={side===id} onClick={()=>setSide(id)}>{label}</button>)}</div>}</div>;
 }
 function SampleCertificate({color,setColor}:{color:string;setColor:(value:string)=>void}){
- const [kind,setKind]=useState("achievement");
- return <div style={{width:"100%",minWidth:0}}><div className="ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={previewUrl("certificate-"+kind,color)} alt={"Eleeveon sample "+kind+" certificate, fictional recipient"} width={1123} height={794} draggable={false} loading="lazy" style={{display:"block",width:"100%",height:"auto",borderRadius:3}}/></div><div className="ps-report-navigation"><select aria-label="Choose certificate sample" value={kind} onChange={e=>setKind(e.target.value)}><option value="achievement">Achievement</option><option value="graduation">Graduation</option><option value="testimonial">Testimonial</option></select><ShowcaseColourPicker value={color} onChange={setColor}/></div><PreviewShade color={color}/></div>;
+ const [kind,setKind]=useState("achievement"),[barcode,setBarcode]=useState(true);
+ const src=barcode?"/marketing/protected-previews/certificate-"+kind+"-barcode-"+previewShade(color)+".webp?v=14.1":previewUrl("certificate-"+kind,color);
+ return <div style={{width:"100%",minWidth:0}}><div className="ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={src} alt={"Eleeveon sample "+kind+" certificate, "+(barcode?"QR code and barcode":"QR code only")+", fictional recipient"} width={1123} height={794} draggable={false} loading="lazy" style={{display:"block",width:"100%",height:"auto",borderRadius:3}}/></div><div className="ps-report-navigation"><select aria-label="Choose certificate sample" value={kind} onChange={e=>setKind(e.target.value)}><option value="achievement">Achievement</option><option value="graduation">Graduation</option><option value="testimonial">Testimonial</option></select><ShowcaseColourPicker value={color} onChange={setColor}/></div><div className="ps-code-options ps-certificate-code-options" role="group" aria-label="Certificate code preview"><button type="button" className="ps-identity-flip" aria-pressed={barcode} onClick={()=>setBarcode(true)}>QR + barcode</button><button type="button" className="ps-identity-flip" aria-pressed={!barcode} onClick={()=>setBarcode(false)}>QR only</button></div><PreviewShade color={color}/></div>;
 }
 function SampleWorkspace({color}:{color:string}){
  const [appearance,setAppearance]=useState<"dark"|"light">("dark");
@@ -45,14 +51,53 @@ function SampleWorkspace({color}:{color:string}){
   <div className="ps-phone-bottom"><span>Sample workspace</span><button type="button" onClick={()=>setAppearance(a=>a==="light"?"dark":"light")} aria-label={appearance==="dark"?"Preview light appearance":"Preview dark appearance"}>{appearance==="dark"?"Light mode":"Dark mode"}</button></div>
  </div>;
 }
-function SampleNotice(){
- return <div className="ps-notice">
-  <div className="ps-notice-head"><div className="ps-school-monogram"><img src="/marketing/report-previews/sample-school-crest.png" alt="Fictional school crest" width={40} height={40}/></div><div><strong>Eleeveon Example School</strong><small>Term fee notice · Sample</small></div></div>
-  <div className="ps-notice-row"><span>Tuition</span><strong>GH₵ 400</strong></div>
-  <div className="ps-notice-row"><span>Learning materials</span><strong>GH₵ 75</strong></div>
-  <div className="ps-notice-row ps-notice-total"><span>Total amount</span><strong>GH₵ 475</strong></div>
-  <div className="ps-notice-foot">Illustrative amounts · Not a payable notice</div>
- </div>;
+function SampleNotice({color}:{color:string}){
+ return <div className="ps-notice-sample ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={"/marketing/protected-previews/term-notice-"+previewShade(color)+".webp?v=13"} alt="Actual Eleeveon next-term fees and requirements notice, using fictional school and student details" width={620} height={877} loading="lazy" draggable={false}/></div>;
+}
+const examShowcase=[
+ ["objective_body","Objective questions · two-column layout"],["paper_barcode","Examination paper · barcode"],["answer_barcode","Personalised answer sheet · barcodes"],["mixed_body","Mixed objectives and theory"],["theory_body","Theory and calculations"],["answer_ellipse","Objective answer sheet · ellipses"],["answer_square","Objective answer sheet · squares"], ["school_heading","School examination · first-page heading"],["bece","BECE-style · essay"],["bece_combined","BECE-style · combined"],["bece_objective","BECE-style · objective"],["wassce","WASSCE-style · essay"],["wassce_combined","WASSCE-style · combined"],["wassce_objective","WASSCE-style · objective"],["bece_compact","BECE-style · compact"],["wassce_compact","WASSCE-style · compact"],["international","Cambridge-style · practice"],["international_edexcel","Edexcel-style · practice"],["international_compact","International-style · compact"],["school_letterhead","School letterhead"],["lesson_heading","Lesson notes"]
+] as const;
+function SampleExamination(){
+ const [kind,setKind]=useState<string>("objective_body");
+ const i=Math.max(0,examShowcase.findIndex(row=>row[0]===kind));
+ return <div className="ps-exam-demo"><div className="ps-protected-document ps-exam-sheet" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={"/marketing/protected-previews/exam-"+kind+".webp?v="+(kind.endsWith("_barcode")?"14.1":"13b")} alt={examShowcase[i][1]+" — actual Eleeveon document example"} draggable={false} loading="lazy" width={620} height={877}/></div><div className="ps-report-navigation"><button type="button" aria-label="Previous format" onClick={()=>setKind(examShowcase[(i+examShowcase.length-1)%examShowcase.length][0])}>‹</button><select aria-label="Choose examination format" value={kind} onChange={e=>setKind(e.target.value)}>{examShowcase.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select><button type="button" aria-label="Next format" onClick={()=>setKind(examShowcase[(i+1)%examShowcase.length][0])}>›</button></div></div>;
+}
+function CredentialSavings(){
+ const [count,setCount]=useState(100),[manual,setManual]=useState(2),[batch,setBatch]=useState(20),[cost,setCost]=useState(0);
+ const value=(v:string,max:number)=>Math.min(max,Math.max(0,Number(v)||0));
+ const timeSaved=Math.max(0,count*manual-batch),moneySaved=count*cost;
+ return <div className="ps-credential-savings"><div><h3>What could your school save?</h3><p>Estimate design and data-entry effort for a batch of cards or certificates. Enter your own figures; physical printing and materials are not included.</p></div><div className="ps-savings-fields"><label>Number of recipients<input type="number" min={0} max={10000} value={count} onChange={e=>setCount(value(e.target.value,10000))}/></label><label>Manual minutes per recipient<input type="number" min={0} max={120} value={manual} onChange={e=>setManual(value(e.target.value,120))}/></label><label>Batch preparation minutes<input type="number" min={0} max={10000} value={batch} onChange={e=>setBatch(value(e.target.value,10000))}/></label><label>Separate design/data-entry charge per recipient (GH₵)<input type="number" min={0} max={10000} step=".01" value={cost} onChange={e=>setCost(value(e.target.value,10000))}/></label></div><div className="ps-savings-result"><div><strong>{(timeSaved/60).toLocaleString("en-GH",{maximumFractionDigits:1})} hours</strong><span>Illustrative preparation time saved</span></div><div><strong>GH₵ {moneySaved.toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2})}</strong><span>Potential separate design charges avoided</span></div></div></div>;
+}
+function FinanceStory({color,setColor}:{color:string;setColor:(v:string)=>void}){
+ return <section className="ps-section ps-finance" id="finance" aria-labelledby="public-finance-title"><div className="ps-wrap ps-finance-layout"><div className="ps-section-copy"><h2 id="public-finance-title">Make every term’s finances clearer.</h2><p>Prepare next-term fees, books and requirements with a school-branded notice. Give parents a clear account of upcoming charges and any recorded outstanding balance.</p><ul className="ps-benefits"><li>Class-wide and individual student notices.</li><li>Fee tracking, payment history and outstanding invoice balances.</li><li>Optional invoice barcodes on custom term notices for quick record lookup.</li><li>Record income and expenses within the finance workspace.</li><li>Give authorised accountants focused access to financial operations.</li><li>Investigate discrepancies and changes in the finance Audit workspace.</li></ul><div className="ps-finance-links"><a className="ps-secondary" href="#finance-audit">Explore audit and accountability <span aria-hidden="true">→</span></a><a className="ps-secondary" href="/login">Open your workspace <span aria-hidden="true">↗</span></a></div></div><figure className="ps-finance-figure"><SampleNotice color={color}/><div className="ps-report-navigation"><ShowcaseColourPicker value={color} onChange={setColor}/></div><PreviewShade color={color}/><figcaption>Actual term notice template · fictional records and illustrative amounts only.</figcaption></figure></div></section>;
+}
+
+const auditExamples=[
+ {id:"reconciliation",desktopHeight:511,mobileHeight:903,label:"Reconciliation",title:"Find discrepancies before they become bigger problems.",description:"Compare invoices, receipts and recorded outstanding balances. Review duplicate references, missing links, currency mismatches and other findings without automatically changing the ledger.",alt:"Eleeveon Finance Audit reconciliation showing currency-separated ledger totals and two invoice discrepancy findings"},
+ {id:"history",desktopHeight:444,mobileHeight:990,label:"Finance history",title:"Know who submitted a financial change, and when.",description:"See separate device-reported save and server event times, the authenticated submitter, role, recorded device, selected before-and-after values and correction reasons. Review rejected financial changes separately from accepted records.",alt:"Eleeveon Finance Audit history showing an invoice update and deleted duplicate expense, with device and server timestamps"},
+ {id:"cashbook",desktopHeight:265,mobileHeight:701,label:"Cashbook",title:"Review how money was received and spent.",description:"Group confirmed fee receipts, other income and expenses by date, currency and payment method. Keep fee collections separate from other income, filter records, and export or print the available evidence.",alt:"Eleeveon Finance Audit cashbook with separate columns for fee receipts, other income and expenses by date, currency and payment method"},
+ {id:"students",desktopHeight:520,mobileHeight:1055,label:"Student audit",title:"Keep student records accountable.",description:"Branch administrators can review synchronized student creations, edits, deletions, restorations and enrolment changes. See the submitting user, the recorded device time, server acceptance and selected changes without duplicating private contact details or photos in the audit history.",alt:"Eleeveon Students Audit history showing creation of a fictional student and an enrolment update with separate device and server times"},
+ {id:"teachers",desktopHeight:520,mobileHeight:1055,label:"Teacher audit",title:"Know how staff records and assignments changed.",description:"Review accepted teacher record changes, class teacher assignments and changes to subject teacher assignments. Branch administrators can identify the submitting account, compare retained fields and distinguish pending device changes from server-confirmed activity.",alt:"Eleeveon Teachers Audit history showing a fictional teacher creation and subject teacher assignment change"},
+
+] as const;
+
+function FinanceAuditStory(){
+ const [selected,setSelected]=useState<(typeof auditExamples)[number]["id"]>("reconciliation");
+ const example=auditExamples.find(e=>e.id===selected)??auditExamples[0];
+ return <section className="ps-section ps-finance-audit" id="finance-audit" aria-labelledby="public-audit-title">
+  <div className="ps-wrap">
+   <div className="ps-audit-heading"><div><h2 id="public-audit-title">Accountability where it matters most.</h2><p>People and finances deserve careful oversight. Eleeveon Schools brings audit tools to Finance, Students and Teachers, giving authorised school leaders a clearer record of changes and the evidence they need to investigate concerns.</p></div>
+   <ul className="ps-benefits"><li>Who submitted a change, what changed, and when.</li><li>Separate device save and server acceptance times.</li><li>Branch-scoped access and exportable audit evidence.</li><li>Read-only finance reconciliation and cashbook review.</li></ul></div>
+   <figure className="ps-audit-figure">
+    <div className="ps-audit-selector" role="group" aria-label="Choose an audit example">{auditExamples.map(e=><button key={e.id} type="button" aria-pressed={selected===e.id} onClick={()=>setSelected(e.id)}>{e.label}</button>)}</div>
+    <div className="ps-audit-preview ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}>
+     <picture><source media="(max-width:760px)" width={390} height={example.mobileHeight} srcSet={"/marketing/protected-previews/finance-audit-"+example.id+"-mobile.webp?v=15c"}/><img src={"/marketing/protected-previews/finance-audit-"+example.id+"-desktop.webp?v=15c"} alt={example.alt} draggable={false} loading="lazy" width={1200} height={example.desktopHeight}/></picture>
+    </div>
+    <figcaption className="ps-audit-caption" aria-live="polite"><div><h3>{example.title}</h3><p>{example.description}</p></div><small>Actual workspace preview · fictional records only.</small></figcaption>
+   </figure>
+   <p className="ps-audit-note">The audit records accepted server changes from the time the feature is enabled. Device changes show the latest pending local revisions, not an independently verified history of every offline edit. Device clocks may differ from server time. Student and teacher audit history is restricted to authorised branch administrators; financial audit is available to authorised branch administrators and accountants. Findings require review; this is not an external accounting audit.</p>
+  </div>
+ </section>;
 }
 
 function GrowthStory(){
@@ -66,7 +111,7 @@ function GrowthStory(){
     <div className="ps-growth-benefits">
      <article><h3>Make a strong first impression.</h3><p>Show prospective families what a well-organised school looks like through premium, school-branded sample reports, identity cards and term notices.</p><a href="#capabilities">See the document experience <span aria-hidden="true">→</span></a></article>
      <article><h3>Give parents confidence.</h3><p>Help families understand their children’s progress with clear academic records, attendance and remarks. A consistent, professional experience gives parents a clearer understanding of the school’s work.</p><a href="#institution">Explore the school identity <span aria-hidden="true">→</span></a></article>
-     <article><h3>Keep fee records clear.</h3><p>Make fees clear, record payments and review outstanding balances. Give administrators the records they need to follow up on unpaid fees and resolve questions with families.</p><a href="#essentials">Explore finance and notices <span aria-hidden="true">→</span></a></article>
+     <article><h3>Keep fee records clear.</h3><p>Make fees clear, record payments and review outstanding balances. Give administrators the records they need to follow up on unpaid fees and investigate financial discrepancies.</p><a href="#finance">Explore finance and notices <span aria-hidden="true">→</span></a></article>
      <article><h3>Build consistent ways of working.</h3><p>Standardise score entry, reporting and everyday administration. Build repeatable processes as classes and branches grow, so your staff can spend more time supporting students.</p><a href="#workspaces">See how staff work <span aria-hidden="true">→</span></a></article>
     </div>
    </div>
@@ -104,7 +149,7 @@ function InstitutionStory(){
    <div className="ps-principles">
     <article><h3>Strengthen your identity.</h3><p>Give parents and students a consistent, professional experience through the school documents they receive.</p><a href="#capabilities">Explore academic documents <span aria-hidden="true">→</span></a></article>
     <article><h3>Empower your staff.</h3><p>Give teachers focused workspaces for assessment, reporting and attendance instead of unnecessary administrative complexity.</p><a href="#workspaces">Explore the workspace <span aria-hidden="true">→</span></a></article>
-    <article><h3>Preserve your knowledge.</h3><p>Build on what your teachers have created, rather than starting over each academic year. This is the direction of our upcoming Documents workspace.</p><a href="#documents">Explore what is in development <span aria-hidden="true">→</span></a></article>
+    <article><h3>Preserve your knowledge.</h3><p>Build on what your teachers have created, rather than starting over each academic year. Use the Documents workspace to organise and reuse examination papers, lesson notes and teaching resources.</p><a href="#documents">Explore the Documents workspace <span aria-hidden="true">→</span></a></article>
    </div>
   </div>
  </section>;
@@ -115,9 +160,9 @@ function FutureWorkspaces(){
   <section className="ps-section ps-retention" id="documents" aria-labelledby="public-documents-title">
    <div className="ps-wrap">
     <div className="ps-section-intro ps-retention-intro">
-     <p className="ps-development-label">Documents workspace · In development</p>
+     
      <h2 id="public-documents-title">When a teacher leaves your school, does their knowledge leave with them?</h2>
-     <p>Think about the examination questions, lesson notes and teaching resources your staff have created over the years. Can a new teacher build on that work, or must they start again? We are developing a shared institutional library to help schools retain and improve their teaching resources over time.</p>
+     <p>Think about the examination questions, lesson notes and teaching resources your staff have created over the years. Can a new teacher build on that work, or must they start again? Eleeveon’s Documents workspace helps schools organise teaching resources and develop them over time.</p>
     </div>
     <div className="ps-retention-grid">
      <article className="ps-retention-card ps-retention-before"><h3>When resources stay scattered</h3><ul><li>Examination papers on personal devices</li><li>Lesson notes kept in separate files</li><li>Materials difficult for new teachers to find</li></ul><p>Valuable work can become inaccessible when staff change.</p></article>
@@ -128,7 +173,7 @@ function FutureWorkspaces(){
      <article><h3>Lesson notes</h3><p>Prepare and organise editable teaching plans. Update or duplicate notes for another class, term or academic year.</p></article>
      <article><h3>Teaching materials</h3><p>Keep class and subject resources together: worksheets, PDFs, Word files, presentations, audio, video and resource links. Teachers can build on materials prepared in previous terms rather than starting again.</p></article>
     </div>
-    <p className="ps-roadmap-note">Planned capabilities are not included as available features in current Cloud packages.</p>
+    <div className="ps-exam-layout"><div className="ps-section-copy"><h3>Prepare papers worthy of your school.</h3><p>Start on plain paper, write and format your questions, then apply a configurable examination cover or heading without leaving the authoring workspace.</p><ul className="ps-benefits"><li>School-branded, BECE-style, WASSCE-style and international-style practice formats.</li><li>Candidate details, index boxes, examiner mark tables and editable instructions.</li><li>Margins, page numbering, footers, print layout, Word and PDF export.</li><li>Insert numbered objective questions, configurable columns and dividers, and reusable section layouts.</li><li>Design printable answer sheets with six response shapes and automatically fill class student details in batches.</li><li>Add record barcodes to saved papers and personalised answer sheets for quick lookup; no automatic marking is performed.</li><li>Reuse question banks, generate paper versions and prepare matching marking schemes.</li></ul><p className="ps-quiet">Original practice-paper designs. Not official examination board stationery or endorsed by any examination board.</p></div><figure className="ps-finance-figure"><SampleExamination/><figcaption>Actual document templates rendered from the application.</figcaption></figure></div>
    </div>
   </section>
   <section className="ps-section ps-language" id="language" aria-labelledby="public-language-title">
@@ -220,12 +265,14 @@ export default function PremiumSchoolsShowcase({color,setColor}:{color:string;se
    <div className="ps-wrap">
     <div className="ps-section-intro"><h2 id="public-essentials-title">Professionally presented.<br/>Practically useful.</h2><p>Put the essentials in one connected school experience, from academic records to identity and financial administration.</p></div>
     <div className="ps-essential-grid">
-     <article className="ps-essential-card"><div className="ps-essential-art ps-identity-art"><SampleIdentity allowFlip color={color}/></div><div className="ps-essential-copy"><h3>An identity that belongs to your school</h3><p>Give students premium school-branded identity cards with QR-code verification for issued credentials. Configure automatic admission numbering to keep identity records consistent.</p><p className="ps-quiet">Actual card template with a demonstration QR code; it is not an issued identity credential.</p></div></article>
-     <article className="ps-essential-card"><div className="ps-essential-art ps-notice-art"><SampleNotice/></div><div className="ps-essential-copy"><h3>Keep the financial essentials organised</h3><p>Prepare professional class-wide or individual term notices, list fees and items required, record payments and review payment history in one focused finance workspace.</p></div></article>
+     <article className="ps-essential-card"><div className="ps-essential-art ps-identity-art"><SampleIdentity allowFlip color={color}/></div><div className="ps-essential-copy"><h3>Design once. Issue identity cards in batches.</h3><p>Use existing student and staff records, photos and school branding to populate each card automatically. Prepare the front and back together, with QR verification for issued credentials and optional Code 128 barcodes for internal record lookup, instead of retyping and individually designing every card. Authorised staff can scan with a camera, a saved image or a compatible keyboard-mode barcode reader.</p><p className="ps-quiet">Preview the QR front and barcode back of the actual card template. Demo codes do not identify an issued credential.</p></div></article>
+     <article className="ps-essential-card"><div className="ps-essential-art"><SampleCertificate color={color} setColor={setColor}/></div><div className="ps-essential-copy"><h3>Recognise achievement without repeated design work.</h3><p>Design certificates once, select recipients and automatically personalise every award, graduation certificate or testimonial. Filter eligible students by configured assessment results, such as average, total, position, subject score or mock aggregate where available. Print the entire batch and verify issued certificates by their individual QR links, or add a barcode for authorised staff to find the certificate record.</p><p className="ps-quiet">Actual certificate designs with fictional records and demonstration codes; not issued certificates.</p></div></article>
     </div>
-    <article className="ps-essential-card" style={{marginTop:20}}><div className="ps-essential-art"><SampleCertificate color={color} setColor={setColor}/></div><div className="ps-essential-copy"><h3>Certificates and testimonials</h3><p>Create school-branded testimonials, completion certificates and achievement awards using the document designer. Personalise recipients and print individual or batch certificates.</p><p className="ps-quiet">Actual certificate design with fictional data. Issued certificates can be checked using their unique QR verification link.</p></div></article>
+    <CredentialSavings/>
    </div>
   </section>
+  <FinanceStory color={color} setColor={setColor}/>
+  <FinanceAuditStory/>
   <FutureWorkspaces/>
   <ConfidenceStory/>
   <section className="ps-section ps-cloud" aria-labelledby="public-cloud-title">

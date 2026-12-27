@@ -9,6 +9,7 @@ import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePi
  * Non-cash requirements are always zero-value invoice items; delivery counts
  * are encoded in the existing description string and never change fee totals.
  */
+import { createFallbackUuid } from "../../../lib/sync/syncConfig";
 import { financeActionMessage } from '../../../lib/sync/financePortalRequests';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -26,7 +27,7 @@ import { useBranchWorkspaceScope } from "../../../hooks/useBranchWorkspaceScope"
 import { useBranchTableRevision } from "../../../hooks/useBranchTableRevision";
 import { useEntityMediaUrls } from "../../../hooks/useEntityMediaUrls";
 import { useRegisterBranchWorkspaceToolbar } from "../../../components/role-portals/shell/BranchWorkspaceToolbar";
-import { createLocal, updateLocal, listActiveLocal, softDeleteLocal } from "../../../lib/sync/syncUtils";
+import { createLocal, updateLocal, listActiveLocal, softDeleteLocal, recordFeePaymentAtomic } from "../../../lib/sync/syncUtils";
 import type {
   AcademicPeriod, AcademicStructure, Class, Organization, FeeStructure, FeeStructureItem,
   Student, StudentEnrollment, StudentFeeInvoice, StudentFeeInvoiceItem,
@@ -668,6 +669,8 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       const candidates = bills.filter(matches);
       if (!candidates.length) { setMessage("No issued records to delete."); return; }
       if (!window.confirm(`Delete ${candidates.length} issued record(s) for ${classLabel(classId)} in the selected academic period? Linked payment records will also be deleted. This does not refund money. Locked records will be kept.`)) return;
+      const reason=window.prompt("Reason for cancelling these issued financial records (required):")?.trim().slice(0,300);
+      if(!reason)return;
       for (const invoice of candidates) {
         const fresh = await readRows<StudentFeeInvoice>("studentFeeInvoices");
         let current = fresh.find(r => r.id === invoice.id && matches(r));
@@ -675,7 +678,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
         const linked = (await readRows<StudentFeePayment>("studentFeePayments")).filter(r => isTenant(r, scope) && r.invoiceId === invoice.id);
         if (linked.some(r => r.studentId !== current!.studentId)) { retained++; continue; }
         for (const payment of linked) {
-          await deleteFeePayment(scope, payment.id);
+          await deleteFeePayment(scope, payment.id,reason);
           removedPayments++;
         }
         current = (await readRows<StudentFeeInvoice>("studentFeeInvoices")).find(r => r.id === invoice.id && matches(r));
@@ -683,7 +686,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
         const remaining = (await readRows<StudentFeePayment>("studentFeePayments")).some(r => isTenant(r, scope) && r.invoiceId === invoice.id);
         if (remaining) { retained++; continue; }
         const saved = await updateLocal("studentFeeInvoices", current.id,
-          { status: "cancelled", balance: 0, amountPaid: 0, paidAt: null }, {
+          { status: "cancelled", balance: 0, amountPaid: 0, paidAt: null, auditReason:reason }, {
             ...scope, classId, academicStructureId: structureId, academicPeriodId: periodId,
             studentId: current.studentId, version: current.version, updatedAt: current.updatedAt,
             status: current.status, amountPaid: current.amountPaid, isDeleted: current.isDeleted,
@@ -1015,8 +1018,10 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       if(ledger.state!=="ready"||current.version!==invoice.version||current.updatedAt!==invoice.updatedAt||ledger.paid!==row.paid||ledger.billed!==row.billed||ledger.currencyCode!==row.currencyCode)
         throw Error("The student’s invoice or receipts changed. Reopen the payment form.");
       if(amount>Math.round(ledger.balance*100))throw Error("The payment exceeds the current outstanding balance.");
+      const receiptData={ ...scope,receiptNumber:`RCPT-${(globalThis.crypto?.randomUUID?.()||createFallbackUuid()).replace(/-/g,"").slice(0,12).toUpperCase()}`, invoiceId:invoice.id,studentId:paymentStudent.id,currencyCode:ledger.currencyCode,amount:amount/100,method:payMethod,status:"paid",date:today(),paidAt:new Date().toISOString(),referenceNumber:id(payReference)||undefined };
+      if(!await recordFeePaymentAtomic(scope,current,receiptData,ledger.paid,ledger.billed)){
       attemptedReceipt=true;
-      const receipt=await createLocal("studentFeePayments", { ...scope, invoiceId:invoice.id,studentId:paymentStudent.id,currencyCode:ledger.currencyCode,amount:amount/100,method:payMethod,status:"paid",date:today(),paidAt:new Date().toISOString(),referenceNumber:id(payReference)||undefined });
+      const receipt=await createLocal("studentFeePayments",receiptData);
       if(!receipt)throw Error("Receipt confirmation unavailable.");
       const settled=(Math.round(ledger.paid*100)+amount)/100, balance=money(Math.max(0,ledger.billed-settled));
       const saved=await updateLocal("studentFeeInvoices",invoice.id,{amountPaid:settled,balance,status:balance===0?"paid":"part_paid",paidAt:balance===0?today():undefined},{
@@ -1024,6 +1029,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
         version:current.version,updatedAt:current.updatedAt,isDeleted:current.isDeleted,status:current.status,amountPaid:current.amountPaid,
       });
       if(!saved)throw Error("Invoice update confirmation unavailable.");
+      }
       setPaymentStudent(null); setPayAmount(""); setPayReference(""); await load(true); setMessage("Payment recorded.");
     } catch (e) { console.error(e); setPaymentStudent(null); await load(true);
       setMessage(attemptedReceipt?"Payment may have been recorded. Check payment history and invoice balance before retrying.":e instanceof Error?e.message:"Could not prepare payment."); }
@@ -1034,9 +1040,11 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
     if (!scope || !isTenant(payment, scope) || writeLockRef.current || busy ||
         !studentRows.some(row=>row.student.id===paymentHistoryStudentId && row.ledger && row.invoice?.id===payment.invoiceId && payment.studentId===row.student.id)) return;
     if (!window.confirm("Delete this payment record? The invoice balance will be updated. This does not refund money.")) return;
+    const reason=window.prompt("Reason for deleting this payment (required):")?.trim().slice(0,300);
+    if(!reason)return;
     writeLockRef.current = true; loadSequenceRef.current++; setBusy(true);
     try {
-      await deleteFeePayment(scope, payment.id);
+      await deleteFeePayment(scope, payment.id,reason);
       await load(true);
       setMessage("Payment deleted.");
     } catch (error) { await load(true); setMessage(financeActionMessage(error)); }
@@ -1179,6 +1187,8 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       className={classLabel(job.classId)}
       studentName={student ? titleCase(student.fullName) : undefined}
       admissionNumber={student?.admissionNumber}
+      studentId={student?.id}
+      nextInvoiceId={nextInvoice?.id}
       fees={documentFees}
       requirements={documentRequirements}
        dueDate={personalNotice ? personalNotice.dueDate : meta?.dueDate}
@@ -1467,7 +1477,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
       {studentRows.filter(row=>row.student.id===paymentHistoryStudentId && row.ledger && row.ledger.recordedPaid>row.ledger.settledReceiptTotal).map(row=><p key={row.student.id}>Additional recorded paid amount without matching receipt rows: {formatFinanceMoney(row.ledger!.recordedPaid-row.ledger!.settledReceiptTotal,row.currencyCode)}</p>)}
       {payments.filter(row => row.studentId === paymentHistoryStudentId && Boolean(row.invoiceId && invoicesByStudent.get(paymentHistoryStudentId)?.id === row.invoiceId)).map(payment =>
         <div className="ef-line" key={payment.id}>
-          <span>{formatFinanceMoney(payment.amount, payment.currencyCode || invoicesByStudent.get(paymentHistoryStudentId)?.currencyCode || noticeCurrency)}<small>{payment.date} · {payment.method} · {payment.referenceNumber || payment.status}</small></span>
+          <span>{formatFinanceMoney(payment.amount, payment.currencyCode || invoicesByStudent.get(paymentHistoryStudentId)?.currencyCode || noticeCurrency)}<small>{payment.date} · {payment.method} · {[payment.receiptNumber,payment.referenceNumber||payment.status].filter(Boolean).join(" · ")}</small></span>
           {button("Delete", () => void deletePaymentHistoryEntry(payment), busy || !studentRows.some(row=>row.student.id===paymentHistoryStudentId && row.ledger))}
         </div>)}
       {!payments.some(row => row.studentId === paymentHistoryStudentId && Boolean(row.invoiceId && invoicesByStudent.get(paymentHistoryStudentId)?.id === row.invoiceId)) && <p>No payments recorded.</p>}

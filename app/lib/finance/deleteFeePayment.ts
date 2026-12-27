@@ -3,7 +3,7 @@
  * the second write fails); compensate if the payment deletion did not commit.
  * This does not submit a refund or edit processor transaction records.
  */
-import { listActiveLocal, updateLocal, softDeleteLocal } from "../sync/syncUtils";
+import { listActiveLocal, updateLocal, softDeleteLocal, deleteFeePaymentAtomic } from "../sync/syncUtils";
 import { paymentDeletionPlan } from "./paymentDeletionPlan";
 
 type Scope = { accountId: string; schoolId: string; branchId: string };
@@ -12,7 +12,8 @@ const sameScope = (row: Row, scope: Scope) =>
   String(row.accountId) === scope.accountId && String(row.schoolId) === scope.schoolId && String(row.branchId) === scope.branchId;
 const expected = (row: Row) => ({ accountId: row.accountId, schoolId: row.schoolId, branchId: row.branchId,
   version: row.version, updatedAt: row.updatedAt, isDeleted: row.isDeleted });
-export async function deleteFeePayment(scope: Scope, paymentId: string) {
+export async function deleteFeePayment(scope: Scope, paymentId: string, reason?:string) {
+  if(await deleteFeePaymentAtomic(scope,paymentId,reason))return;
   const [payments, invoices] = await Promise.all([
     listActiveLocal<Row>("studentFeePayments"), listActiveLocal<Row>("studentFeeInvoices"),
   ]);
@@ -23,11 +24,11 @@ export async function deleteFeePayment(scope: Scope, paymentId: string) {
   const plan = invoice ? paymentDeletionPlan(invoice, payment, payments.filter(r => sameScope(r, scope))) : null;
   let updated: Row | undefined;
   if (invoice && plan) {
-    updated = await updateLocal("studentFeeInvoices", String(invoice.id), plan, expected(invoice));
+    updated = await updateLocal("studentFeeInvoices", String(invoice.id), {...plan,auditReason:reason}, expected(invoice));
     if (!updated) throw Error("Unable to update the invoice.");
   }
   try {
-    const removed = await softDeleteLocal("studentFeePayments", paymentId, { ...expected(payment), invoiceId: payment.invoiceId, amount: payment.amount, status: payment.status });
+    const removed = await softDeleteLocal("studentFeePayments", paymentId, { ...expected(payment), invoiceId: payment.invoiceId, amount: payment.amount, status: payment.status },reason);
     if (!removed) throw Error("Unable to delete payment.");
   } catch (error) {
     // Never blindly roll back a newer invoice update or resurrect a payment.

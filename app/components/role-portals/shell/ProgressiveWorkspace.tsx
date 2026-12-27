@@ -21,7 +21,7 @@ export function progressiveFoundation(route:string,teacher:boolean):string[] {
 const roster=["students","studentEnrollments"];
 const results=[...roster,...assessmentSetup,"assessmentEntries","computedResults","reportCards","reportCardItems","studentAttendanceSummaries","attendance","reportCardTemplates","reportCardTemplateSettings","reportCardTemplateAssignments","mediaAssets"];
 const finances=[...roster,"feeStructures","studentFeeInvoices","studentFeeInvoiceItems","studentFeePayments","payments","mediaAssets"];
-type Kind="scores"|"students"|"reports"|"broadsheets"|"remarks"|"attendance"|"finance"|"incomes"|"expenses"|"certificate-roster"|"certificate-teachers"|"none";
+type Kind="scores"|"students"|"reports"|"broadsheets"|"remarks"|"attendance"|"finance"|"incomes"|"expenses"|"certificate-roster"|"certificate-assessment"|"certificate-teachers"|"none";
 function scopeTables(kind:Kind,teacher:boolean):string[] {
   let tables:string[]=[];
   switch(kind) {
@@ -31,6 +31,7 @@ function scopeTables(kind:Kind,teacher:boolean):string[] {
     case "attendance":tables=[...roster,"attendance","studentAttendanceSummaries","mediaAssets"];break;
     case "finance":tables=finances;break;
     case "incomes":case "expenses":tables=[kind,"mediaAssets"];break;
+    case "certificate-assessment":tables=[...academic,...results,"schoolBranchSettings"];break;
     case "certificate-roster":tables=[...roster,"teachers","mediaAssets"];break;
     case "certificate-teachers":tables=["teachers","mediaAssets"];break;
   }

@@ -10,16 +10,16 @@ const tabs=["file","home","insert","layout","content","review","view"] as const;
 export type AuthoringTab=typeof tabs[number];
 type RibbonHost=AuthoringTab|"quick";
 type Targets=Partial<Record<RibbonHost,HTMLDivElement|null>>;
-type RibbonContextValue={paperView:PaperViewMode;setPaperView:(value:PaperViewMode)=>void;paperRuler:boolean;setPaperRuler:(value:boolean)=>void;paperLayout?:PageLayout;paperWatermark?:string;suspended:boolean;active:AuthoringTab;setActive:(tab:AuthoringTab)=>void;targets:Targets;refs:Record<RibbonHost,(node:HTMLDivElement|null)=>void>};
+type RibbonContextValue={paperView:PaperViewMode;setPaperView:(value:PaperViewMode)=>void;paperRuler:boolean;setPaperRuler:(value:boolean)=>void;paperLayout?:PageLayout;paperWatermark?:string;paperHeading?:ReactNode;paperCover?:ReactNode;paperFooter?:ReactNode;paperRunningHeader?:string;hasPublication?:boolean;suspended:boolean;active:AuthoringTab;setActive:(tab:AuthoringTab)=>void;targets:Targets;refs:Record<RibbonHost,(node:HTMLDivElement|null)=>void>};
 const RibbonContext=createContext<RibbonContextValue|null>(null);
 export function useAuthoringRibbon(){return useContext(RibbonContext);}
-export function AuthoringRibbonProvider({children,initial="home",suspended=false,paperLayout,paperWatermark}:{children:ReactNode;initial?:AuthoringTab;suspended?:boolean;paperLayout?:PageLayout;paperWatermark?:string}){
+export function AuthoringRibbonProvider({children,initial="home",suspended=false,paperLayout,paperWatermark,paperHeading,paperCover,paperFooter,paperRunningHeader,hasPublication}:{children:ReactNode;initial?:AuthoringTab;suspended?:boolean;paperLayout?:PageLayout;paperWatermark?:string;paperHeading?:ReactNode;paperCover?:ReactNode;paperFooter?:ReactNode;paperRunningHeader?:string;hasPublication?:boolean}){
  const [paperView,setPaperView]=useState<PaperViewMode>("fit"),[paperRuler,setPaperRuler]=useState(false);
  const [active,setActive]=useState<AuthoringTab>(initial),[targets,setTargets]=useState<Targets>({});
  // Stable callback refs are essential: changing tabs does not remount controls,
  // close an import review, reset a selection or move the WAK writing surface.
  const refs=useMemo(()=>Object.fromEntries(([...tabs,"quick"] as const).map(tab=>[tab,(node:HTMLDivElement|null)=>setTargets(previous=>previous[tab]===node?previous:{...previous,[tab]:node})])) as RibbonContextValue["refs"],[]);
- const context=useMemo(()=>({active,setActive,targets,refs,suspended,paperLayout,paperWatermark,paperView,setPaperView,paperRuler,setPaperRuler}),[active,targets,refs,suspended,paperLayout,paperWatermark,paperView,paperRuler]);
+ const context=useMemo(()=>({active,setActive,targets,refs,suspended,paperLayout,paperWatermark,paperHeading,paperCover,paperFooter,paperRunningHeader,hasPublication,paperView,setPaperView,paperRuler,setPaperRuler}),[active,targets,refs,suspended,paperLayout,paperWatermark,paperHeading,paperCover,paperFooter,paperRunningHeader,hasPublication,paperView,paperRuler]);
  return <RibbonContext.Provider value={context}>{children}</RibbonContext.Provider>;
 }
 function contentLabel(kind:DocumentKind){return kind==="lesson_note"?"Lesson":kind==="material"?"Materials":"Questions";}

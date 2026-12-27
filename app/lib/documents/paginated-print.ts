@@ -1,4 +1,5 @@
-import {pageDimensions,type PageLayout} from "./page-layout";
+import {pageDimensions,pageNumberText,type PageLayout} from "./page-layout";
+import type {ExamArtwork} from "./exam-publication-render";
 import {CSS_PX_PER_MM} from "./paper-view";
 import {paginateDocument,PAGE_MEASURE_SAFETY,type PageToken} from "./page-pagination";
 
@@ -85,7 +86,7 @@ export const PAGINATED_PRINT_CSS=`
 `;
 /** One measurement and page tree serves both screen and print. If content
  * cannot be split without loss, throw and leave the native-print source intact. */
-export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningHeader:string):Result{
+export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningHeader:string,footerArt?:ExamArtwork):Result{
  const doc=source.ownerDocument,win=doc.defaultView;if(!win)throw Error("Preview window is unavailable.");
  const g=pageDimensions(layout),px=CSS_PX_PER_MM,width=g.contentMm*px,height=g.bodyHeightMm*px-PAGE_MEASURE_SAFETY;
  const measureRoot=doc.createElement("main");measureRoot.className=source.className+" pagination-measure";measureRoot.setAttribute("aria-hidden","true");
@@ -139,8 +140,10 @@ export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningH
   const plan=paginateDocument(tokens,{width,height,gap:layout.gapMm*px},{measure,split});
   const watermark=source.querySelector(".document-watermark");
   function running(sheet:HTMLElement,text:string,side:"top"|"bottom"){
-   if(!text)return;
-   const el=doc.createElement("div");el.className="page-running page-running-"+side;const span=doc.createElement("span");span.textContent=text;el.append(span);sheet.append(el);
+   if(!text&&!(side==="bottom"&&footerArt))return;
+   const el=doc.createElement("div");el.className="page-running page-running-"+side;const span=doc.createElement("span");span.textContent=text;
+   if(side==="bottom"){el.style.flexDirection="column";el.style.alignItems=layout.numbering?.align==="left"?"flex-start":layout.numbering?.align==="right"?"flex-end":"center";if(footerArt){const image=doc.createElement("img");image.src=footerArt.data;image.alt="Footer design";image.style.cssText="display:block;align-self:center;max-width:100%;height:auto;max-height:"+Math.max(3,layout.bottom-12)+"mm;object-fit:contain;";el.append(image);}}
+   if(text)el.append(span);sheet.append(el);
   }
   plan.forEach((p,index)=>{
    const shell=doc.createElement("div");shell.className="page-wrap";size(shell);
@@ -154,7 +157,7 @@ export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningH
     b.cells.forEach(c=>{const cell=doc.createElement("div");cell.className="page-cell";c.items.forEach(item=>cell.append(wrap(item)));band.append(cell);});content.append(band);
    });
    sheet.append(content);
-   const number=layout.pageNumbers==="none"?"":"Page "+(index+1)+(layout.pageNumbers==="number_total"?" of "+plan.length:"");
+   const number=pageNumberText(layout,index,plan.length);
    running(sheet,[layout.footerText,number].filter(Boolean).join(" · "),"bottom");
    shell.append(sheet);host.append(shell);pages.push(sheet);wrappers.push(shell);
   });
@@ -166,8 +169,8 @@ export function makePaginatedPrint(source:HTMLElement,layout:PageLayout,runningH
    if(content.scrollHeight>content.clientHeight+1||content.scrollWidth>content.clientWidth+2)throw Error("Page content does not fit.");
    for(const el of Array.from(sheet.querySelectorAll<HTMLElement>(".page-running"))){
     const span=el.querySelector("span")!;let size=9;
-    while(span.getBoundingClientRect().height>el.clientHeight&&size>7){el.style.fontSize=--size+"pt";}
-    if(span.getBoundingClientRect().height>el.clientHeight+1)throw Error("Running header or footer does not fit.");
+    while(span&&span.getBoundingClientRect().height>el.clientHeight&&size>7){el.style.fontSize=--size+"pt";}
+    if(span&&span.getBoundingClientRect().height>el.clientHeight+1)throw Error("Running header or footer does not fit.");
    }
   }
  }catch(e){host.remove();throw e;}finally{measureRoot.remove();}

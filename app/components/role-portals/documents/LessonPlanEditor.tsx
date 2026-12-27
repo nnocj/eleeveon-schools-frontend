@@ -70,7 +70,7 @@ export default function LessonPlanEditor({title,onTitleChange,value,onChange,reu
      <label>Time (minutes)<input type="number" min={0} max={1440} step={1} placeholder="Optional" value={section.minutes??""} onChange={e=>patchSection(s=>({...s,minutes:e.target.value===""?null:Number(e.target.value)}))}/></label>
     </div>
     <div className="lesson-tools">{defaultHint(section.title)&&<small className="lesson-muted">{defaultHint(section.title)}</small>}<button type="button" aria-label="Move section up" disabled={position===0} onClick={()=>move(-1)}>↑</button><button type="button" aria-label="Move section down" disabled={position===value.sections.length-1} onClick={()=>move(1)}>↓</button><button type="button" disabled={value.sections.length<=1} onClick={removeSection}>Delete section</button></div></RibbonSlot>
-    <RichDocumentEditor fragment key={section.id} reuseContext={reuseContext} title={title} onTitleChange={onTitleChange} body={richPlainText(section.content)} content={section.content} bodyLabel={section.title.trim()||"Lesson section"} onContentChange={content=>patchSection(s=>({...s,content}))} wakEnabled={wakEnabled} onWakToggle={setWakEnabled}/>
+    <RichDocumentEditor fragment showDocumentDesign key={section.id} reuseContext={reuseContext} title={title} onTitleChange={onTitleChange} body={richPlainText(section.content)} content={section.content} bodyLabel={section.title.trim()||"Lesson section"} onContentChange={content=>patchSection(s=>({...s,content}))} wakEnabled={wakEnabled} onWakToggle={setWakEnabled}/>
    </section>
   </div>
  </div>;

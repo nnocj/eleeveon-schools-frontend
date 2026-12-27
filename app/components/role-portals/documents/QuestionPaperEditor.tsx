@@ -7,7 +7,7 @@ import {appendReviewedBankQuestions,type BankQuestion} from "../../../lib/docume
 import QuestionPastePanel from "./QuestionPastePanel";
 import type {PasteMode,PasteSection} from "../../../lib/documents/question-paste";
 import {appendApprovedImport,type ImportApproval} from "../../../lib/documents/question-import-review";
-import DocumentPaperCanvas from "./DocumentPaperCanvas";
+import DocumentPaperCanvas,{DocumentPaperHeading,DocumentPaperFooter} from "./DocumentPaperCanvas";
 import AuthoringDialog from "./AuthoringDialog";
 import QuestionPromptPreview,{type PromptFocus} from "./QuestionPromptPreview";
 import RichDocumentEditor from "./RichDocumentEditor";
@@ -178,7 +178,7 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
     </div></RibbonSlot>
     {wholePaper?<><RibbonSlot tab="content" label="Selected settings">{question?<><button type="button" onClick={()=>setSettingsOpen("question")}>Question settings</button><button type="button" onClick={()=>setSettingsOpen("marking")}>Marking scheme</button></>:<button type="button" onClick={()=>setSettingsOpen("section")}>Section settings</button>}</RibbonSlot>
      <DocumentPaperCanvas><div className="question-continuous-paper" onKeyDownCapture={e=>{if(e.currentTarget.contains(e.target as Node)&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key==="Enter"&&!e.nativeEvent.isComposing&&!modalOpen&&access&&count<MAX_QUESTIONS){e.preventDefault();e.stopPropagation();addQuestion();}}}>
-      <div ref={setFieldTitleHost} className="rich-paper-title"/>
+      <DocumentPaperHeading/>{!ribbon?.hasPublication&&<div ref={setFieldTitleHost} className="rich-paper-title"/>}
       {ribbon?.paperWatermark&&<img className="rich-paper-watermark" src={ribbon.paperWatermark} alt="" aria-hidden="true"/>}
       <div className="continuous-instructions">{activeField==="instructions"?plainField():<button type="button" className="question-paper-text" onClick={()=>selectSection(section.id,"instructions",true)}>{value.instructions||<span className="question-placeholder">General instructions (optional)</span>}</button>}</div>
       {value.sections.map((s,i)=><section key={s.id} className="continuous-section" id={"paper-section-"+s.id} aria-label={s.title||"Section "+(i+1)}>
@@ -194,7 +194,7 @@ export default function QuestionPaperEditor({school,branch,branding,scope,group,
        <button className="continuous-add" type="button" disabled={!access||count>=MAX_QUESTIONS} onClick={()=>addQuestion(emptyQuestion(id(),newType),s.id,null)}>+ Question</button>
       </section>)}
       <button className="continuous-add" type="button" disabled={!access||value.sections.length>=MAX_SECTIONS} onClick={addSection}>+ Section</button>
-     </div></DocumentPaperCanvas>
+     <DocumentPaperFooter/></div></DocumentPaperCanvas>
      {settingsOpen&&<AuthoringDialog title={settingsOpen==="marking"?"Marking scheme":settingsOpen==="question"?"Question settings":"Section settings"} onClose={()=>setSettingsOpen(null)}>
       {settingsOpen==="question"&&question?<><div className="question-meta"><label>Question type<select value={question.type} onChange={e=>{const next=e.target.value as QuestionType;if(question.type==="multiple_choice"&&question.options.some(v=>v.trim())&&!window.confirm("Changing the type will remove the existing choices. Continue?"))return;if(updateQuestion(q=>changeQuestionType(q,next)))setField("prompt");}}>{QUESTION_TYPES.map(t=><option key={t} value={t}>{QUESTION_LABELS[t]}</option>)}</select></label><label>Marks<input type="number" min={0} max={1000} step=".25" value={question.marks} onChange={e=>updateQuestion(q=>({...q,marks:Number(e.target.value)}))}/></label>{value.sections.length>1&&<label>Section<select value={section.id} onChange={e=>moveQuestionTo(e.target.value)}>{value.sections.map((s,i)=><option key={s.id} value={s.id}>{s.title||"Section "+(i+1)}</option>)}</select></label>}</div>
        <label>Topic<input value={question.topic} maxLength={120} onChange={e=>updateQuestion(q=>({...q,topic:e.target.value}))}/></label>

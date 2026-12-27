@@ -1,7 +1,7 @@
 "use client";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import DocumentPaperCanvas from "./DocumentPaperCanvas";
+import DocumentPaperCanvas,{DocumentPaperHeading,DocumentPaperFooter} from "./DocumentPaperCanvas";
 import AuthoringDialog from "./AuthoringDialog";
 import type {PromptFocus} from "./QuestionPromptPreview";
 import {inlineRunStyle,inlineOffsetAtPoint} from "../../../lib/documents/rich-inline-dom";
@@ -25,7 +25,7 @@ import type {RichLayoutBreak} from "../../../lib/documents/rich-document";
 import {blockLength,wholeDocumentSelection,objectSelection,selectedDocumentText,replaceDocumentSelection,nativeDocumentSelection,type DocumentSelection} from "../../../lib/documents/rich-document-selection";
 import {importRichIllustration} from "../../../lib/documents/rich-image";
 
-type Props={plainPaper?:boolean;title:string;body:string;content?:RichDocument;bodyLabel:string;onTitleChange:(value:string)=>void;onContentChange:(value:RichDocument)=>boolean|void;reuseContext?:ReuseContext;wakEnabled?:boolean;onWakToggle?:(value:boolean)=>void;fragment?:boolean;embedded?:boolean;externalTitleHost?:HTMLElement|null;focusRequest?:(PromptFocus & {serial:number})};
+type Props={plainPaper?:boolean;title:string;body:string;content?:RichDocument;bodyLabel:string;onTitleChange:(value:string)=>void;onContentChange:(value:RichDocument)=>boolean|void;reuseContext?:ReuseContext;wakEnabled?:boolean;onWakToggle?:(value:boolean)=>void;fragment?:boolean;showDocumentDesign?:boolean;embedded?:boolean;externalTitleHost?:HTMLElement|null;focusRequest?:(PromptFocus & {serial:number})};
 type Target={id:string;field?:string;row?:number;col?:number};
 type HistorySnapshot={document:RichDocument;target:Target;range:ParagraphRange;typing?:ParagraphTyping;flow?:boolean};
 const AUTO_LIST_KEY="eleeveon:document:auto-lists";
@@ -41,7 +41,7 @@ function StyledRun({text,marks,format}:RichRun){
  const style=inlineRunStyle({marks,format}) as React.CSSProperties;
  return <span style={style}>{text}</span>;
 }
-export default function RichDocumentEditor({plainPaper=false,title,body,content,bodyLabel,onTitleChange,onContentChange,wakEnabled,onWakToggle,reuseContext,fragment=false,embedded=false,externalTitleHost,focusRequest}:Props){
+export default function RichDocumentEditor({plainPaper=false,title,body,content,bodyLabel,onTitleChange,onContentChange,wakEnabled,onWakToggle,reuseContext,fragment=false,showDocumentDesign=false,embedded=false,externalTitleHost,focusRequest}:Props){
  const ribbon=useAuthoringRibbon();
  const pageRef=useRef<HTMLDivElement>(null);
  const [pageSelection,setPageSelection]=useState<"all"|string|null>(null);
@@ -427,7 +427,7 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
  } as React.CSSProperties:undefined;
  const titleField=<label className={pageMode?"wak-paper-title-field":undefined}><span className={pageMode?"wak-sr-only":undefined}>Title</span><input aria-label="Document title" required value={title} maxLength={160} onChange={e=>onTitleChange(e.target.value)}/></label>;
  let numbering=0;
- const wrapPaper=(children:React.ReactNode)=>embedded?children:<DocumentPaperCanvas fragment={fragment}>{children}</DocumentPaperCanvas>;
+ const wrapPaper=(children:React.ReactNode)=>embedded?children:<DocumentPaperCanvas fragment={fragment&&!showDocumentDesign}>{children}</DocumentPaperCanvas>;
  return <div className={"rich-editor"+(embedded?" rich-embedded-editor":"")} data-revision={revision}>
   <style>{css}</style>
   <RibbonSlot tab="insert" label="Content"><div className="rich-toolbar" role="group" aria-label="Document tools">
@@ -477,7 +477,7 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
     onKeyDownCapture={paperKey} onCopyCapture={e=>pageClipboard(e,"copy")} onCutCapture={e=>pageClipboard(e,"cut")} onPasteCapture={e=>pageClipboard(e,"paste")}
     onPointerDownCapture={e=>{if(!(e.target as HTMLElement).closest("[data-paper-selection-action]"))setPageSelection(null);}}>
    {pageSelection==="all"&&<div className="rich-selection-actions" data-paper-selection-action="true" style={{order:0}}><button type="button" onPointerDown={e=>e.preventDefault()} onClick={()=>replacePageRange(wholeDocumentSelection(documentRef.current))}>Delete selected content</button><button type="button" onClick={()=>setPageSelection(null)}>Cancel</button></div>}
-   {pageMode&&!embedded&&<>{!plainPaper&&<div className="rich-paper-title" ref={setTitleHost}/>}{ribbon?.paperWatermark&&<img className="rich-paper-watermark" alt="" aria-hidden="true" src={ribbon.paperWatermark}/>}</>}
+   {pageMode&&!embedded&&(!fragment||showDocumentDesign)&&<DocumentPaperHeading/>}{pageMode&&!embedded&&<>{!plainPaper&&!(ribbon?.hasPublication&&(!fragment||showDocumentDesign))&&<div className="rich-paper-title" ref={setTitleHost}/>}{ribbon?.paperWatermark&&<img className="rich-paper-watermark" alt="" aria-hidden="true" src={ribbon.paperWatermark}/>}</>}
    <div data-rich-model-id={pageMode&&block.type==="text"&&!flow?block.id:undefined} className={"rich-controls"+(pageMode?" rich-paper-active":"")+(flow?.lastIndex===initial.blocks.length-1?" rich-flow-end":"")} style={pageMode?{order:((flow?.firstIndex??activeIndex)+1)*2+(inlineObjectPreview?1:0),display:previewOpen?"none":undefined}:undefined}>
     {ribbon&&initial.blocks.length>1&&<RibbonSlot tab="home" label="Go to block"><label className="rich-block-picker">Content block<select value={block.id} onChange={e=>{const next=initial.blocks.find(b=>b.id===e.target.value);if(next)choose(initialTarget(next));}}>{initial.blocks.map((b,i)=><option key={b.id} value={b.id}>{i+1}. {b.type==="text"?richRunText(b.runs).trim().slice(0,44)||"Text":b.type.replace("_"," ")}</option>)}</select></label></RibbonSlot>}
     <RibbonSlot tab="home" label="Content blocks">    <div className="rich-section-head"><strong>Editing {activeIndex+1} of {initial.blocks.length}</strong><div className="rich-order"><button type="button" aria-label="Move block up" disabled={activeIndex===0} onClick={()=>changeOrder(-1)}>↑</button><button type="button" aria-label="Move block down" disabled={activeIndex===initial.blocks.length-1} onClick={()=>changeOrder(1)}>↓</button><button type="button" disabled={initial.blocks.length>=MAX_RICH_BLOCKS} onClick={duplicateBlock}>Duplicate block</button><button type="button" onClick={removeBlock}>Remove</button></div></div></RibbonSlot>
@@ -543,7 +543,7 @@ export default function RichDocumentEditor({plainPaper=false,title,body,content,
       </div>}{rendered}</div>:rendered;
     })}
    </div>
-  </div>)}
+  {pageMode&&!embedded&&(!fragment||showDocumentDesign)&&<DocumentPaperFooter/>}</div>)}
  </div>;
 }
 const css=`

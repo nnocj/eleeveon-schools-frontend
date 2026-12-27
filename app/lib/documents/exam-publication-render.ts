@@ -1,4 +1,4 @@
-import {validateExamDesign,validateExamPublication,type ExamDesign,type ExamPublication} from "./exam-publication-design";
+import {validateExamDesign,validateExamPublication,type ExamDesign,type ExamPublication,type ExamElement} from "./exam-publication-design";
 import {examPreset} from "./exam-publication-presets";
 import {cachedExamDesign} from "./exam-publication-api";
 import {questionSetMarks} from "./question-set";
@@ -9,14 +9,34 @@ import type {PageLayout} from "./page-layout";
 export type ExamArtwork={data:string;width:number;height:number;fullPage:boolean;instructionText:string;text:string[]};
 const line=(label:string,value:string)=>value?label+": "+value:"";
 export function publicationFields(source:DocumentExportContent,p:ExamPublication):Record<string,string>{
- return {"School name":source.school,"School logo":p.showLogo?validatedExamLogo(source.examBranding?.logo)?.data??"":"","School motto":source.examBranding?.motto??"","School contact":source.examBranding?.contact??"","Branch name":source.branch,"Academic period":source.period,"Class":line("Class",source.className),"Subject":source.subjectName,"Paper title":source.title,"Exam type":source.documentType,"Paper code":line("Paper code",p.paperCode||source.questionSet?.layout?.paperCode||""),"Paper number":line("Paper",p.paperNumber),"Exam date":line("Date",formatExamDate(p.date||source.questionSet?.layout?.date||"")),"Duration":line("Duration",p.duration||(source.questionSet?.durationMinutes!=null?source.questionSet.durationMinutes+" minutes":"")),"Total marks":line("Total marks",p.totalMarks||(source.questionSet?String(questionSetMarks(source.questionSet)):"")),"Candidate name":p.candidateName?"Name: ______________________________":"", "Candidate number":p.candidateNumber?(p.format==="wassce"?"Index no.: ______________":"Index / admission no.: ______________"):"", "Candidate class":p.candidateClass?(p.format==="wassce"?"Class: ____":"Class: _____________"):"","Centre number":p.centreNumber?line("Centre",p.centreNumber):p.format==="wassce"?"Centre: __________":"","Instructions":p.instructions?"Instructions\n"+p.instructions:""};
+ return {"School name":source.school,"School logo":p.showLogo?validatedExamLogo(source.examBranding?.logo)?.data??"":"","School motto":source.examBranding?.motto??"","School contact":source.examBranding?.contact??"","Branch name":source.branch,"Academic period":source.period,"Class":line("Class",source.className),"Subject":source.subjectName,"Paper title":source.title,"Document title":source.title,"Candidate signature":"Signature: __________________","Exam type":source.documentType,"Paper code":line("Paper code",p.paperCode||source.questionSet?.layout?.paperCode||""),"Paper number":line("Paper",p.paperNumber),"Exam date":line("Date",formatExamDate(p.date||source.questionSet?.layout?.date||"")),"Duration":line("Duration",p.duration||(source.questionSet?.durationMinutes!=null?source.questionSet.durationMinutes+" minutes":"")),"Total marks":line("Total marks",p.totalMarks||(source.questionSet?String(questionSetMarks(source.questionSet)):"")),"Candidate name":p.candidateName?"Name: ______________________________":"", "Candidate number":p.candidateNumber?(p.format==="wassce"?"Index no.: ______________":"Index / admission no.: ______________"):"", "Candidate class":p.candidateClass?(p.format==="wassce"?"Class: ____":"Class: _____________"):"","Centre number":p.centreNumber?line("Centre",p.centreNumber):p.format==="wassce"||p.format.includes("international")||p.format.includes("bece")||p.format.includes("wassce")?"Centre: __________":"","Instructions":p.instructions?"Instructions\n"+p.instructions:""};
 }
 export async function resolveExamDesign(scope:string,p:ExamPublication):Promise<ExamDesign|undefined>{
  if(p.format==="original")return;
+ if(p.design)return validateExamDesign(p.design,true);
  if(p.format!=="custom")return validateExamDesign(examPreset(p.format),true);
  const row=await cachedExamDesign(scope,p.templateId,p.templateRevision);
  if(!row)throw Error("Download the saved examination format under Examination format before previewing or printing.");
  return row.design;
+}
+export function examinerCells(e:ExamElement,source?:DocumentExportContent):string[][]{
+ const fallback=e.cells??[["Section","Marks"],["A",""],["B",""],["Total",""]];
+ if(e.tableMode==="manual"||!source?.questionSet)return fallback;
+ const set=source.questionSet;
+ const names=e.tableMode==="sections"?set.sections.map((s,i)=>s.title||"Section "+(i+1)):set.sections.flatMap(s=>s.questions).map((_,i)=>String(i+1));
+ // Limit dynamic grids to the allowed design size. Large papers should use a manually sized section grid.
+ if(names.length>38)throw Error("This examiner grid has too many rows. Use a section-based or custom table.");
+ return [fallback[0],...names.map(n=>[n,""]),["Total",""]];
+}
+function dash(ctx:CanvasRenderingContext2D,style:ExamElement["strokeStyle"],width:number){
+ ctx.setLineDash(style==="dotted"?[width,width*2]:style==="dashed"?[width*4,width*2]:[]);
+ ctx.lineCap=style==="dotted"?"round":"butt";
+}
+function strokeLine(ctx:CanvasRenderingContext2D,x:number,y:number,x2:number,y2:number,style:ExamElement["strokeStyle"],width:number){
+ ctx.lineWidth=Math.max(1,width);dash(ctx,style,ctx.lineWidth);
+ const draw=(offset:number)=>{ctx.beginPath();ctx.moveTo(x,y+offset);ctx.lineTo(x2,y2+offset);ctx.stroke();};
+ if(style==="double"){ctx.lineWidth=Math.max(1,width/3);draw(-width/2);draw(width/2);}else draw(0);
+ ctx.setLineDash([]);
 }
 function loadImage(data:string){return new Promise<HTMLImageElement>((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error("Unable to render examination artwork."));img.src=data;});}
 function wrapped(ctx:CanvasRenderingContext2D,text:string,width:number){
@@ -46,12 +66,29 @@ export async function renderExamArtwork(design:ExamDesign,source:DocumentExportC
   const x=e.x*cw/100,y=e.y*ch/100,w=e.w*cw/100,h=e.h*ch/100;
   const data=e.field==="School logo"?fields[e.field]:e.image;
   const value=e.field?fields[e.field]??"":e.text;
-  if(e.field&&!value&&!data)continue;
+  if(e.field&&!value&&!data&&!(e.inputStyle&&e.inputStyle!=="none"&&e.field==="Centre number"))continue;
   ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
   if(e.fill){ctx.fillStyle=theme(e.fill);ctx.fillRect(x,y,w,h);}
-  if(e.border){ctx.strokeStyle=theme(e.borderColor??e.color);ctx.lineWidth=e.border*ratio*25.4/72;ctx.strokeRect(x,y,w,h);}
-  if(data){const img=await loadImage(data),s=Math.min(w/img.width,h/img.height);ctx.drawImage(img,x+(w-img.width*s)/2,y+(h-img.height*s)/2,img.width*s,img.height*s);}
-  else if(e.kind!=="shape"&&value){
+  const stroke=(e.border??.8)*ratio*25.4/72;
+  ctx.strokeStyle=theme(e.borderColor??e.color);
+  if(e.border&&e.kind!=="line"&&e.kind!=="table"&&(!e.inputStyle||e.inputStyle==="none")){ctx.lineWidth=stroke;dash(ctx,e.strokeStyle,stroke);ctx.strokeRect(x+stroke/2,y+stroke/2,w-stroke,h-stroke);if(e.strokeStyle==="double"&&w>stroke*4&&h>stroke*4){ctx.lineWidth=stroke/3;ctx.strokeRect(x+stroke*1.5,y+stroke*1.5,w-stroke*3,h-stroke*3);}ctx.setLineDash([]);}
+  if(e.kind==="line"){strokeLine(ctx,x,y+h/2,x+w,y+h/2,e.strokeStyle,Math.min(h/2,stroke));}
+  else if(e.kind==="table"){
+   const rows=examinerCells(e,source),count=rows[0].length,weights=e.columnWeights??Array(count).fill(1),sum=weights.reduce((a,b)=>a+b,0),rh=h/rows.length;
+   if(rh<4*ratio)throw Error("The examiner table rows are too small. Enlarge the table or choose fewer rows.");
+   for(let i=0;i<rows.length;i++){let cx=x;for(let j=0;j<count;j++){const cellW=w*weights[j]/sum,cy=y+i*rh;
+    ctx.strokeStyle=theme(e.borderColor??e.color);ctx.lineWidth=Math.max(1,stroke);dash(ctx,e.strokeStyle,ctx.lineWidth);ctx.strokeRect(cx+ctx.lineWidth/2,cy+ctx.lineWidth/2,cellW-ctx.lineWidth,rh-ctx.lineWidth);ctx.setLineDash([]);
+    ctx.fillStyle=theme(e.color);ctx.textBaseline="middle";ctx.textAlign="center";let size=Math.min(e.size*ratio*25.4/72,rh*.65);ctx.font=(i===0||e.bold?"bold ":"")+size+"px "+(e.font??"Arial");ctx.fillText(rows[i][j]??"",cx+cellW/2,cy+rh/2,Math.max(1,cellW-5));cx+=cellW;}}
+  }
+  else if(e.inputStyle&&e.inputStyle!=="none"){
+   const label=e.inputLabel||e.field||e.text,actual=e.field==="Centre number"&&p.centreNumber?p.centreNumber:"";
+   const size=Math.min(e.size*ratio*25.4/72,h*.40);ctx.font=(e.bold?"bold ":"")+size+"px "+(e.font??"Arial");ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=theme(e.color);ctx.fillText(label,x+2,y+1,w-4);
+   const start=y+size*1.18,remaining=Math.max(2,h-size*1.18-2);
+   if(e.inputStyle==="boxes"){const count=e.digitCount??10,bw=w/count,bh=Math.min(remaining,bw);ctx.lineWidth=Math.max(1,stroke);for(let j=0;j<count;j++){ctx.strokeRect(x+j*bw+ctx.lineWidth/2,start+ctx.lineWidth/2,bw-ctx.lineWidth,bh-ctx.lineWidth);if(actual[j]){ctx.textAlign="center";ctx.fillText(actual[j],x+(j+.5)*bw,start+2,bw-3);}}}
+   else{strokeLine(ctx,x,start+remaining*.8,x+w,start+remaining*.8,e.inputStyle==="dots"?"dotted":e.strokeStyle,stroke);if(actual)ctx.fillText(actual,x+2,start,w-4);}
+  }
+  else if(data){const img=await loadImage(data),s=Math.min(w/img.width,h/img.height);ctx.drawImage(img,x+(w-img.width*s)/2,y+(h-img.height*s)/2,img.width*s,img.height*s);}
+  else if(e.kind==="text"&&value){
    ctx.fillStyle=theme(e.color);ctx.textBaseline="top";ctx.textAlign=e.align??"left";
    let size=e.size*ratio*25.4/72,lines:string[]=[];
    for(let attempt=0;attempt<18;attempt++){ctx.font=(e.italic?"italic ":"")+(e.bold?"bold ":"")+size+"px "+(e.font??"Arial");lines=wrapped(ctx,value,w-4);if(lines.length*size*1.17<=h-2)break;size*=.9;}
@@ -64,9 +101,9 @@ export async function renderExamArtwork(design:ExamDesign,source:DocumentExportC
   }
   ctx.restore();
  }
- const shown=new Set(d.elements.map(e=>e.field));
- const supplementary=[...(["Paper code","Paper number","Exam date","Duration","Total marks","Candidate name","Candidate number","Candidate class","Centre number","Instructions"] as const).filter(k=>!shown.has(k)||k==="Instructions"&&overflowInstructions).map(k=>fields[k]).filter(Boolean)];
- return {data:canvas.toDataURL("image/jpeg",.94),width:cw,height:ch,fullPage:d.height/d.width>=.8,instructionText:supplementary.join("\n"),text:Object.entries(fields).filter(([k,v])=>k!=="School logo"&&v).map(([,v])=>v)};
+ // Removing a field from a design must actually remove it from the paper.
+ const supplementary=overflowInstructions&&fields.Instructions?[fields.Instructions]:[];
+ return {data:canvas.toDataURL("image/jpeg",.94),width:cw,height:ch,fullPage:d.placement?d.placement==="cover":d.height/d.width>=.8,instructionText:supplementary.join("\n"),text:d.elements.flatMap(e=>e.kind==="table"?examinerCells(e,source).map(r=>r.join(" | ")):e.field==="School logo"||e.image||e.kind==="line"||e.kind==="shape"?[]:[e.field?fields[e.field]??"":e.text]).filter(Boolean)};
 }
 export function artworkSize(art:ExamArtwork,layout:PageLayout,geometry:{contentMm:number;bodyHeightMm:number}){
  const w=Math.min(geometry.contentMm,(geometry.bodyHeightMm-8)*art.width/art.height);

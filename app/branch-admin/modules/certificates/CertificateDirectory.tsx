@@ -43,9 +43,9 @@ function PersonCell({name,detail,photo}:{name:string;detail?:string;photo?:strin
   return <div className="ba-table-person"><Avatar name={name} photo={photo}/><div className="ba-table-person-details"><strong title={name}>{name}</strong>{detail&&<span title={detail}>{detail}</span>}</div></div>;
 }
 
-export function CertificateRecipientsDirectory({viewMode,people,teacherGroup,selected,photoFor,onToggle}:{
+export function CertificateRecipientsDirectory({viewMode,people,teacherGroup,selected,photoFor,onToggle,resultLabel,resultValues}:{
   viewMode:CertificateDirectoryView;
-  people:CertificatePerson[];teacherGroup:boolean;selected:string[];
+  people:CertificatePerson[];teacherGroup:boolean;selected:string[];resultLabel?:string;resultValues?:Map<string,number>;
   photoFor:(p:CertificatePerson)=>string|undefined;onToggle:(id:string,checked:boolean)=>void;
 }){
   const check=(p:CertificatePerson)=><input type="checkbox" aria-label={"Select "+p.name} checked={selected.includes(certificatePersonKey(p))} onChange={e=>onToggle(certificatePersonKey(p),e.target.checked)}/>;
@@ -54,18 +54,18 @@ export function CertificateRecipientsDirectory({viewMode,people,teacherGroup,sel
     {viewMode==="table"?<Table label={teacherGroup?"Teachers table":"Students table"} head={<>
       <th scope="col">Select</th><th scope="col">{teacherGroup?"Teachers":"Students"} ({people.length})</th>
       {!teacherGroup&&<><th scope="col">Admission No.</th><th scope="col">Class</th></>}
-      <th scope="col">Status</th>
+      {resultLabel&&<th scope="col">{resultLabel}</th>}<th scope="col">Status</th>
     </>}>
       {people.map(p=><tr key={certificatePersonKey(p)}>
         <td>{check(p)}</td>
         <td><PersonCell name={p.name} photo={photoFor(p)}/></td>
         {!teacherGroup&&<><td>{p.number||"—"}</td><td>{p.className||"—"}</td></>}
-        <td><Chip label={statusLabel(p.status)} tone={personTone(p)}/></td>
+        {resultLabel&&<td>{resultValues?.get(p.id)?.toLocaleString(undefined,{maximumFractionDigits:2})??"—"}</td>}<td><Chip label={statusLabel(p.status)} tone={personTone(p)}/></td>
       </tr>)}
     </Table>:<section className="ba-list cert-directory-mobile" aria-label={teacherGroup?"Teachers":"Students"}>
       {people.map(p=><label className="student-row" key={certificatePersonKey(p)}>
         <Avatar name={p.name} photo={photoFor(p)}/>
-        <span className="student-main"><strong title={p.name}>{p.name}</strong><small>{teacherGroup?"Teacher":[p.className,p.number].filter(Boolean).join(" · ")}</small><em>{statusLabel(p.status)}</em></span>
+        <span className="student-main"><strong title={p.name}>{p.name}</strong><small>{teacherGroup?"Teacher":[p.className,p.number].filter(Boolean).join(" · ")}</small><em>{statusLabel(p.status)}{resultLabel?" · "+resultLabel+": "+(resultValues?.get(p.id)?.toLocaleString(undefined,{maximumFractionDigits:2})??"—"):""}</em></span>
         <span className="student-side"><Dot label={statusLabel(p.status)} tone={personTone(p)}/>{check(p)}</span>
       </label>)}
     </section>}

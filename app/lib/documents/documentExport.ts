@@ -1,6 +1,6 @@
 import {artworkSize,type ExamArtwork} from "./exam-publication-render";
 import {makePaginatedPrint,PAGINATED_PRINT_CSS} from "./paginated-print";
-import {legacyPageLayout,validatePageLayout,pageDimensions,columnsFit,type PageLayout,type ColumnCount} from "./page-layout";
+import {legacyPageLayout,validatePageLayout,pageDimensions,columnsFit,DEFAULT_NUMBERING,type PageLayout,type ColumnCount} from "./page-layout";
 import { TEST_TYPES } from "./document-model";
 import { materialSummary, type MaterialInfo } from "./material-model";
 import { lessonExportParts, lessonPlanPlainText, validateLessonPlan, type LessonPlan } from "./lesson-plan";
@@ -17,7 +17,7 @@ import { type DrawingObject,type RichDrawingBlock,jpegBytes, richPlainText, vali
  */
 export type DocumentExportContent={
  title:string;body:string;school:string;branch:string;className:string;subjectName:string;
- period:string;documentType:string;url?:string;richContent?:RichDocument;questionSet?:QuestionSet;questionAudience?:QuestionAudience;lessonPlan?:LessonPlan;materialInfo?:MaterialInfo;examBranding?:ExamBranding;pageLayout?:PageLayout;publicationArtwork?:ExamArtwork;
+ period:string;documentType:string;url?:string;richContent?:RichDocument;questionSet?:QuestionSet;questionAudience?:QuestionAudience;lessonPlan?:LessonPlan;materialInfo?:MaterialInfo;examBranding?:ExamBranding;pageLayout?:PageLayout;publicationArtwork?:ExamArtwork;footerArtwork?:ExamArtwork;
 };
 export const WORD_MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const encoder=new TextEncoder();
@@ -203,11 +203,12 @@ const PAGE_BREAK='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
 const COLUMN_BREAK='<w:p><w:r><w:br w:type="column"/></w:r></w:p>';
 type WordPageFlow={width:()=>number;height:()=>number;section:(columns:ColumnCount,start:"continuous"|"next_page")=>string;breakFor:(b:RichLayoutBreak)=>string;finish:()=>string};
 function wordPageFlow(layout:PageLayout,header:boolean,footer:boolean):WordPageFlow{
- const d=pageDimensions(layout);let columns:ColumnCount=1,start:"continuous"|"next_page"="next_page";
- const finish=()=>'<w:sectPr>'+(header?'<w:headerReference w:type="default" r:id="rIdHeader"/>':"")+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+'<w:type w:val="'+(start==="next_page"?"nextPage":"continuous")+'"/><w:pgSz w:w="'+d.width+'" w:h="'+d.height+'"'+(layout.orientation==="landscape"?' w:orient="landscape"':"")+'/><w:pgMar w:top="'+d.top+'" w:right="'+d.right+'" w:bottom="'+d.bottom+'" w:left="'+d.left+'" w:header="'+d.runningDistance+'" w:footer="'+d.runningDistance+'" w:gutter="0"/><w:cols w:num="'+columns+'" w:space="'+d.gap+'"/></w:sectPr>';
+ const d=pageDimensions(layout);let sequence=0,columns:ColumnCount=1,start:"continuous"|"next_page"="next_page";
+ const numbering=layout.numbering??DEFAULT_NUMBERING;const format=numbering.style==="roman_upper"?"upperRoman":numbering.style==="roman_lower"?"lowerRoman":"decimal";
+ const finish=()=>'<w:sectPr>'+(header?'<w:headerReference w:type="default" r:id="rIdHeader"/>':"")+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+(footer&&sequence===0&&numbering.hideFirst?'<w:footerReference w:type="first" r:id="rIdFirstFooter"/>'+(header?'<w:headerReference w:type="first" r:id="rIdHeader"/>':""):"")+'<w:type w:val="'+(start==="next_page"?"nextPage":"continuous")+'"/><w:pgSz w:w="'+d.width+'" w:h="'+d.height+'"'+(layout.orientation==="landscape"?' w:orient="landscape"':"")+'/><w:pgMar w:top="'+d.top+'" w:right="'+d.right+'" w:bottom="'+d.bottom+'" w:left="'+d.left+'" w:header="'+d.runningDistance+'" w:footer="'+d.runningDistance+'" w:gutter="0"/><w:pgNumType w:fmt="'+format+'"'+(sequence===0?' w:start="'+numbering.start+'"':"")+'/><w:cols w:num="'+columns+'" w:space="'+d.gap+'"/>'+(footer&&sequence===0&&numbering.hideFirst?"<w:titlePg/>":"")+'</w:sectPr>';
  const section=(next:ColumnCount,nextStart:"continuous"|"next_page")=>{
   if(!columnsFit(layout,next))throw Error("A section has columns too narrow for this paper.");
-  const end='<w:p><w:pPr>'+finish()+'</w:pPr></w:p>';columns=next;start=nextStart;return end;
+  const end='<w:p><w:pPr>'+finish()+'</w:pPr></w:p>';columns=next;start=nextStart;sequence++;return end;
  };
  return {width:()=>pageDimensions(layout,columns).columnWidth,height:()=>d.height-d.top-d.bottom,section,finish,breakFor:b=>b.kind==="section"?section(b.columns,b.start):b.kind==="column"&&columns>1?COLUMN_BREAK:PAGE_BREAK};
 }
@@ -248,14 +249,15 @@ function publicationJpegBytes(data:string){
  if(bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)throw Error("Invalid examination artwork.");
  return bytes;
 }
-function publicationWordHeader(art:ExamArtwork,page:PageLayout){
- const dim=artworkSize(art,page,pageDimensions(page)),cx=Math.round(dim.widthMm*36000),cy=Math.round(dim.heightMm*36000);
+function publicationWordHeader(art:ExamArtwork,page:PageLayout,footer=false){
+ const g=pageDimensions(page),fw=Math.min(g.contentMm,Math.max(3,page.bottom-12)*art.width/art.height);const dim=footer?{widthMm:fw,heightMm:fw*art.height/art.width}:artworkSize(art,page,g),cx=Math.round(dim.widthMm*36000),cy=Math.round(dim.heightMm*36000);
  const xml='<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="900000" name="Examination layout"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="900000" name="Examination layout"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdExamArtwork"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
- return {xml,parts:[{name:"word/media/examination.jpeg",content:publicationJpegBytes(art.data)}],imageRels:'<Relationship Id="rIdExamArtwork" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/examination.jpeg"/>'};
+ return {xml:footer?xml.replaceAll("rIdExamArtwork","rIdFooterArtwork").replaceAll("900000","900001").replaceAll("Examination layout","Footer design"):xml,parts:[{name:footer?"word/media/footer-design.jpeg":"word/media/examination.jpeg",content:publicationJpegBytes(art.data)}],imageRels:'<Relationship Id="rIdExamArtwork" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/examination.jpeg"/>'};
 }
 export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
  const layout=paperLayout(source),accent=layout?examAccent(layout,source.examBranding?.primaryColor):"#25364C";
- const page=activePageLayout(source),running=!!page&&page.header!=="none",footer=page?!!page.footerText||page.pageNumbers!=="none":!!layout?.pageNumbers;
+ const page=activePageLayout(source),running=!!page&&page.header!=="none",footer=page?!!page.footerText||page.pageNumbers!=="none"||!!source.footerArtwork:!!layout?.pageNumbers;
+ const footerArt=source.footerArtwork?publicationWordHeader(source.footerArtwork,page,true):undefined,firstFooter=footer&&page.numbering?.hideFirst;
  const watermark=examWatermark(source.examBranding,page.showWatermark===true),hasHeader=running||!!watermark;
  const flow=page?wordPageFlow(page,hasHeader,footer):undefined;
  const premium=source.publicationArtwork?publicationWordHeader(source.publicationArtwork,page):firstPageHeading(source)&&layout?examWordHeader(source,layout,accent,page?pageDimensions(page).contentWidth:undefined):undefined;
@@ -274,11 +276,11 @@ export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
  const paperColor=page.paperColor?.slice(1),textColor=page.textColor?.slice(1);
  const word=declaration+'<w:document'+namespaces+'>'+(paperColor&&paperColor!=="FFFFFF"?'<w:background w:color="'+paperColor+'"/>':"")+'<w:body>'+header+startBody+body+resource+
  (flow?flow.finish():'<w:sectPr>'+(hasHeader?'<w:headerReference w:type="default" r:id="rIdHeader"/>':"")+(footer?'<w:footerReference w:type="default" r:id="rIdFooter"/>':"")+'<w:pgSz w:w="'+dimensions.width+'" w:h="'+dimensions.height+'"/><w:pgMar w:top="'+dimensions.margin+'" w:right="'+dimensions.margin+'" w:bottom="'+dimensions.margin+'" w:left="'+dimensions.margin+'" w:header="480" w:footer="480" w:gutter="0"/></w:sectPr>')+'</w:body></w:document>';
- const images=[...(premium?.parts??[]),...(rich?.parts??[])];
- const types=declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+((images.length||watermark)?'<Default Extension="jpeg" ContentType="image/jpeg"/>':"")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'+(textColor?'<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>':"")+(lists.instances.length?'<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>':"")+(hasHeader?'<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>':"")+(footer?'<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+'</Types>';
+ const images=[...(premium?.parts??[]),...(rich?.parts??[]),...(footerArt?.parts??[])];
+ const types=declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+((images.length||watermark)?'<Default Extension="jpeg" ContentType="image/jpeg"/>':"")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'+(textColor?'<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>':"")+(lists.instances.length?'<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>':"")+(hasHeader?'<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>':"")+(footer?'<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+(firstFooter?'<Override PartName="/word/footer2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>':"")+'</Types>';
  const relationships=declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
  const parts:BinaryPart[]=[{name:"[Content_Types].xml",content:types},{name:"_rels/.rels",content:relationships},{name:"word/document.xml",content:word},{name:"word/settings.xml",content:declaration+'<w:settings xmlns:w="'+mainNamespace+'">'+(paperColor&&paperColor!=="FFFFFF"?'<w:displayBackgroundShape/>':"")+'<w:updateFields w:val="true"/></w:settings>'}];
- parts.push({name:"word/_rels/document.xml.rels",content:declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+'<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'+(textColor?'<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>':"")+(premium?.imageRels??"")+(rich?.imageRels??"")+(lists.instances.length?'<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>':"")+(hasHeader?'<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>':"")+(footer?'<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>':"")+'</Relationships>'},...images);
+ parts.push({name:"word/_rels/document.xml.rels",content:declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+'<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'+(textColor?'<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>':"")+(premium?.imageRels??"")+(rich?.imageRels??"")+(lists.instances.length?'<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>':"")+(hasHeader?'<Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>':"")+(footer?'<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>':"")+(firstFooter?'<Relationship Id="rIdFirstFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer2.xml"/>':"")+'</Relationships>'},...images);
  if(textColor)parts.push({name:"word/styles.xml",content:declaration+'<w:styles xmlns:w="'+mainNamespace+'"><w:docDefaults><w:rPrDefault><w:rPr><w:color w:val="'+textColor+'"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'});
  if(lists.instances.length)parts.push({name:"word/numbering.xml",content:wordNumbering(lists)});
  if(hasHeader){
@@ -293,10 +295,14 @@ export function buildDocumentDocx(source:DocumentExportContent):ArrayBuffer{
   parts.push({name:"word/header1.xml",content:declaration+'<w:hdr'+namespaces+'>'+mark+(running&&page?paragraph(runningHeader(source,page),{size:18,center:true,after:0,color:accent.slice(1)}):"")+'</w:hdr>'});
  }
  if(footer){
-  const mode=page?.pageNumbers??"number_total";
-  const field=(name:string)=>'<w:fldSimple w:instr="'+name+'"><w:r><w:t>1</w:t></w:r></w:fldSimple>';
-  const content=(page?.footerText?wordRun(page.footerText+(mode==="none"?"":" · "),[],18):"")+(mode!=="none"?wordRun("Page ",[],18)+field("PAGE")+(mode==="number_total"?wordRun(" of ",[],18)+field("NUMPAGES"):""):"");
-  parts.push({name:"word/footer1.xml",content:declaration+'<w:ftr xmlns:w="'+mainNamespace+'"><w:p><w:pPr><w:jc w:val="center"/></w:pPr>'+content+'</w:p></w:ftr>'});
+  const mode=page.pageNumbers,numbering=page.numbering??DEFAULT_NUMBERING;
+  const fieldFormat=numbering.style==="roman_lower"?" \\* roman":numbering.style==="roman_upper"?" \\* ROMAN":"";
+  const field=(name:string)=>'<w:fldSimple w:instr="'+name+fieldFormat+'"><w:r><w:t>1</w:t></w:r></w:fldSimple>';
+  const makeFooter=(hide:boolean)=>{const show=!hide&&mode!=="none";const content=(page.footerText?wordRun(page.footerText+(show?" · ":""),[],18):"")+(show?wordRun("Page ",[],18)+field("PAGE")+(mode==="number_total"?wordRun(" of ",[],18)+field("NUMPAGES"):""):"");
+   return declaration+'<w:ftr'+namespaces+'>'+(footerArt?.xml??"")+'<w:p><w:pPr><w:jc w:val="'+numbering.align+'"/><w:spacing w:before="0" w:after="0"/></w:pPr>'+content+'</w:p></w:ftr>';};
+  parts.push({name:"word/footer1.xml",content:makeFooter(false)});
+  if(firstFooter)parts.push({name:"word/footer2.xml",content:makeFooter(true)});
+  if(footerArt){const rel=declaration+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdFooterArtwork" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/footer-design.jpeg"/></Relationships>';parts.push({name:"word/_rels/footer1.xml.rels",content:rel});if(firstFooter)parts.push({name:"word/_rels/footer2.xml.rels",content:rel});}
  }
  return storedZip(parts);
 }
@@ -316,10 +322,11 @@ export function downloadTextDocument(source:DocumentExportContent){
 const cssText=(value:string)=>'"'+Array.from(value).map(c=>"\\"+c.codePointAt(0)!.toString(16)+" ").join("")+'"';
 function printPageRule(source:DocumentExportContent,page:PageLayout){
  const d=pageDimensions(page),header=page.header==="none"?"":'@top-center{content:'+cssText(runningHeader(source,page))+';font:9pt Arial,sans-serif;color:#555}';
- const footer=[page.footerText?cssText(page.footerText+(page.pageNumbers==="none"?"":" · ")):"",page.pageNumbers!=="none"?' "Page " counter(page)'+(page.pageNumbers==="number_total"?' " of " counter(pages)':''):""].join(" ").trim();
- return '@page{size:'+d.widthMm+'mm '+d.heightMm+'mm;margin:'+page.top+'mm '+page.right+'mm '+page.bottom+'mm '+page.left+'mm;'+header+(footer?'@bottom-center{content:'+footer+';font:9pt Arial,sans-serif;color:#555}':"")+'}';
+ const numbering=page.numbering??DEFAULT_NUMBERING,format=numbering.style==="roman_upper"?"upper-roman":numbering.style==="roman_lower"?"lower-roman":"decimal";
+ const footer=[page.footerText?cssText(page.footerText+(page.pageNumbers==="none"?"":" · ")):"",page.pageNumbers!=="none"?' "Page " counter(page,'+format+')'+(page.pageNumbers==="number_total"?' " of " counter(pages,'+format+')':''):""].join(" ").trim();
+ return '@page{size:'+d.widthMm+'mm '+d.heightMm+'mm;margin:'+page.top+'mm '+page.right+'mm '+page.bottom+'mm '+page.left+'mm;'+header+(footer?'@bottom-'+numbering.align+'{content:'+footer+';font:9pt Arial,sans-serif;color:#555}':"")+'}'+(numbering.hideFirst?'@page:first{@bottom-'+numbering.align+'{content:'+(page.footerText?cssText(page.footerText):'none')+'}}':'');
 }
-export function openDocumentPrint(source:DocumentExportContent,autoPrint=true,existingPreview?:Window){
+export function openDocumentPrint(source:DocumentExportContent,autoPrint=true,existingPreview?:Window,onClose?:()=>void){
  const layout=paperLayout(source),dimensions=layout?examDimensions(layout):undefined;
  const page=activePageLayout(source),geometry=page?pageDimensions(page):undefined;
  const content=source.lessonPlan?lessonExportParts(validateLessonPlan(source.lessonPlan)):source.questionSet?questionExportGroups(source.questionSet,source.questionAudience):source.richContent?[{kind:"intro",parts:[validateRichDocument(source.richContent)],pageBreakBefore:false,answerLines:0}]:null;
@@ -360,7 +367,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true,ex
  .document-flow{column-fill:balance;min-width:0}.document-column-break{break-before:column;min-height:1px}.document-page-start{break-before:page;page-break-before:always}
  main{position:relative;isolation:isolate}.document-watermark{position:absolute;width:56%;max-height:56%;height:auto;object-fit:contain;left:50%;top:50%;transform:translate(-50%,-50%);opacity:.065;pointer-events:none;z-index:0}main>*:not(.document-watermark){position:relative;z-index:1}
  @media print{.document-watermark{position:fixed;top:50%;left:50%;max-height:56%;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
- .preview-running{display:none}
+ .preview-running{display:none}.preview-footer-art{display:block;break-inside:avoid}
  @media screen{.preview-running{display:block;font-size:9pt;color:#555;text-align:center;margin:0 0 8px;overflow-wrap:anywhere}.document-page-start{border-top:1px dashed #9ca3af;margin-top:20px;padding-top:20px}}
  @media screen and (max-width:600px){${page?"":"main{padding:9mm;min-height:0;margin:0}"} .toolbar{left:0;width:100vw;flex-wrap:wrap;justify-content:flex-start}}
  @media print{body{background:#fff;color:#000}.toolbar{display:none}main{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}header{break-inside:avoid}.rich-print-table thead{display:table-header-group}.rich-print-table tr{break-inside:avoid}.rich-print-table{break-inside:auto}}
@@ -370,7 +377,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true,ex
  const pageStyle=doc.createElement("style");doc.head.appendChild(pageStyle);
  const toolbar=doc.createElement("div");toolbar.className="toolbar";
  const print=doc.createElement("button");print.type="button";print.className="primary";print.textContent="Print / Save as PDF";print.onclick=()=>preview.print();print.disabled=true;
- const close=doc.createElement("button");close.type="button";close.textContent="Close";close.onclick=()=>preview.close();
+ const close=doc.createElement("button");close.type="button";close.textContent="Close";close.onclick=()=>onClose?onClose():preview.close();
  const status=doc.createElement("span");status.className="page-status";status.setAttribute("role","status");status.textContent="Preparing print layout…";
  toolbar.append(status,print,close);
  const sheet=doc.createElement("main"),head=doc.createElement("header");
@@ -485,6 +492,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true,ex
   }
  }else add(flow,"div",source.body,"body");
  if(source.url)add(flow,"p","Resource: "+source.url,"resource");
+ if(source.footerArtwork){const f=doc.createElement("div");f.className="preview-running preview-footer-art";const img=doc.createElement("img");img.src=source.footerArtwork.data;img.alt="Footer design";img.style.cssText="max-width:100%;max-height:"+Math.max(3,page.bottom-12)+"mm;display:block;margin:auto";f.append(img);sheet.append(f);}
  if(page&&(page.footerText||page.pageNumbers!=="none"))add(sheet,"div",[page.footerText,page.pageNumbers!=="none"?"Page numbers in print preview":""].filter(Boolean).join(" · "),"preview-running");
  doc.body.replaceChildren(toolbar,sheet);
  preview.focus();
@@ -498,7 +506,7 @@ export function openDocumentPrint(source:DocumentExportContent,autoPrint=true,ex
   if(timer!==undefined)clearTimeout(timer);
   if(preview.closed)return;
   try{
-   const result=makePaginatedPrint(sheet,page,page.header==="none"?"":runningHeader(source,page));
+   const result=makePaginatedPrint(sheet,page,page.header==="none"?"":runningHeader(source,page),source.footerArtwork);
    pageStyle.textContent="@page{size:"+geometry!.widthMm+"mm "+geometry!.heightMm+"mm;margin:0;@top-center{content:none}@bottom-center{content:none}}";
    sheet.remove();result.setZoom(true);
    status.textContent=page.paperSize+" · "+page.orientation+" · "+result.pages.length+" page"+(result.pages.length===1?"":"s");

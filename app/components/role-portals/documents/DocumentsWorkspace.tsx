@@ -3,9 +3,13 @@ import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail,WorkspacePi
 import PageLayoutEditor from "./PageLayoutEditor";
 import {AuthoringRibbonProvider,AuthoringRibbon,RibbonSlot} from "./AuthoringRibbon";
 import ExamPublicationDialog from "./ExamPublicationDialog";
-import {DEFAULT_EXAM_PUBLICATION,type ExamPublication} from "../../../lib/documents/exam-publication-design";
-import {renderExamArtwork,resolveExamDesign} from "../../../lib/documents/exam-publication-render";
-import {DEFAULT_PAGE_LAYOUT,legacyPageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
+import {DEFAULT_EXAM_PUBLICATION,validateExamPublication,type ExamDesign,type ExamPublication} from "../../../lib/documents/exam-publication-design";
+import {DocumentTemplateDesigner} from "../../templates/TemplateDesigner";
+import {prepareDocumentDesign} from "../../../lib/documents/document-design-snapshot";
+import DocumentPrintPreview from "./DocumentPrintPreview";
+import {LiveDocumentArtwork,useLiveArtwork} from "./LiveDocumentArtwork";
+import {publicationFields,renderExamArtwork,resolveExamDesign} from "../../../lib/documents/exam-publication-render";
+import {DEFAULT_PAGE_LAYOUT,legacyPageLayout,validatePageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {liveQuery} from "dexie";
 import {draftMatchesSource,draftNeedsWrite,documentEditSignature,rebaseSavedDocument} from "../../../lib/documents/document-integration";
@@ -65,6 +69,8 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  },[]);
  const view=viewOverride??(compact?"cards":"table");
  const [modal,setModal]=useState<Modal>(null),[edit,setEdit]=useState<Edit|null>(null),[localDrafts,setLocalDrafts]=useState<LocalDocumentDraft[]>([]);
+ const [printPreview,setPrintPreview]=useState<DocumentExportContent|null>(null);
+ const [publicationTarget,setPublicationTarget]=useState<"publication"|"footerPublication">("publication"),[designEdit,setDesignEdit]=useState<{target:"publication"|"footerPublication";initial:ExamDesign;selected?:string}|null>(null);
  const [propertiesOpen,setPropertiesOpen]=useState(false),[exportsOpen,setExportsOpen]=useState(false),[layoutOpen,setLayoutOpen]=useState(false),[publicationOpen,setPublicationOpen]=useState(false);
  const workspaceRef=useRef<HTMLDivElement>(null),mounted=useRef(true);
  const returnScroll=useRef<{group:string;top:number}|null>(null);
@@ -333,11 +339,11 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
    setMediaPreview({url,mimeType:record.materialInfo!.attachment!.mimeType,documentId:record.id});
   }catch(error){if(previewGeneration.current===generation)setMessage(msg(error));}finally{setFileBusy(false);}
  }
- function exportSource(target:Edit,audience:QuestionAudience="student"):DocumentExportContent{
+ function exportSource(target:Edit,audience:QuestionAudience="student",allowUntitled=false):DocumentExportContent{
    if(documentGroupDenied(scope,target.group)||!canAccessGroup(scope,target.group,relations)||entries.some(e=>e.record.id===target.existing?.id&&e.issue==="Access to this subject changed."))throw Error("This class subject is no longer available.");
    const pair=pairs.find(p=>p.classId===target.group.classId&&p.subjectId===target.group.subjectId);
    if(!pair)throw Error("Choose a class subject.");
-   const title=target.fields.title.trim();if(!title)throw Error("Enter a title first.");
+   const title=target.fields.title.trim()||(allowUntitled?"Untitled document":"");if(!title)throw Error("Enter a title first.");
    const school=brandInfo.school;
    const branch=brandInfo.branch;
    const source:DocumentExportContent={title:audience==="key"?title+(target.fields.questionSet?.layout?" — Marking scheme":" — Answer key"):title,body:target.fields.body,school,branch,className:pair.className,subjectName:pair.subjectName,period:target.fields.academicPeriodId?periodName(target.fields.academicPeriodId):"",documentType:target.group.kind==="test"?target.fields.category:target.group.kind==="question_bank"?"Question collection":target.group.kind==="lesson_note"?"Lesson Note":"Learning Material",url:target.group.kind==="material"?target.fields.url:undefined,richContent:target.fields.richContent,questionSet:target.fields.questionSet,lessonPlan:target.fields.lessonPlan,materialInfo:target.fields.materialInfo,pageLayout:target.fields.pageLayout,questionAudience:audience,examBranding:branding};
@@ -349,25 +355,40 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   let popup:Window|null=null;
   try{
    const source=exportSource(target,audience);
-   const config=target.group.kind==="test"&&audience==="student"?(override??target.fields.pageLayout?.publication):undefined;
-   const run=()=>{if(format==="word")downloadWordDocument(source);else if(format==="text")downloadTextDocument(source);else openDocumentPrint(source,format!=="preview",popup??undefined);};
-   if(!config||config.format==="original"){run();return;}
-   if(format==="preview"||format==="pdf"){
+   const config=audience==="student"?(override??target.fields.pageLayout?.publication):undefined,footerConfig=audience==="student"?target.fields.pageLayout?.footerPublication:undefined;
+   const run=()=>{if(format==="word")downloadWordDocument(source);else if(format==="text")downloadTextDocument(source);else if(format==="preview")setPrintPreview(source);else openDocumentPrint(source,true,popup??undefined);};
+   if((!config||config.format==="original")&&(!footerConfig||footerConfig.format==="original")){run();return;}
+   if(format==="pdf"){
     popup=window.open("","_blank");if(!popup)throw Error("Allow the document preview to open, then try again.");
     popup.opener=null;popup.document.title="Preparing examination paper";popup.document.body.textContent="Preparing examination paper…";
    }
    void(async()=>{try{
-    const design=await resolveExamDesign(scopeKey(scope),config);if(!design)throw Error("Choose an examination format.");
-    source.publicationArtwork=await renderExamArtwork(design,source,config);
+    if(config&&config.format!=="original"){const design=await resolveExamDesign(scopeKey(scope),config);if(design)source.publicationArtwork=await renderExamArtwork(design,source,config);}
+    if(footerConfig&&footerConfig.format!=="original"){const design=await resolveExamDesign(scopeKey(scope),footerConfig);if(design)source.footerArtwork=await renderExamArtwork(design,source,footerConfig);}
     if(!mounted.current||documentGroupDenied(scope,target.group)||!canAccessGroup(scope,target.group,relations))throw Error("This class subject is no longer available.");
     if(popup?.closed)return;run();
    }catch(error){popup?.close();if(mounted.current)setMessage(msg(error));}})();
   }catch(error){popup?.close();setMessage(msg(error));}
  }
- function openPublication(){if(!edit||edit.group.kind!=="test"||pasteReviewOpen)return;try{exportSource(edit);}catch(error){setMessage(msg(error));return;}setPropertiesOpen(false);setLayoutOpen(false);setExportsOpen(false);setPublicationOpen(true);}
- function usePublication(config:ExamPublication){if(modal!=="edit"||!editRef.current)return;setEdit(current=>current?{...current,fields:{...current.fields,pageLayout:{...(current.fields.pageLayout??legacyPageLayout(current.fields.questionSet?.layout)),publication:config}}}:current);setPublicationOpen(false);}
+ function openPublication(target:"publication"|"footerPublication"="publication"){if(!edit||edit.group.kind==="material"||pasteReviewOpen)return;try{exportSource(edit,"student",true);}catch(error){setMessage(msg(error));return;}setPublicationTarget(target);setPropertiesOpen(false);setLayoutOpen(false);setExportsOpen(false);setPublicationOpen(true);}
+ async function applyPublication(target:"publication"|"footerPublication",config:ExamPublication){
+  if(modal!=="edit"||!editRef.current)return;
+  try{const current=editRef.current,old=current.fields.pageLayout??DEFAULT_PAGE_LAYOUT;
+   const safe=validateExamPublication(config);if(safe.design)safe.design=await prepareDocumentDesign(safe.design,old[target==="publication"?"footerPublication":"publication"]?.design);
+   if(editRef.current?.draftKey!==current.draftKey||!mounted.current)throw Error("The document changed while applying the design.");
+   const layout=validatePageLayout({...old,[target]:safe,...(target==="footerPublication"&&config.format!=="original"?{bottom:Math.max(old.bottom,24)}:{})});
+   setEdit(row=>row?{...row,fields:{...row.fields,pageLayout:layout}}:row);setPublicationOpen(false);setDesignEdit(null);
+  }catch(e){setMessage(msg(e));throw e;}
+ }
+ function usePublication(config:ExamPublication){return applyPublication(publicationTarget,config);}
  let publicationSource:DocumentExportContent|undefined;
- if(publicationOpen&&edit){try{publicationSource=exportSource(edit);}catch{/* Details must be valid before opening publication. */}}
+ if(edit&&(modal==="edit"||publicationOpen)){try{publicationSource=exportSource(edit,"student",true);}catch{/* Keep editing available when the catalogue is incomplete. */}}
+ const currentLayout=edit?.fields.pageLayout??DEFAULT_PAGE_LAYOUT;
+ const paperArt=useLiveArtwork(scopeKey(scope),publicationSource,currentLayout.publication);
+ const footerArt=useLiveArtwork(scopeKey(scope),publicationSource,currentLayout.footerPublication);
+ function editPublication(target:"publication"|"footerPublication",selected?:string){const art=target==="publication"?paperArt:footerArt;if(art.design)setDesignEdit({target,initial:art.design,selected});else openPublication(target);}
+ const paperNode=<LiveDocumentArtwork state={paperArt} layout={currentLayout} onEdit={selected=>editPublication("publication",selected)}/>;
+ const footerNode=currentLayout.footerPublication?.format&&currentLayout.footerPublication.format!=="original"?<LiveDocumentArtwork state={footerArt} layout={currentLayout} footer onEdit={selected=>editPublication("footerPublication",selected)}/>:undefined;
  function versionEdit(version:PaperVersion,title:string,revision:string):Edit{
   const current=editRef.current;
   if(!current||current.group.kind!=="test"||!current.fields.questionSet||editFingerprint(current)!==revision||pasteReviewOpen||savingRef.current||closingRef.current||!canCreateDocument(scope,current.group,relations))throw Error("The original paper or workspace changed. Generate versions again.");
@@ -389,7 +410,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   }catch(error){setMessage(msg(error));}
  }
  const exportActions=()=> <div className="docs-actions docs-export-actions" aria-label="Document downloads">
-  {edit?.group.kind==="test"&&<><button type="button" onClick={()=>exportCurrent("preview")}>Preview paper</button><button type="button" onClick={openPublication}>Examination format</button></>}
+  {edit?.group.kind==="test"&&<><button type="button" onClick={()=>exportCurrent("preview")}>Preview paper</button><button type="button" onClick={()=>openPublication()}>Examination format</button></>}
   {edit?.group.kind==="lesson_note"&&<button type="button" onClick={()=>exportCurrent("preview")}>Preview lesson</button>}
   {edit?.group.kind==="material"&&<button type="button" onClick={()=>exportCurrent("preview")}>Preview resource notes</button>}
   <button type="button" onClick={()=>exportCurrent("word")}>Word (.docx)</button>
@@ -398,7 +419,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   {edit?.fields.questionSet&&<div className="docs-answer-exports"><strong>Teacher copy · Confidential</strong><button type="button" onClick={()=>exportCurrent("preview",edit,"key")}>Preview marking scheme</button><button type="button" onClick={()=>exportCurrent("text",edit,"key")}>Marking scheme (.txt)</button><button type="button" onClick={()=>exportCurrent("word",edit,"key")}>Marking scheme (.docx)</button><button type="button" onClick={()=>exportCurrent("pdf",edit,"key")}>Print marking scheme</button></div>}
   {edit?.group.kind==="test"&&edit.fields.questionSet&&<PaperVersionsPanel key={edit.draftKey??edit.existing?.id} title={edit.fields.title} value={edit.fields.questionSet} sourceRevision={editFingerprint(edit)} disabled={pasteReviewOpen||saving||fileBusy} onExport={exportVersion} onEditableCopy={editVersionCopy}/>}
  </div>;
- function finishClose(){setPublicationOpen(false);setDraftCloseFailed(false);setPasteReviewOpen(false);previewGeneration.current++;setMediaPreview(null);clearDraftTimer();skipDraft.current=false;editRef.current=null;setModal(null);setEdit(null);setMessage("");setRecovery(undefined);}
+ function finishClose(){setPrintPreview(null);setDesignEdit(null);setPublicationOpen(false);setDraftCloseFailed(false);setPasteReviewOpen(false);previewGeneration.current++;setMediaPreview(null);clearDraftTimer();skipDraft.current=false;editRef.current=null;setModal(null);setEdit(null);setMessage("");setRecovery(undefined);}
  async function close(){
   if(savingRef.current||closingRef.current||fileBusy)return;
   if(pasteReviewOpen&&!window.confirm("Discard the unapplied question selection?"))return;
@@ -508,7 +529,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
   </>}
   {pageOpen&&edit&&!editAllowed&&<section className="docs-editor-page"><p className="docs-message" role="status">This class subject is no longer available. Local drafts are retained, but access is required to open them.</p><button type="button" onClick={finishClose}>← Documents</button></section>}
   {modal==="edit"&&edit&&editAllowed&&<section className="docs-editor-page" aria-label="Document editor">
-   <AuthoringRibbonProvider key={edit.draftKey} initial={edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material"?"content":"home"} suspended={false} paperLayout={edit.fields.pageLayout??legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:edit.group.kind==="test"?"classic_formal":"modern_clean",pageNumbers:true})} paperWatermark={edit.fields.pageLayout?.showWatermark===true?(branding.watermark??branding.logo)?.data:undefined}>
+   <AuthoringRibbonProvider key={edit.draftKey} initial={edit.fields.questionSet||edit.fields.lessonPlan||edit.group.kind==="material"?"content":"home"} suspended={false} paperLayout={edit.fields.pageLayout??legacyPageLayout(edit.fields.questionSet?.layout??{paperSize:"A4",template:edit.group.kind==="test"?"classic_formal":"modern_clean",pageNumbers:true})} paperHeading={!paperArt.art?.fullPage?paperNode:undefined} paperCover={paperArt.art?.fullPage?paperNode:undefined} paperFooter={footerNode} hasPublication={!!paperArt.art} paperRunningHeader={currentLayout.header==="none"?undefined:[brandInfo.school,brandInfo.branch,currentLayout.header==="school_title"?edit.fields.title:""].filter(Boolean).join(" · ")} paperWatermark={edit.fields.pageLayout?.showWatermark===true?(branding.watermark??branding.logo)?.data:undefined}>
    <form className="docs-editor-form" onSubmit={e=>{e.preventDefault();void save();}} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==="s"){e.preventDefault();if(!saving&&!fileBusy)void save();}}}>
     <header className="docs-editor-bar">
      <div className="author-titlebar">
@@ -529,9 +550,10 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
      <RibbonSlot tab="home" label="Document"><button type="button" aria-expanded={propertiesOpen} aria-controls="docs-editor-properties" disabled={pasteReviewOpen} onClick={()=>toggleEditorPanel("details")}>Details</button></RibbonSlot>
      {!edit.fields.questionSet&&["test","question_bank"].includes(edit.group.kind)&&<RibbonSlot tab="content" label="Questions"><button type="button" onClick={useStructuredTest}>Organize as questions</button></RibbonSlot>}
      {!edit.fields.lessonPlan&&edit.group.kind==="lesson_note"&&<RibbonSlot tab="content" label="Lesson"><button type="button" onClick={useStructuredLesson}>Organize as lesson plan</button></RibbonSlot>}
-     <RibbonSlot tab="layout" label="Page setup"><button type="button" aria-expanded={layoutOpen} onClick={()=>toggleEditorPanel("layout")}>Page layout</button></RibbonSlot>
-     {edit.group.kind==="test"&&<RibbonSlot tab="file" label="Examination"><button type="button" disabled={pasteReviewOpen} onClick={openPublication}>Examination format</button></RibbonSlot>}
-     <RibbonSlot tab="view" label="Preview">{edit.group.kind==="test"&&<button type="button" disabled={pasteReviewOpen} onClick={openPublication}>Examination format</button>}<button type="button" onClick={()=>exportCurrent("preview")}>Print layout</button><button type="button" onClick={()=>exportCurrent("pdf")}>Print / PDF</button></RibbonSlot>
+     <RibbonSlot tab="layout" label="Page setup"><button type="button" aria-expanded={layoutOpen} onClick={()=>toggleEditorPanel("layout")}>Page layout</button>{edit.group.kind!=="material"&&<><button type="button" onClick={()=>openPublication()}>Header / cover</button><button type="button" onClick={()=>openPublication("footerPublication")}>Footer</button></>}</RibbonSlot>
+     {edit.group.kind!=="material"&&<RibbonSlot tab="insert" label="Paper design"><button type="button" onClick={()=>openPublication()}>{edit.group.kind==="test"?"Examination format":"Header / cover"}</button><button type="button" onClick={()=>openPublication("footerPublication")}>Footer</button>{paperArt.design&&<button type="button" onClick={()=>editPublication("publication")}>Edit format</button>}{footerArt.design&&<button type="button" onClick={()=>editPublication("footerPublication")}>Edit footer</button>}</RibbonSlot>}
+     {edit.group.kind==="test"&&<RibbonSlot tab="file" label="Examination"><button type="button" disabled={pasteReviewOpen} onClick={()=>openPublication()}>Examination format</button></RibbonSlot>}
+     <RibbonSlot tab="view" label="Preview">{edit.group.kind==="test"&&<button type="button" disabled={pasteReviewOpen} onClick={()=>openPublication()}>Examination format</button>}<button type="button" onClick={()=>exportCurrent("preview")}>Print layout</button><button type="button" onClick={()=>exportCurrent("pdf")}>Print / PDF</button></RibbonSlot>
      {edit.fields.questionSet&&<RibbonSlot tab="review" label="Teacher copy"><button type="button" onClick={()=>exportCurrent("preview",edit,"key")}>Preview marking scheme</button><button type="button" onClick={()=>exportCurrent("word",edit,"key")}>Marking scheme (.docx)</button><button type="button" aria-expanded={exportsOpen} onClick={()=>toggleEditorPanel("downloads")}>Versions &amp; downloads</button></RibbonSlot>}
      {message&&<div className="docs-message docs-editor-feedback" role="status">{message}{edit.existing&&canCreateDocument(scope,edit.group,relations)&&/changed|elsewhere|copy|resolve/i.test(message)&&<button type="button" disabled={saving||fileBusy} onClick={()=>void save(true)}>Save as copy</button>}{draftCloseFailed&&<button type="button" disabled={saving||closing} onClick={()=>{if(window.confirm("Leave without saving the latest changes? Previously saved drafts and school records will be retained."))finishClose();}}>Leave without saving</button>}<button type="button" aria-label="Dismiss message" onClick={()=>setMessage("")}>×</button></div>}
     </header>
@@ -576,7 +598,9 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
    {message&&<p className="docs-message" role="status">{message}</p>}
    <div className="docs-editor-canvas">{mediaPreview&&mediaPreview.documentId===edit.existing?.id&&<div className="docs-media-preview">{mediaPreview.mimeType.startsWith("image/")?<img src={mediaPreview.url} alt={edit.fields.title}/>:mediaPreview.mimeType.startsWith("video/")?<video src={mediaPreview.url} controls playsInline preload="metadata"/>:<audio src={mediaPreview.url} controls preload="metadata"/>}</div>}{edit.existing&&canPreviewMedia(edit.existing)&&!mediaPreview&&<button type="button" disabled={fileBusy} onClick={()=>void viewMedia(edit.existing!)}>{fileBusy?"Preparing media…":"Preview media"}</button>}{edit.existing?.materialInfo?.attachment&&<button type="button" disabled={fileBusy} onClick={()=>void downloadOriginal(edit.existing!)}>Download original file</button>}{exportActions()}</div>
   </section>}
-  {publicationOpen&&pageOpen&&editAllowed&&edit&&publicationSource&&<AuthoringDialog title="Examination format" onClose={()=>setPublicationOpen(false)}><ExamPublicationDialog scope={{schoolId:scope.schoolId,branchId:scope.branchId}} cacheScope={scopeKey(scope)} source={publicationSource} initial={edit.fields.pageLayout?.publication??DEFAULT_EXAM_PUBLICATION} canApply={modal==="edit"} onApply={usePublication} onExport={(format,config)=>exportCurrent(format,edit,"student",config)}/></AuthoringDialog>}
+  {printPreview&&editAllowed&&<DocumentPrintPreview source={printPreview} onClose={()=>setPrintPreview(null)}/>}
+  {designEdit&&edit&&editAllowed&&publicationSource&&<DocumentTemplateDesigner scope={{schoolId:scope.schoolId,branchId:scope.branchId}} mode={{initial:designEdit.initial,selected:designEdit.selected,source:publicationSource,fields:publicationFields(publicationSource,currentLayout[designEdit.target]??DEFAULT_EXAM_PUBLICATION),onClose:()=>setDesignEdit(null),onApply:design=>{const previous=currentLayout[designEdit.target]??DEFAULT_EXAM_PUBLICATION;return applyPublication(designEdit.target,{...previous,format:"custom",templateId:design.id,templateRevision:"document",design});}}}/>}
+  {publicationOpen&&pageOpen&&editAllowed&&edit&&publicationSource&&<AuthoringDialog title={publicationTarget==="footerPublication"?"Footer design":edit.group.kind==="test"?"Examination format":"Header / cover"} onClose={()=>setPublicationOpen(false)}><ExamPublicationDialog target={publicationTarget} documentKind={edit.group.kind} scope={{schoolId:scope.schoolId,branchId:scope.branchId}} cacheScope={scopeKey(scope)} source={publicationSource} initial={edit.fields.pageLayout?.[publicationTarget]??DEFAULT_EXAM_PUBLICATION} canApply={modal==="edit"} onApply={usePublication} onExport={(format,config)=>exportCurrent(format,edit,"student",config)}/></AuthoringDialog>}
   {modal&&!pageOpen&&<BranchViewportPortal themeSourceClass=".docs-workspace" onEscape={close}><div className="ba-modal-backdrop" onClick={close}><section className="ba-modal docs-modal" role="dialog" aria-modal="true" aria-label={modal==="filter"?"Filters":modal==="print"?"Print documents":modal==="drafts"?"Local drafts":modal==="record"?"Document actions":"More"} onClick={e=>e.stopPropagation()}>
    <header className="ba-modal-head docs-modal-head"><h2>{modal==="filter"?"Filters":modal==="print"?"Print documents":modal==="drafts"?"Local drafts":modal==="record"?"Document actions":"More"}</h2><button className="ba-modal-close" aria-label="Close" type="button" onClick={close}>×</button></header>
    {message&&<p className="docs-message" role="status">{message}</p>}

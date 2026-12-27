@@ -1,12 +1,12 @@
 "use client";
 import React,{useState} from "react";
-import {PAPER_SIZES,pageDimensions,validatePageLayout,columnsFit,type PageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
+import {PAPER_SIZES,DEFAULT_NUMBERING,pageNumberText,pageDimensions,validatePageLayout,columnsFit,type PageLayout,type ColumnCount} from "../../../lib/documents/page-layout";
 
 export default function PageLayoutEditor({value,defaults,sectionColumns,onChange,onClose,structured=false}:{value?:PageLayout;structured?:boolean;defaults:PageLayout;sectionColumns:ColumnCount[];onChange:(value:PageLayout|undefined)=>void;onClose:()=>void}){
  const [draft,setDraft]=useState<PageLayout>(()=>({...(value??defaults)}));
  const [message,setMessage]=useState("");
  const patch=(v:Partial<PageLayout>)=>{setDraft(d=>({...d,...v}));setMessage("");};
- const geometry=pageDimensions(draft);
+ const geometry=pageDimensions(draft);const numbering=draft.numbering??DEFAULT_NUMBERING;const numberPatch=(value:Partial<typeof numbering>)=>patch({numbering:{...numbering,...value}});
  let validation="";
  try{
   const next=validatePageLayout(draft);
@@ -14,7 +14,7 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
  }catch(e){validation=e instanceof Error?e.message:"Invalid page layout.";}
  function apply(reset=false){
   try{
-   const next=validatePageLayout(reset?{...defaults,...(draft.publication?{publication:draft.publication}:{})}:draft);
+   const next=validatePageLayout(reset?{...defaults,...(draft.publication?{publication:draft.publication}:{}),...(draft.footerPublication?{footerPublication:draft.footerPublication,bottom:Math.max(defaults.bottom,24)}:{}),...(draft.numbering?{numbering:DEFAULT_NUMBERING}:{})}:draft);
    if(sectionColumns.some(n=>!columnsFit(next,n)))throw Error("An inserted section has too many columns for this page. Reduce its columns or change the paper size and margins.");
    onChange(next);onClose();
   }catch(e){setMessage(e instanceof Error?e.message:"Invalid page layout.");}
@@ -32,6 +32,7 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
     <div className="docs-layout-fields four">{(["top","right","bottom","left"] as const).map(side=><label key={side}>{side[0].toUpperCase()+side.slice(1)} (mm)<input type="number" min={10} max={40} value={draft[side]} onChange={e=>patch({[side]:Number(e.target.value)})}/></label>)}</div>
     <div className="docs-layout-fields"><label>Body columns<select value={draft.columns} onChange={e=>patch({columns:Number(e.target.value) as ColumnCount})}>{[1,2,3].map(n=><option key={n} value={n} disabled={!columnsFit(draft,n as ColumnCount)}>{n}</option>)}</select></label><label>Column gap (mm)<input type="number" min={6} max={15} value={draft.gapMm} onChange={e=>patch({gapMm:Number(e.target.value)})}/></label></div>
     <div className="docs-layout-fields"><label>Running header<select value={draft.header} onChange={e=>patch({header:e.target.value as PageLayout["header"]})}><option value="none">None</option><option value="school">School and branch</option><option value="school_title">School, branch and title</option></select></label><label>Page numbers<select value={draft.pageNumbers} onChange={e=>patch({pageNumbers:e.target.value as PageLayout["pageNumbers"]})}><option value="none">None</option><option value="number">Page 1</option><option value="number_total">Page X of Y</option></select></label></div>
+    {draft.pageNumbers!=="none"&&<><div className="docs-layout-fields"><label>Number format<select value={numbering.style} onChange={e=>numberPatch({style:e.target.value as typeof numbering.style})}><option value="decimal">1, 2, 3</option><option value="roman_lower">i, ii, iii</option><option value="roman_upper">I, II, III</option></select></label><label>Start at<input type="number" min={1} max={999} value={numbering.start} onChange={e=>numberPatch({start:Number(e.target.value)})}/></label><label>Alignment<select value={numbering.align} onChange={e=>numberPatch({align:e.target.value as typeof numbering.align})}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label></div><label style={{display:"flex",flexDirection:"row",alignItems:"center"}}><input style={{width:"auto"}} type="checkbox" checked={numbering.hideFirst} onChange={e=>numberPatch({hideFirst:e.target.checked})}/> Hide first page number (first page still counted)</label></>}
     {!structured&&<label>First-page heading<select value={draft.firstPageHeading===false?"off":"on"} onChange={e=>patch({firstPageHeading:e.target.value==="on"})}><option value="off">None — plain paper</option><option value="on">School and document title</option></select></label>}
     <div className="docs-layout-fields"><label>Paper colour<input type="color" value={draft.paperColor??"#FFFFFF"} onChange={e=>patch({paperColor:e.target.value})}/></label><label>Text colour<input type="color" value={draft.textColor??"#18212D"} onChange={e=>patch({textColor:e.target.value})}/></label></div>
     <label>Watermark<select value={draft.showWatermark===true?"on":"off"} onChange={e=>patch({showWatermark:e.target.value==="on"})}><option value="on">Use branch watermark or logo</option><option value="off">No watermark</option></select></label>
@@ -45,7 +46,7 @@ export default function PageLayoutEditor({value,defaults,sectionColumns,onChange
      <div className="docs-layout-columns" style={{gridTemplateColumns:"repeat("+draft.columns+",minmax(0,1fr))",gap:Math.max(1,draft.gapMm/geometry.widthMm*100)+"%"}}>
       {Array.from({length:draft.columns},(_,i)=><div key={i} className="docs-layout-lines"/>)}
      </div>
-     {(draft.footerText||draft.pageNumbers!=="none")&&<div className="docs-layout-running">{draft.footerText?"Footer":""} {draft.pageNumbers!=="none"?"1":""}</div>}
+     {(draft.footerText||draft.pageNumbers!=="none")&&<div className="docs-layout-running">{draft.footerText?"Footer":""} {pageNumberText(draft,0,1)}</div>}
     </div>
     <small>{geometry.widthMm} × {geometry.heightMm} mm · {draft.columns} column{draft.columns===1?"":"s"}</small>
    </div>

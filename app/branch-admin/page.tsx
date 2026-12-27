@@ -462,7 +462,7 @@ function BranchSetupWorkspace(props: RouteProps) {
       {sections.map((section,index)=><WorkspacePickerCard key={section.title} kind="setup" icon={setupIcons[index]}
         title={section.title} detail={section.editors.length>1?section.editors.map(editor=>editor.label).join(" · "):undefined}
         onOpen={()=>open(section)}/>)}
-    </WorkspacePickerGrid>:<>
+    </WorkspacePickerGrid>:openedEditor==="templateDesigner"?<TemplateDesigner onBack={back}/>:<>
       <WorkspacePickerTrail label="Setup navigation" back={{label:"Setup",onClick:back}} context={activeSection.title}>
         {activeSection.editors.length>1&&activeSection.editors.map(editor=><button type="button" key={editor.key} className="workspace-picker-pill" aria-pressed={openedEditor===editor.key} onClick={()=>{setOpenedEditor(editor.key);scrollToTop();}}>{editor.label}</button>)}
       </WorkspacePickerTrail>

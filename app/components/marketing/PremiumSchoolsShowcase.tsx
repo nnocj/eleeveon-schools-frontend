@@ -37,10 +37,32 @@ function SampleIdentity({allowFlip=false,color="#245b9b"}:{allowFlip?:boolean;co
  };
  return <div className="ps-actual-identity">{side==="both"?<div className="ps-identity-stack">{frame("front")}{frame("back-barcode")}</div>:frame(side)}{allowFlip&&<div className="ps-code-options" role="group" aria-label="Identity card preview">{([["both","Both sides"],["front","QR front"],["back-barcode","Barcode back"],["back","Standard back"]] as const).map(([id,label])=><button key={id} type="button" className="ps-identity-flip" aria-pressed={side===id} onClick={()=>setSide(id)}>{label}</button>)}</div>}</div>;
 }
+const certificateShowcase=[
+ {id:"adinkra-achievement",label:"Adinkra · Achievement",custom:true},
+ {id:"royal-graduation",label:"Royal ornamental · Graduation",custom:true},
+ {id:"deco-appreciation",label:"Art Deco · Appreciation",custom:true},
+ {id:"achievement",label:"Achievement",custom:false},
+ {id:"graduation",label:"Graduation",custom:false},
+ {id:"testimonial",label:"Testimonial",custom:false},
+ {id:"participation",label:"Participation",custom:false},
+ {id:"completion",label:"Completion",custom:false},
+ {id:"appreciation",label:"Appreciation",custom:false},
+] as const;
 function SampleCertificate({color,setColor}:{color:string;setColor:(value:string)=>void}){
- const [kind,setKind]=useState("achievement"),[barcode,setBarcode]=useState(true);
- const src=barcode?"/marketing/protected-previews/certificate-"+kind+"-barcode-"+previewShade(color)+".webp?v=14.1":previewUrl("certificate-"+kind,color);
- return <div style={{width:"100%",minWidth:0}}><div className="ps-protected-document" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={src} alt={"Eleeveon sample "+kind+" certificate, "+(barcode?"QR code and barcode":"QR code only")+", fictional recipient"} width={1123} height={794} draggable={false} loading="lazy" style={{display:"block",width:"100%",height:"auto",borderRadius:3}}/></div><div className="ps-report-navigation"><select aria-label="Choose certificate sample" value={kind} onChange={e=>setKind(e.target.value)}><option value="achievement">Achievement</option><option value="graduation">Graduation</option><option value="testimonial">Testimonial</option></select><ShowcaseColourPicker value={color} onChange={setColor}/></div><div className="ps-code-options ps-certificate-code-options" role="group" aria-label="Certificate code preview"><button type="button" className="ps-identity-flip" aria-pressed={barcode} onClick={()=>setBarcode(true)}>QR + barcode</button><button type="button" className="ps-identity-flip" aria-pressed={!barcode} onClick={()=>setBarcode(false)}>QR only</button></div><PreviewShade color={color}/></div>;
+ const [kind,setKind]=useState<string>(certificateShowcase[0].id),[barcode,setBarcode]=useState(true),[rotation,setRotation]=useState(0);
+ const index=Math.max(0,certificateShowcase.findIndex(item=>item.id===kind)),item=certificateShowcase[index];
+ const changeDesign=(id:string)=>{setKind(id);setRotation(0);};
+ const move=(direction:number)=>changeDesign(certificateShowcase[(index+direction+certificateShowcase.length)%certificateShowcase.length].id);
+ const src="/marketing/protected-previews/certificate-"+item.id+(barcode?"-barcode":"")+"-"+previewShade(color)+".webp?v=17.1";
+ const sideways=rotation%180!==0,w=sideways?636:900,h=sideways?900:636;
+ return <div className="ps-certificate-gallery">
+  <div className="ps-certificate-stage"><div className="ps-real-report ps-protected-document ps-certificate-raster" style={{aspectRatio:w+" / "+h,width:sideways?"min(100%, 320px)":"100%"}} onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={src} alt={item.label+" — "+(item.custom?"Customised Eleeveon certificate example":"Actual Eleeveon certificate template")+", fictional recipient, "+(barcode?"QR and barcode":"QR only")} width={900} height={636} draggable={false} loading="lazy" decoding="async" style={{width:900/w*100+"%",maxWidth:"none",transform:"translate(-50%, -50%) rotate("+rotation+"deg)"}}/></div></div>
+  <div className="ps-certificate-nav" aria-label="Certificate design controls"><button type="button" aria-label="Previous certificate design" onClick={()=>move(-1)}>‹</button><select aria-label="Choose certificate sample" value={item.id} onChange={e=>changeDesign(e.target.value)}>{certificateShowcase.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select><button type="button" aria-label="Next certificate design" onClick={()=>move(1)}>›</button></div>
+  <div className="ps-report-navigation ps-certificate-options"><ShowcaseColourPicker value={color} onChange={setColor}/><button type="button" onClick={()=>setRotation(value=>(value+90)%360)} aria-label="Rotate certificate preview clockwise">↻ Rotate</button><span className="ps-certificate-counter" aria-live="polite">{index+1} / {certificateShowcase.length}</span></div>
+  <div className="ps-code-options ps-certificate-code-options" role="group" aria-label="Certificate code preview"><button type="button" className="ps-identity-flip" aria-pressed={barcode} onClick={()=>setBarcode(true)}>QR + barcode</button><button type="button" className="ps-identity-flip" aria-pressed={!barcode} onClick={()=>setBarcode(false)}>QR only</button></div>
+  {item.id==="adinkra-achievement"&&<p className="ps-certificate-meaning">Adinkrahene: leadership and greatness · Sankofa: learn from the past.</p>}
+  <PreviewShade color={color}/>
+ </div>;
 }
 function SampleWorkspace({color}:{color:string}){
  const [appearance,setAppearance]=useState<"dark"|"light">("dark");
@@ -271,7 +293,7 @@ export default function PremiumSchoolsShowcase({color,setColor}:{color:string;se
     <div className="ps-section-intro"><h2 id="public-essentials-title">Credentials made easy.</h2><p>Design once, reuse student and staff records, and issue in batches.</p></div>
     <div className="ps-essential-grid">
      <article className="ps-essential-card"><div className="ps-essential-art ps-identity-art"><SampleIdentity allowFlip color={color}/></div><div className="ps-essential-copy"><h3>Identity cards</h3><p>Populate both sides from school records and photos. Use QR verification and optional Code 128 barcodes; scan with a camera, saved image or compatible barcode reader.</p><p className="ps-quiet">Actual template · Demo codes only.</p></div></article>
-     <article className="ps-essential-card"><div className="ps-essential-art"><SampleCertificate color={color} setColor={setColor}/></div><div className="ps-essential-copy"><h3>Certificates and awards</h3><p>Personalise awards, graduation certificates and testimonials in batches. Filter recipients by average, total, position, subject score or mock aggregate where configured. Verify via QR, or use barcodes for record lookup.</p><p className="ps-quiet">Actual designs · Fictional recipients and demo codes.</p></div></article>
+     <article className="ps-essential-card"><div className="ps-essential-art"><SampleCertificate color={color} setColor={setColor}/></div><div className="ps-essential-copy"><h3>Certificates and awards</h3><p>Make graduation certificates, achievement awards, testimonials and more your own. Explore Adinkra symbols with their meanings, royal scrolls, Art Deco borders and stylish typography.</p><p>Choose your colours, fonts and border styles, or import your own design background. Design once and personalise certificates from school records.</p><p>Issue individually or in batches, filter recipients by assessment results, and verify certificates by QR or look them up by barcode.</p><details className="ps-certificate-details"><summary>Customisation options</summary><ul><li>Choose Adinkra symbols by name or meaning, or select ornamental, floral, geometric and other styles.</li><li>Place motifs on individual corners, edges or all around; alternate symbols, adjust size, gap, thickness, colours, opacity and rotation, or use a watermark.</li><li>Change fonts, letter spacing, alignment and text styling. Import your own background, add the school logo and save reusable templates.</li></ul></details><p className="ps-quiet">Actual system templates and customisation examples · Fictional recipients and demo codes.</p></div></article>
     </div>
    </div>
   </section>

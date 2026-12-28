@@ -28,6 +28,7 @@
  * npm install recharts
  */
 
+import DeveloperViewportPortal from "./DeveloperViewportPortal";
 import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -863,10 +864,8 @@ export default function DeveloperDatabaseStudio({ navigate }: Props) {
 
       {/* EDITOR */}
       {showEditor && (
-        <div
+        <DeveloperViewportPortal><div
           className="studio-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
         >
           <section className="studio-modal">
             <div className="studio-modal-head">
@@ -918,7 +917,7 @@ export default function DeveloperDatabaseStudio({ navigate }: Props) {
               </button>
             </div>
           </section>
-        </div>
+        </div></DeveloperViewportPortal>
       )}
     </main>
   );

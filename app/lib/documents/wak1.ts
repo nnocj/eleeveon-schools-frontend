@@ -28,7 +28,7 @@ export const ACCENTS = {
   circumflex:{label:"Circumflex",spacing:"^",mark:"\u0302",allowed:"aeiouyɛɔɩ"},
   diaeresis:{label:"Diaeresis",spacing:"¨",mark:"\u0308",allowed:"aeiouyɛɔɩ"},
   cedilla:{label:"Cedilla",spacing:"¸",mark:"\u0327",allowed:"c"},
-  tilde:{label:"Tilde",spacing:"~",mark:"\u0303",allowed:"aeiouyɛɔɩn"},
+  tilde:{label:"Tilde",spacing:"~",mark:"\u0303",allowed:"aeiouyɛɔɩnr"},
   macron:{label:"Macron",spacing:"¯",mark:"\u0304",allowed:"aeiouyɛɔɩmnŋ"},
   dotBelow:{label:"Dot below",spacing:"◌̣",mark:"\u0323",allowed:"aeiouyɛɔɩsdt"},
 } as const;

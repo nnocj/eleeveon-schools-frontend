@@ -1,13 +1,15 @@
 "use client";
 import type {CSSProperties,Dispatch,SetStateAction,Ref} from "react";
 import {ACCENTS,literalAccents,wakLetter,type WakAccent,type WakKey} from "../../../lib/documents/wak1";
-import {WAK_PROFILES,WAK_PROFILE_IDS,wakProfileStrip,wakTwiGaStrip,WAK_TWI_GA_MODES,WAK_TWI_GA_MODE_LABELS,type WakTwiGaMode,type WakProfileId,type WakProfileKey} from "../../../lib/documents/wak-profiles";
+import {WAK_PROFILES,orderedWakProfiles,recommendedWakProfiles,isWakProfile,wakProfileStrip,wakTwiGaStrip,WAK_TWI_GA_MODES,WAK_TWI_GA_MODE_LABELS,type WakTwiGaMode,type WakProfileId,type WakProfileKey} from "../../../lib/documents/wak-profiles";
+import {DEFAULT_COUNTRY,WEST_AFRICA,type RegionCountry} from "../../../lib/region/west-africa";
 import "./wak-keyboard-dock.css";
 
 const symbols=[["1","2","3","4","5","6","7","8","9","0"],["@", "#", "₵", "$", "%", "&", "(", ")", "-", "+"],["!", "?", "'", '"', ",", ".", ":", ";", "/", "="]];
 type Toggle=Dispatch<SetStateAction<boolean>>;
 type Props={
  profileId:WakProfileId;
+ country?:RegionCountry;currencySymbol?:string;
  chooseProfile:(id:WakProfileId)=>void;
  toneMode:WakTwiGaMode;
  setToneMode:(mode:WakTwiGaMode)=>void;
@@ -29,8 +31,11 @@ type Props={
 
 /** The genuine Daregine dock surface; both the document editor and the public
  * practice area render this component. The host owns editing/history/storage. */
-export default function WakKeyboardDock({profileId,chooseProfile,toneMode,setToneMode,alternate,setAlternate,symbolsOpen,setSymbols,caps,setCaps,shift,setShift,accentDisplay,apply,dismissDock,onEnter,active="body",advance=onEnter,dockRef,dockStyle,short=false,inline=false}:Props){
+export default function WakKeyboardDock({profileId,chooseProfile,toneMode,setToneMode,alternate,setAlternate,symbolsOpen,setSymbols,caps,setCaps,shift,setShift,accentDisplay,apply,dismissDock,onEnter,active="body",advance=onEnter,dockRef,dockStyle,short=false,inline=false,country=DEFAULT_COUNTRY,currencySymbol=WEST_AFRICA[country].symbol}:Props){
  const profile=WAK_PROFILES[profileId];
+ const recommended=recommendedWakProfiles(country);
+ const more=orderedWakProfiles(country).filter(id=>!recommended.includes(id));
+ const regionalSymbols=symbols.map(row=>row.map(key=>key==="₵"?(currencySymbol==="GH₵"?"₵":currencySymbol):key==="$"&&currencySymbol==="$"?"€":key));
  const keyButton=(label:string,onClick:()=>void,ariaLabel=label,className="",pressed?:boolean,disabled=false)=>
   <button key={ariaLabel} type="button" className={className} aria-label={ariaLabel} aria-pressed={pressed} disabled={disabled} onPointerDown={e=>e.preventDefault()} onClick={onClick}>{label}</button>;
  const upper=caps!==shift;
@@ -43,7 +48,10 @@ export default function WakKeyboardDock({profileId,chooseProfile,toneMode,setTon
  return (
    <div ref={dockRef} className="wak-dock" data-profile={profileId} data-tone-modes={profileId==="wak1"&&!symbolsOpen?"true":undefined} data-short={short?"true":undefined} data-inline={inline?"true":undefined} style={dockStyle} role="group" aria-label={"Daregine "+profile.name+" keyboard"} onPointerDown={e=>{if(e.target===e.currentTarget)e.preventDefault();}}>
     <div className="wak-dock-toolbar">
-     <div className="wak-dock-profiles" role="group" aria-label="Keyboard layout">{WAK_PROFILE_IDS.map(id=>keyButton(WAK_PROFILES[id].shortName,()=>chooseProfile(id),WAK_PROFILES[id].name+" · "+WAK_PROFILES[id].description,id===profileId?"wak-selected":"",id===profileId))}</div>
+     <div className="wak-dock-profiles" role="group" aria-label="Keyboard layout">{recommended.map(id=>keyButton(WAK_PROFILES[id].shortName,()=>chooseProfile(id),WAK_PROFILES[id].name+" · "+WAK_PROFILES[id].description,id===profileId?"wak-selected":"",id===profileId))}
+      <label className={"wak-dock-more"+(more.includes(profileId)?" wak-selected":"")}><span aria-hidden="true">{more.includes(profileId)?profile.shortName:"…"}</span><select aria-label="More Daregine layouts" value={more.includes(profileId)?profileId:""} onChange={e=>{if(isWakProfile(e.target.value))chooseProfile(e.target.value);}}>
+       <option value="">More layouts</option>{more.map(id=><option key={id} value={id}>{WAK_PROFILES[id].name} · {WAK_PROFILES[id].description}</option>)}
+      </select></label></div>
      <div className="wak-dock-utilities">
       {keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}
       {keyButton("←",()=>apply({type:"left"}),"Move caret left")}
@@ -56,7 +64,7 @@ export default function WakKeyboardDock({profileId,chooseProfile,toneMode,setTon
     </div>
     {profileId==="wak1"&&!symbolsOpen&&<div className="wak-tone-modes" role="group" aria-label="Ghanaian tone and nasal vowel marks">{WAK_TWI_GA_MODES.map(mode=>keyButton(WAK_TWI_GA_MODE_LABELS[mode],()=>setToneMode(mode),WAK_TWI_GA_MODE_LABELS[mode]+" vowel strip",toneMode===mode?"wak-selected":"",toneMode===mode))}</div>}
     <div className="wak-dock-row wak-dock-special">{symbolsOpen?Array.from("1234567890").map(n=>keyButton(n,()=>apply({type:"text",text:n}))):(profileId==="wak1"?wakTwiGaStrip(toneMode):wakProfileStrip(profileId,alternate)).map(stripKey)}</div>
-    {(symbolsOpen?symbols.slice(1).concat([["[","]","{","}","_","*","/"]]):profile.rows).map((row,i)=><div key={i} className={"wak-dock-row wak-dock-letters wak-dock-letters-"+i}>
+    {(symbolsOpen?regionalSymbols.slice(1).concat([["[","]","{","}","_","*","/"]]):profile.rows).map((row,i)=><div key={i} className={"wak-dock-row wak-dock-letters wak-dock-letters-"+i}>
      {i===2&&keyButton("⇧",()=>setShift(v=>!v),"Shift","wak-dock-modifier"+(shift?" wak-selected":""),shift,symbolsOpen)}
      {row.map(letter=>symbolsOpen?keyButton(letter,()=>apply({type:"text",text:letter})):keyButton(wakLetter(letter,upper),()=>insertLetter(letter)))}
      {i===2&&keyButton("⌫",()=>apply({type:"backspace"}),"Backspace","wak-dock-modifier")}

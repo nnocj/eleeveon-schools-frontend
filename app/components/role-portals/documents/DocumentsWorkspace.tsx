@@ -28,6 +28,9 @@ import {lessonHasWork,lessonMetadata,lessonPlanPlainText,organizeLesson,reuseLes
 import {emptyQuestion,emptyQuestionSet,appendQuestion,questionCount,questionSetMarks,questionSetPlainText,validateQuestionSet,type QuestionAudience} from "../../../lib/documents/question-set";
 import {richFromPlain,richPlainText} from "../../../lib/documents/rich-document";
 import { useActiveBranch } from "../../../context/active-branch-context";
+import {db} from "../../../lib/db/db";
+import {DocumentRegionContext} from "./DocumentRegionContext";
+import {DEFAULT_COUNTRY,WEST_AFRICA,readRegionalCountry,regionCountry,regionCurrencySymbol,type RegionCountry} from "../../../lib/region/west-africa";
 import { downloadWordDocument, downloadTextDocument, openDocumentPrint, type DocumentExportContent } from "../../../lib/documents/documentExport";
 import BranchViewportPortal from "../shell/BranchViewportPortal";
 import {useRegisterBranchWorkspaceToolbar} from "../shell/BranchWorkspaceToolbar";
@@ -58,6 +61,24 @@ export default function DocumentsWorkspace(){
 function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string;actorName:string}){
  useRememberAuthoringCaret();
  const {activeSchool,activeBranch}=useActiveBranch();
+ // A school's saved country takes precedence over the device's website demo
+ // preference. Only the active, matching tenant is consulted.
+ const [deviceCountry,setDeviceCountry]=useState<RegionCountry>(DEFAULT_COUNTRY);
+ useEffect(()=>{setDeviceCountry(readRegionalCountry());},[]);
+ const scopedBranch=activeBranch?.id===scope.branchId&&activeBranch.accountId===scope.accountId&&activeBranch.schoolId===scope.schoolId?activeBranch:null;
+ const scopedSchool=activeSchool?.id===scope.schoolId&&activeSchool.accountId===scope.accountId?activeSchool:null;
+ const documentCountry=regionCountry(scopedBranch?.countryCode)??regionCountry(scopedBranch?.country)??regionCountry(scopedSchool?.countryCode)??regionCountry(scopedSchool?.country)??deviceCountry;
+ const [documentCurrency,setDocumentCurrency]=useState<string|null>(null);
+ useEffect(()=>{
+  // Read cached settings only, never pull, write or convert financial data.
+  // Prefer a configured default; otherwise use the regional currency symbol.
+  let active=true;
+  const subscription=liveQuery(()=>db.schoolCurrencySettings.where("branchId").equals(scope.branchId)
+    .filter(row=>row.accountId===scope.accountId&&row.schoolId===scope.schoolId&&row.branchId===scope.branchId&&!row.isDeleted&&row.active!==false).toArray())
+    .subscribe({next(rows){if(!active)return;const preferred=rows.find(row=>row.defaultForIncomeExpense)??rows.find(row=>row.defaultForFees)??(rows.length===1?rows[0]:null);setDocumentCurrency(preferred?.currencyCode||null);},error(){if(active)setDocumentCurrency(null);}});
+  return()=>{active=false;subscription.unsubscribe();};
+ },[scope.accountId,scope.schoolId,scope.branchId]);
+ const documentCurrencySymbol=documentCurrency?regionCurrencySymbol(documentCurrency,WEST_AFRICA[documentCountry].symbol):WEST_AFRICA[documentCountry].symbol;
  useSyncExternalStore(subscribeDocumentAccessChanges,documentAccessRevision,()=>0);
  const [kind,setKind]=useState<DocumentKind>("test"),[selectedClassId,setClass]=useState(""),[selectedSubjectId,setSubject]=useState("");
  const [relations,setRelations]=useState<Relations>(emptyRelations),[entries,setEntries]=useState<DocumentEntry[]>([]);
@@ -510,7 +531,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
  const recordIdentity=(e:DocumentEntry)=><button type="button" className="docs-record-open" disabled={e.record.isDeleted} onClick={()=>open(e.record)}><span className="docs-record-icon" aria-hidden="true">{recordIcon(e.record)}</span><span className="docs-record-name"><strong>{e.record.title}</strong>{recordSummary(e.record)&&<small>{recordSummary(e.record)}</small>}{e.record.materialInfo?.attachment&&<small className="docs-attachment">📎 {e.record.materialInfo.attachment.name} · {materialFileSize(e.record.materialInfo.attachment.sizeBytes)}</small>}</span></button>;
  const recordActions=(e:DocumentEntry)=><div className="docs-record-actions">{!e.record.isDeleted&&<button type="button" className="docs-record-primary" onClick={()=>open(e.record)}>Open</button>}<button type="button" className="docs-record-more" aria-label={"More actions for "+e.record.title} onClick={()=>openRecordMenu(e)}>⋯</button></div>;
  const editAllowed=!edit||!documentGroupDenied(scope,edit.group)&&canAccessGroup(scope,edit.group,relations)&&!entries.some(e=>e.record.id===edit.existing?.id&&e.issue==="Access to this subject changed.");
- return <div ref={workspaceRef} className={"docs-workspace ba-page"+(pageOpen?" docs-page-open":"")}>
+ return <DocumentRegionContext.Provider value={{country:documentCountry,currencySymbol:documentCurrencySymbol}}><div ref={workspaceRef} className={"docs-workspace ba-page"+(pageOpen?" docs-page-open":"")}>
   <style>{css}</style>
   {!pageOpen&&<>
   <nav className="docs-tabs report-no-print" aria-label="Document views"><div className="docs-subtab-list" role="group" aria-label="Select document view">{kinds.map(k=><button type="button" key={k.kind} aria-pressed={kind===k.kind} className={kind===k.kind?"is-active":""} onClick={()=>selectKind(k.kind)}>{k.label}</button>)}</div></nav>
@@ -624,7 +645,7 @@ function Workspace({scope,actorId,actorName}:{scope:DocumentScope;actorId:string
    </>:<small>Document unavailable.</small>}</div>}
    {modal==="more"&&<div className="docs-menu-list">{group&&<><button type="button" onClick={()=>{setViewOverride(view==="table"?"cards":"table");setModal(null);}}>{view==="table"?"Card View":"Table View"}</button><button type="button" onClick={()=>setModal("drafts")}>Drafts{visibleDrafts.length?" ("+visibleDrafts.length+")":""}</button><button type="button" aria-pressed={handover} onClick={()=>{toggleHandover();setModal(null);}}>{handover?"Show active documents":"Handover"}</button></>}{group&&<button type="button" disabled={!visible.some(e=>!e.record.isDeleted&&!e.issue)} onClick={exportHandoverRegister}>Download handover register (.docx)</button>}<button type="button" onClick={()=>{close();void refresh();}} disabled={!group||refreshing}>Refresh documents</button><button type="button" onClick={close}>Close</button></div>}
   </section></div></BranchViewportPortal>}
- </div>;
+ </div></DocumentRegionContext.Provider>;
 }
 const css=`
 /* Authoring pages use the existing role shell scroll container; no fixed

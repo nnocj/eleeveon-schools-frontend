@@ -16,8 +16,9 @@
  *   receives a dedicated backend column.
  */
 
+import DeveloperViewportPortal from "./DeveloperViewportPortal";
 import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -585,6 +586,93 @@ const formToPayload = (form: PlanFormState) => {
   };
 };
 
+/** JSONB may reorder object keys. Keep arrays ordered and ignore undefined JSON keys. */
+const canonicalJson = (value: unknown): unknown => Array.isArray(value)
+  ? value.map(canonicalJson)
+  : value && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonicalJson(v)]))
+    : value;
+const sameJson = (a: unknown, b: unknown) =>
+  JSON.stringify(canonicalJson(a)) === JSON.stringify(canonicalJson(b));
+
+/** Editing a rate must not rewrite unrelated plan columns or add default
+ * feature flags/metadata to existing packages. Create still sends a full form. */
+function planMutation(form: PlanFormState, baseline: PlanFormState | null): Record<string, any> {
+  const next = formToPayload(form);
+  if (!baseline) return next;
+  const previous = formToPayload(baseline);
+  const patch: Record<string, any> = {};
+  for (const [key, value] of Object.entries(next)) {
+    if (key === "metadata" || sameJson(value, (previous as Record<string, unknown>)[key])) continue;
+    patch[key] = value;
+  }
+  const beforeMetadata = previous.metadata as Record<string, unknown>;
+  const afterMetadata = next.metadata as Record<string, unknown>;
+  const metadata = { ...baseline.originalMetadata };
+  let metadataChanged = false;
+  for (const key of new Set([...Object.keys(beforeMetadata), ...Object.keys(afterMetadata)])) {
+    if (key === "commercialPublishedV1" || sameJson(beforeMetadata[key], afterMetadata[key])) continue;
+    metadataChanged = true;
+    if (!(key in afterMetadata)) delete metadata[key];
+    else metadata[key] = afterMetadata[key];
+  }
+  if (metadataChanged) {
+    // Only the protected publication endpoint can change this server-owned snapshot.
+    delete metadata.commercialPublishedV1;
+    patch.metadata = metadata;
+  }
+  return patch;
+}
+
+function savedMutationMatches(row: PlanRow, patch: Record<string, any>) {
+  return Object.entries(patch).every(([key, value]) =>
+    key === "metadata"
+      ? Object.entries(value).every(([metadataKey, expected]) =>
+          metadataKey === "commercialPublishedV1" || sameJson(row.metadata?.[metadataKey], expected))
+      : sameJson((row as unknown as Record<string, unknown>)[key], value));
+}
+
+const legacyPricing = (form: PlanFormState) => formToPayload(form).metadata.pricing;
+function legacyAsCommercialPrice(form: PlanFormState) {
+  const price = legacyPricing(form);
+  if (price.mode === "tiered" && "tiers" in price) return {mode:"tiered",minimum:price.minimumAmount,tiers:price.tiers?.map(t=>({upTo:t.upTo,rate:t.unitPrice}))};
+  if (price.mode === "per_student" && "perStudentRate" in price) return {mode:"per_student",minimum:price.minimumAmount,rate:price.perStudentRate};
+  return null;
+}
+/** Only offer copying a legacy edit to an identical, unambiguously matched
+ * public draft rule. Never guess which capacity band or rule to reprice. */
+function matchingPublicRule(form: PlanFormState, baseline: PlanFormState | null) {
+  if (!baseline || !Array.isArray(form.originalMetadata.commercialRulesV1)) return -1;
+  const previousPrice = legacyAsCommercialPrice(baseline);
+  const nextPrice = legacyAsCommercialPrice(form);
+  if (!previousPrice || !nextPrice || form.pricingPeriod !== baseline.pricingPeriod ||
+      sameJson(previousPrice, nextPrice) || previousPrice.mode !== nextPrice.mode) return -1;
+  const rules = form.originalMetadata.commercialRulesV1;
+  const originalRules = baseline.originalMetadata.commercialRulesV1;
+  if (!Array.isArray(originalRules)) return -1;
+  const matches = rules.map((rule: any, index: number) =>
+    rule?.acquisition === "subscription" && rule.audience === "public" &&
+    rule.period === baseline.pricingPeriod && rule.capacity?.kind === "limited" &&
+    sameJson(rule, originalRules[index]) && sameJson(rule.pricing, previousPrice) ? index : -1).filter((i:number)=>i>=0);
+  return matches.length === 1 ? matches[0] : -1;
+}
+
+/** A slow or interrupted request must not leave Save permanently spinning.
+ * A timed-out mutation is not automatically retried: it may have reached the server. */
+async function planRequest<T>(path:string, options:{method?:"GET"|"PATCH"|"POST";body?:unknown} = {}):Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(()=>{timedOut=true;controller.abort();},30000);
+  try { return await apiClient<T>(path,{...options,signal:controller.signal}); }
+  catch(error) {
+    if(timedOut)throw Error(options.method&&options.method!=="GET"?
+      "The request timed out. It may have reached the server. Refresh the package before retrying.":
+      "The plan list request timed out. Try refreshing.");
+    throw error;
+  } finally {window.clearTimeout(timer);}
+}
+
 const countEnabledFeatures = (plan: PlanRow) =>
   FEATURE_DEFINITIONS.filter((feature) =>
     featureFlagFromPlan(plan, feature.key),
@@ -681,6 +769,8 @@ export default function DeveloperPlans({ navigate }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyPlanId, setBusyPlanId] = useState("");
+  const originalForm = useRef<PlanFormState | null>(null);
+  const mutationPending = useRef(false);
 
   const [message, setMessage] = useState<{
     tone: ToastTone;
@@ -704,13 +794,13 @@ export default function DeveloperPlans({ navigate }: Props) {
     features: { ...EMPTY_FORM.features },
   });
 
-  const load = async (silent = false) => {
+  const load = async (silent = false, reportFailure = true): Promise<PlanRow[] | null> => {
     try {
       silent ? setRefreshing(true) : setLoading(true);
 
       const [plansResponse, subscriptionsResponse] = await Promise.all([
-        apiClient<any>("/billing/plans/manage?includeInactive=true"),
-        apiClient<any>("/billing/subscriptions").catch(() => []),
+        planRequest<any>("/billing/plans/manage?includeInactive=true"),
+        planRequest<any>("/billing/subscriptions").catch(() => []),
       ]);
 
       const nextPlans = toArray<any>(plansResponse, [
@@ -727,11 +817,13 @@ export default function DeveloperPlans({ navigate }: Props) {
           "accountSubscriptions",
         ]),
       );
+      return nextPlans;
     } catch (error: any) {
-      setMessage({
+      if (reportFailure) setMessage({
         tone: "error",
         text: error?.message || "Could not load subscription plans.",
       });
+      return null;
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -874,6 +966,7 @@ export default function DeveloperPlans({ navigate }: Props) {
   );
 
   const openCreate = () => {
+    originalForm.current = null;
     setMessage(null);
     setForm({
       ...EMPTY_FORM,
@@ -886,7 +979,9 @@ export default function DeveloperPlans({ navigate }: Props) {
 
   const openEdit = (plan: PlanRow) => {
     setMessage(null);
-    setForm(planToForm(plan));
+    const next = planToForm(plan);
+    originalForm.current = next;
+    setForm(next);
     setFormOpen(true);
   };
 
@@ -905,100 +1000,149 @@ export default function DeveloperPlans({ navigate }: Props) {
     }));
   };
 
-  const savePlan = async (event: React.FormEvent) => {
+  const rememberSaved = (saved: PlanRow) => {
+    const next = planToForm(saved);
+    originalForm.current = next;
+    setForm(next);
+    setPlans(current => current.some(plan=>plan.id===saved.id)
+      ? current.map(plan=>plan.id===saved.id?saved:plan) : [...current,saved]);
+  };
+
+  const failSave = (text: string) => setMessage({tone:"error",text});
+
+  const savePlan = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
-    const payload = formToPayload(form);
-    if (form.acquisitionModes.length === 0) {
-      setMessage({ tone: "error", text: "Select at least one acquisition option." });
+    if (mutationPending.current) return;
+    const publish = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "publish";
+    // Native constraint validation otherwise prevents onSubmit entirely, even
+    // for the unrelated quotation preview's controls. Report actual saved
+    // field errors inside the sheet, where the Save button remains visible.
+    const invalid = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>("input,select,textarea"))
+      .find(field=>!field.closest("[data-plan-preview]") && field.willValidate && !field.validity.valid);
+    if (invalid) {
+      const label = invalid.closest("label")?.querySelector("span")?.textContent || "Package field";
+      failSave(`${label}: ${invalid.validationMessage}`);
+      invalid.focus();
       return;
     }
-    if (form.acquisitionModes.includes("trial") && (!Number.isInteger(Number(form.trialDays)) || Number(form.trialDays) < 1 || Number(form.trialDays) > 365)) {
-      setMessage({ tone: "error", text: "Trial duration must be between 1 and 365 days." });
-      return;
-    }
-    if (form.licenseModel === "perpetual" && form.priceOneTime.trim() === "") {
-      setMessage({ tone: "error", text: "Set the one-time price for perpetual packages (0 is permitted)." });
-      return;
-    }
-
-    if (!payload.name || !payload.code) {
-      setMessage({
-        tone: "error",
-        text: "Plan name and code are required.",
-      });
-      return;
-    }
-
-    if (form.pricingMode !== "fixed") {
-      if (form.licenseModel !== "subscription") { setMessage({ tone: "error", text: "Student pricing is available for subscriptions. Use a fixed price for trial, complimentary and perpetual packages." }); return; }
-      if (form.pricingMode === "tiered") {
-        const tiers = form.pricingTiers;
-        let previous = 0;
-        for (let i = 0; i < tiers.length; i++) {
-          const t = tiers[i]; const upper = Number(t.upTo);
-          if (!Number.isFinite(Number(t.unitPrice)) || Number(t.unitPrice) < 0 || (t.upTo.trim() && (!Number.isSafeInteger(upper) || upper <= previous)) || (!t.upTo.trim() && i !== tiers.length - 1)) {
-            setMessage({ tone: "error", text: "Tier thresholds must increase, with an empty final threshold meaning unlimited." }); return;
-          }
-          if (t.upTo.trim()) previous = upper;
+    const baseline = originalForm.current;
+    let editing = form;
+    const legacyChanged = !!baseline && !sameJson(legacyPricing(form), legacyPricing(baseline));
+    const rulesChanged = !!baseline && !sameJson(form.originalMetadata.commercialRulesV1, baseline.originalMetadata.commercialRulesV1);
+    const publicDrafts = Array.isArray(form.originalMetadata.commercialRulesV1) &&
+      form.originalMetadata.commercialRulesV1.some((rule:any)=>rule?.audience==="public");
+    if (publish) {
+      if (!publicDrafts) { failSave("Add a public commercial rule before publishing."); return; }
+      let copyText = "";
+      if (legacyChanged && !rulesChanged) {
+        const index = matchingPublicRule(form, baseline);
+        if (index < 0) {
+          failSave("The website uses public commercial rules. Edit the intended public rule's rates below, then Save & publish.");
+          return;
         }
-        if (!tiers.length || tiers[tiers.length - 1].upTo.trim()) { setMessage({ tone: "error", text: "The final tier must have an empty upper limit (unlimited)." }); return; }
+        editing = {...form,originalMetadata:{...form.originalMetadata,
+          commercialRulesV1:form.originalMetadata.commercialRulesV1.map((rule:any,i:number)=>
+            i===index?{...rule,pricing:legacyAsCommercialPrice(form)}:rule)}};
+        copyText = " The edited rates will also be copied to the matching public subscription rule.";
+      }
+      if (!window.confirm("Save this package and publish its public commercial rules for new quotations and eligible new purchases?"+copyText+" Existing payment records and paid periods will not be rewritten.")) return;
+    }
+    const payload = planMutation(editing, baseline);
+    const complete = formToPayload(editing);
+    if ((!baseline || !sameJson(editing.acquisitionModes,baseline.acquisitionModes)) && !editing.acquisitionModes.length) {
+      failSave("Select at least one acquisition option."); return;
+    }
+    if (editing.acquisitionModes.includes("trial") && (!baseline || editing.trialDays!==baseline.trialDays || !sameJson(editing.acquisitionModes,baseline.acquisitionModes)) && (!Number.isInteger(Number(editing.trialDays)) || Number(editing.trialDays)<1 || Number(editing.trialDays)>365)) {
+      failSave("Trial duration must be between 1 and 365 days."); return;
+    }
+    if (editing.licenseModel==="perpetual" && (!baseline || editing.licenseModel!==baseline.licenseModel || editing.priceOneTime!==baseline.priceOneTime) && editing.priceOneTime.trim()==="") {
+      failSave("Set the one-time price for perpetual packages (0 is permitted)."); return;
+    }
+    if (!complete.name || !complete.code) { failSave("Plan name and code are required."); return; }
+    if (editing.pricingMode !== "fixed" && (!baseline || legacyChanged || editing.licenseModel!==baseline.licenseModel)) {
+      if (editing.licenseModel !== "subscription") { failSave("Student pricing is available for subscriptions. Use fixed pricing for other licence models."); return; }
+      if (editing.pricingMode==="per_student" && (!editing.perStudentRate.trim() || !Number.isFinite(Number(editing.perStudentRate)) || Number(editing.perStudentRate)<0)) {
+        failSave("Enter a valid nonnegative rate per student."); return;
+      }
+      if (editing.pricingMode==="tiered") {
+        const tiers=editing.pricingTiers;
+        if (!tiers.length || tiers.length>20 || tiers[tiers.length-1].upTo.trim()) { failSave("Use 1–20 tiers and leave the final upper limit blank (unlimited)."); return; }
+        let previous=0;
+        for (let i=0;i<tiers.length;i++) {
+          const tier=tiers[i], upper=Number(tier.upTo);
+          if (!tier.unitPrice.trim() || !Number.isFinite(Number(tier.unitPrice)) || Number(tier.unitPrice)<0 ||
+              (tier.upTo.trim() && (!Number.isSafeInteger(upper)||upper<=previous)) ||
+              (!tier.upTo.trim() && i!==tiers.length-1)) {
+            failSave("Enter each nonnegative tier rate. Thresholds must increase, and only the last may be unlimited."); return;
+          }
+          if (tier.upTo.trim()) previous=upper;
+        }
       }
     }
+    if (editing.id && Object.keys(payload).length===0 && !publish) {
+      setMessage({tone:"info",text:"No unsaved changes."});
+      return;
+    }
+    mutationPending.current=true;
+    setSaving(true);
+    setMessage(null);
+    let saved: PlanRow | null=null;
+    let didSave=false;
+    let publishing=false;
     try {
-      setSaving(true);
-      setMessage(null);
-
-      const response = form.id
-        ? await apiClient<any>(`/billing/plans/${form.id}`, {
-            method: "PATCH",
-            body: payload,
-          })
-        : await apiClient<any>("/billing/plans", {
-            method: "POST",
-            body: payload,
-          });
-
-      const saved = normalizePlan(response);
-
-      if (form.id && saved && saved.id !== form.id) {
-        throw new Error("The server returned a different plan after update.");
-      }
-
-      if (!form.id && !saved?.id) {
-        // Some endpoints return only `{ ok: true }`; reload is still authoritative.
-        await load(true);
+      if (!editing.id || Object.keys(payload).length>0) {
+        const response=await planRequest<any>(editing.id?`/billing/plans/${editing.id}`:"/billing/plans",{
+          method:editing.id?"PATCH":"POST",body:payload,
+        });
+        saved=normalizePlan(response);
+        if (saved && editing.id && saved.id!==editing.id) throw Error("The server returned a different package.");
+        if (!saved || !savedMutationMatches(saved,payload)) {
+          const fresh=await load(true,false);
+          saved=fresh?.find(plan=>editing.id?plan.id===editing.id:plan.code===complete.code)??null;
+        }
+        if (!saved || !savedMutationMatches(saved,payload)) {
+          throw Error("The server response did not confirm the edited values. Refresh the package before retrying.");
+        }
+        didSave=true;
+        rememberSaved(saved);
       } else {
-        await load(true);
+        saved=plans.find(plan=>plan.id===editing.id)??null;
       }
-
+      if (publish) {
+        if (!saved?.id || !saved.updatedAt) throw Error("The saved package revision is missing. Reload it before publishing.");
+        publishing=true;
+        const result=await planRequest<{published:boolean}>(`/billing/plans/${saved.id}/commercial-publication`,{method:"POST",body:{publish:true,expectedUpdatedAt:saved.updatedAt}});
+        if (result?.published!==true) throw Error("The server did not confirm publication. Refresh the package.");
+      }
       setFormOpen(false);
-      setMessage({
-        tone: "success",
-        text: form.id
-          ? "Subscription plan updated successfully."
-          : "Subscription plan created successfully.",
-      });
+      setMessage({tone:"success",text:publish?"Package saved and public rules published.":publicDrafts?"Package saved. Public commercial rules remain unchanged until published.":editing.id?"Subscription plan updated successfully.":"Subscription plan created successfully."});
+      // The PATCH response confirms the write; an unrelated list reload cannot
+      // turn a confirmed save into a silent failure or cause duplicate creation.
+      void load(true,false);
     } catch (error: any) {
-      setMessage({
-        tone: "error",
-        text: error?.message || "Could not save the subscription plan.",
-      });
+      const detail=error?.message||"Could not save the subscription plan.";
+      failSave(publishing&&didSave?"Package saved, but publication was not confirmed: "+detail:detail);
     } finally {
+      mutationPending.current=false;
       setSaving(false);
     }
   };
 
   const setPublication = async (publish: boolean) => {
-    if (!form.id || !form.savedUpdatedAt || saving) return;
-    if (!window.confirm(publish ? "Publish the last saved public rules as quotation-only options? Unsaved changes will not be published. Save first if you have edited this package." : "Withdraw the published configuration? Existing subscriptions and licenses will not be changed.")) return;
+    if (!form.id || !form.savedUpdatedAt || mutationPending.current) return;
+    const dirty=Object.keys(planMutation(form,originalForm.current)).length>0;
+    if (dirty) { failSave("There are unsaved changes. Save them first, or cancel and reopen the package."); return; }
+    if (!window.confirm(publish ? "Publish the saved public rules for new quotations and eligible new purchases?" : "Withdraw the published configuration? Existing subscriptions and licenses will not be changed.")) return;
+    mutationPending.current=true;
     try {
       setSaving(true); setMessage(null);
-      await apiClient(`/billing/plans/${form.id}/commercial-publication`, {method:"POST",body:{publish,expectedUpdatedAt:form.savedUpdatedAt}});
-      await load(true); setFormOpen(false);
-      setMessage({tone:"success",text:publish?"Saved public rules published for quotations.":"Published commercial configuration withdrawn."});
-    } catch(error) { setMessage({tone:"error",text:error instanceof Error?error.message:"Unable to change publication."}); }
-    finally {setSaving(false);}
+      const result=await planRequest<{published:boolean}>(`/billing/plans/${form.id}/commercial-publication`, {method:"POST",body:{publish,expectedUpdatedAt:form.savedUpdatedAt}});
+      if (result?.published!==publish) throw Error("Server did not confirm the publication change. Refresh the package.");
+      setFormOpen(false);
+      setMessage({tone:"success",text:publish?"Saved public rules published.":"Published commercial configuration withdrawn."});
+      void load(true,false);
+    } catch(error) { failSave(error instanceof Error?error.message:"Unable to change publication."); }
+    finally {mutationPending.current=false;setSaving(false);}
   };
 
   const togglePlan = async (plan: PlanRow) => {
@@ -1080,7 +1224,7 @@ export default function DeveloperPlans({ navigate }: Props) {
     >
       <style>{css}</style>
 
-      {message ? (
+      {message && !formOpen ? (
         <Toast
           tone={message.tone}
           onClose={() => setMessage(null)}
@@ -1418,7 +1562,7 @@ export default function DeveloperPlans({ navigate }: Props) {
       ) : null}
 
       {filterOpen ? (
-        <div
+        <DeveloperViewportPortal onEscape={()=>setFilterOpen(false)}><div
           className="dp-overlay"
           role="presentation"
           onMouseDown={(event) => {
@@ -1499,11 +1643,11 @@ export default function DeveloperPlans({ navigate }: Props) {
               </button>
             </footer>
           </section>
-        </div>
+        </div></DeveloperViewportPortal>
       ) : null}
 
       {moreOpen ? (
-        <div
+        <DeveloperViewportPortal onEscape={()=>setMoreOpen(false)}><div
           className="dp-overlay"
           role="presentation"
           onMouseDown={(event) => {
@@ -1602,18 +1746,18 @@ export default function DeveloperPlans({ navigate }: Props) {
               </button>
             </div>
           </section>
-        </div>
+        </div></DeveloperViewportPortal>
       ) : null}
 
       {formOpen ? (
-        <div
+        <DeveloperViewportPortal onEscape={closeForm}><div
           className="dp-overlay"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeForm();
           }}
         >
-          <form className="dp-sheet dp-editor-sheet" onSubmit={savePlan}>
+          <form className="dp-sheet dp-editor-sheet" onSubmit={savePlan} noValidate aria-busy={saving}>
             <header className="dp-sheet-header">
               <div>
                 <h2>{form.id ? "Edit plan" : "Create plan"}</h2>
@@ -1626,7 +1770,7 @@ export default function DeveloperPlans({ navigate }: Props) {
               </button>
             </header>
 
-            <div className="dp-sheet-body dp-editor-body">
+            <div className="dp-sheet-body dp-editor-body" inert={saving}>
               <section className="dp-form-section">
                 <div className="dp-section-title">
                   <h3>Plan identity</h3>
@@ -1786,7 +1930,7 @@ export default function DeveloperPlans({ navigate }: Props) {
                 <p style={{fontSize:12,opacity:.75,marginTop:10}}>Trial duration is saved in package metadata. Registration will use it only after the trial bootstrap integration is deployed. Complimentary access must be assigned explicitly to school account IDs.</p>
               </section>
               <section className="dp-form-section">
-                <div className="dp-section-title"><h3>Subscription price calculation</h3><p>Keep the billing period separate from the amount calculation. Progressive tiers charge only additional students at the next rate.</p></div>
+                <div className="dp-section-title"><h3>Subscription price calculation{form.originalMetadata.commercialPublishedV1 ? " (legacy pricing)" : ""}</h3><p>Progressive tiers charge only additional students at the next rate.</p>{form.originalMetadata.commercialPublishedV1&&<p>The website uses published commercial rules below. Save &amp; publish updates the website; matching legacy rates may be copied only with your confirmation.</p>}</div>
                 <div className="dp-field-grid dp-three-columns">
                   <label className="dp-field"><span>Pricing model</span><select value={form.pricingMode} onChange={(e) => setForm(s => ({ ...s, pricingMode: e.target.value as PlanFormState["pricingMode"] }))}>
                     <option value="fixed">Fixed package price</option><option value="per_student">Flat rate per student</option><option value="tiered">Progressive student tiers</option>
@@ -1812,7 +1956,7 @@ export default function DeveloperPlans({ navigate }: Props) {
               </section>
               <CommercialRulesEditor value={form.originalMetadata.commercialRulesV1} context={{deploymentMode:form.deploymentMode,licenseModel:form.licenseModel,maxStudents:numberOrNull(form.maxStudents),currency:form.currency.trim().toUpperCase()||"GHS"}} onChange={rules=>setForm(s=>({...s,originalMetadata:{...s.originalMetadata,commercialRulesV1:rules}}))}/>
               <section className="dp-form-section">
-                <div className="dp-section-title"><h3>Public commercial catalogue</h3><p>Save the package first, then reopen it to publish the saved public rules. Draft rule changes never replace a published snapshot automatically. Publishing captures the saved package feature flags. Feature changes require republishing before new configured purchases. Checkout availability depends on the configured environment.</p></div>
+                <div className="dp-section-title"><h3>Public commercial catalogue</h3><p>Save changes keeps the current published prices. Use Save &amp; publish to publish the edited rules, or publish the last saved rules here. Existing paid periods are not rewritten.</p></div>
                 <p style={{fontSize:12}}> {form.originalMetadata.commercialPublishedV1 ? `Last published: ${String(form.originalMetadata.commercialPublishedV1.publishedAt || "Unknown")}. Availability also depends on current package status, visibility, limits and published feature configuration.` : "No published configuration."}</p>
                 <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}}><button type="button" className="dp-secondary-button" disabled={!form.id||!form.savedUpdatedAt||saving} onClick={()=>void setPublication(true)}>Publish saved public rules</button><button type="button" className="dp-secondary-button" disabled={!form.id||!form.savedUpdatedAt||saving||!form.originalMetadata.commercialPublishedV1} onClick={()=>void setPublication(false)}>Withdraw configuration</button></div>
               </section>
@@ -1939,7 +2083,9 @@ export default function DeveloperPlans({ navigate }: Props) {
               </section>
             </div>
 
-            <footer className="dp-sheet-footer">
+            <footer className="dp-sheet-footer dp-editor-footer">
+              {message && <div className={`dp-editor-message ${message.tone}`} role={message.tone==="error"?"alert":"status"}>{message.text}</div>}
+              <div className="dp-editor-actions">
               <button
                 type="button"
                 className="dp-secondary-button"
@@ -1950,6 +2096,7 @@ export default function DeveloperPlans({ navigate }: Props) {
               </button>
               <button
                 type="submit"
+                value="save"
                 className="dp-primary-button"
                 disabled={saving}
               >
@@ -1959,9 +2106,11 @@ export default function DeveloperPlans({ navigate }: Props) {
                     ? "Save changes"
                     : "Create plan"}
               </button>
+              {Array.isArray(form.originalMetadata.commercialRulesV1) && form.originalMetadata.commercialRulesV1.some((rule:any)=>rule?.audience==="public") && <button type="submit" value="publish" className="dp-secondary-button" disabled={saving}>Save &amp; publish</button>}
+              </div>
             </footer>
           </form>
-        </div>
+        </div></DeveloperViewportPortal>
       ) : null}
     </main>
   );
@@ -2469,6 +2618,10 @@ const css = String.raw`
 
   .dp-sheet-header { border-bottom: 1px solid var(--dp-border); }
   .dp-sheet-footer { border-top: 1px solid var(--dp-border); justify-content: flex-end; }
+  .dp-editor-footer { flex-direction: column; align-items: stretch; gap: 8px; }
+  .dp-editor-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
+  .dp-editor-message { padding:8px 10px; border:1px solid var(--dp-border); border-radius:8px; background:var(--dp-card); color:var(--dp-text); font-size:12px; overflow-wrap:anywhere; max-height:110px; overflow:auto; }
+  .dp-editor-message.error { border-color:#dc2626; color:var(--dp-text); border-left:3px solid #dc2626; }
 
   .dp-sheet-header h2 {
     margin: 0;

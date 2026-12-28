@@ -35,6 +35,7 @@
  * npm install recharts
  */
 
+import DeveloperViewportPortal from "./DeveloperViewportPortal";
 import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -1497,7 +1498,7 @@ function BackupModal({
   };
 
   return (
-    <div className="backup-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="backup-modal-backdrop">
       <form className="backup-modal" onSubmit={onSubmit}>
         <div className="backup-modal-head">
           <div>
@@ -1638,7 +1639,7 @@ function BackupModal({
           </button>
         </div>
       </form>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 
@@ -1661,7 +1662,7 @@ function PolicyModal({
   };
 
   return (
-    <div className="backup-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="backup-modal-backdrop">
       <form className="backup-modal small" onSubmit={onSubmit}>
         <div className="backup-modal-head">
           <div>
@@ -1732,7 +1733,7 @@ function PolicyModal({
           <button type="submit">Save Policy</button>
         </div>
       </form>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 
@@ -1750,7 +1751,7 @@ function RestoreModal({
   onSubmit: (event: React.FormEvent) => void;
 }) {
   return (
-    <div className="backup-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="backup-modal-backdrop">
       <form className="backup-modal small" onSubmit={onSubmit}>
         <div className="backup-modal-head">
           <div>
@@ -1789,7 +1790,7 @@ function RestoreModal({
           <button type="submit">Request Restore</button>
         </div>
       </form>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 

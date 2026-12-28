@@ -33,6 +33,7 @@
  * DELETE /developer/database-designs/:id
  */
 
+import DeveloperViewportPortal from "./DeveloperViewportPortal";
 import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -1265,7 +1266,7 @@ function DesignModal({
   });
 
   return (
-    <div className="designer-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="designer-modal-backdrop">
       <form className="designer-modal" onSubmit={onSubmit}>
         <div className="designer-modal-head">
           <div>
@@ -1430,7 +1431,7 @@ function DesignModal({
           <button type="button" onClick={onClose}>Cancel</button>
         </div>
       </form>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 
@@ -1446,7 +1447,7 @@ function PreviewModal({
   onExport: (design: TableDesign) => void;
 }) {
   return (
-    <div className="designer-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="designer-modal-backdrop">
       <section className="designer-modal">
         <div className="designer-modal-head">
           <div>
@@ -1473,7 +1474,7 @@ function PreviewModal({
           <button type="button" onClick={onClose}>Close</button>
         </div>
       </section>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 

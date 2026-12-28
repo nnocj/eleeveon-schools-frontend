@@ -29,6 +29,7 @@
  * npm install recharts
  */
 
+import DeveloperViewportPortal from "./DeveloperViewportPortal";
 import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -1176,7 +1177,7 @@ function FlagModal({
   };
 
   return (
-    <div className="devflags-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="devflags-modal-backdrop">
       <form className="devflags-modal" onSubmit={onSubmit}>
         <div className="devflags-modal-head">
           <div>
@@ -1323,7 +1324,7 @@ function FlagModal({
           </button>
         </div>
       </form>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 

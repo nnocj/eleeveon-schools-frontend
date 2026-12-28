@@ -1,11 +1,16 @@
 "use client";
 
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import SchoolsBrandMark from "../branding/SchoolsBrandMark";
 import "./premium-schools.css";
 import AccountabilityDemo from "./AccountabilityDemo";
 import ShowcaseColourPicker from "./ShowcaseColourPicker";
 import WakKeyboardShowcase from "./WakKeyboardShowcase";
+import {CountryFlag} from "./CountrySelector";
+import {RatesCredit,useCurrencyEstimate} from "./RegionalPrice";
+import {rateDate} from "../../lib/region/currency-estimate";
+import {DEFAULT_COUNTRY,WEST_AFRICA,type RegionCountry} from "../../lib/region/west-africa";
+import {WAK_PROFILES,recommendedWakProfiles,type WakProfileId} from "../../lib/documents/wak-profiles";
 
 // Public document marketing receives only fixed, reduced-resolution raster
 // previews. Actual report, identity and certificate renderers are not imported
@@ -104,73 +109,90 @@ const schoolValueGroups = [
  ]},
 ] as const;
 
-// Public, local-only estimates. Work in pesewas for exact currency arithmetic.
-const valueDefaults={cards:"300",cardPrice:"50",cardCost:"30",candidates:"40",mockMargin:"10"};
+// Public, local-only estimates. Currency-specific minor units keep arithmetic exact.
+// No foreign prices or exchange rates are inferred from Ghanaian example figures.
+const valueDefaults={cards:"300",cardPrice:"50",cardCost:"30",candidates:"300",mockMargin:"10"};
 const valueLimit=1_000_000;
-function estimateInput(value:string,kind:"count"|"money"|"margin"){
+function estimateInput(value:string,kind:"count"|"money"|"margin",digits:number){
  if(!value.trim())return null;
- const n=Number(value);
- if(!Number.isFinite(n)||n>(valueLimit)||n<(kind==="margin"?-valueLimit:0))return null;
+ const n=Number(value),factor=10**digits;
+ if(!Number.isFinite(n)||n>valueLimit||n<(kind==="margin"?-valueLimit:0))return null;
  if(kind==="count")return Number.isInteger(n)?n:null;
- const cents=Math.round(n*100);
- return Math.abs(n*100-cents)<1e-6?cents:null;
+ const minor=Math.round(n*factor);
+ return Math.abs(n*factor-minor)<1e-6?minor:null;
 }
-const estimateMoney=new Intl.NumberFormat("en-GH",{maximumFractionDigits:0});
-const estimateMoneyWithPesewas=new Intl.NumberFormat("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2});
-function estimateAmount(cents:number|null){
- return cents===null?"—":(cents<0?"−":"")+"GH₵"+(cents%100===0?estimateMoney:estimateMoneyWithPesewas).format(Math.abs(cents)/100);
+function estimateAmount(minor:number|null,country:RegionCountry){
+ const region=WEST_AFRICA[country],factor=10**region.minorDigits;
+ if(minor===null)return "—";
+ const decimal=minor%factor===0?0:region.minorDigits;
+ const amount=new Intl.NumberFormat("en-"+country,{minimumFractionDigits:decimal,maximumFractionDigits:decimal}).format(Math.abs(minor)/factor);
+ return (minor<0?"−":"")+region.symbol+(region.symbol.length>2&&country!=="GH"?" ":"")+amount;
 }
-function ValueField({label,value,onChange,kind}:{label:string;value:string;onChange:(v:string)=>void;kind:"count"|"money"|"margin"}){
- const valid=estimateInput(value,kind)!==null;
+function ValueField({label,value,onChange,kind,digits}:{label:string;value:string;onChange:(v:string)=>void;kind:"count"|"money"|"margin";digits:number}){
+ const valid=estimateInput(value,kind,digits)!==null;
  return <label className="ps-value-field">
   <span>{label}</span>
-  <input type="number" inputMode={kind==="count"?"numeric":"decimal"} step={kind==="count"?1:0.01}
-   min={kind==="margin"?-valueLimit:0} max={valueLimit} value={value}
-   aria-invalid={!valid} onChange={e=>onChange(e.target.value)}/>
+  <input type="number" inputMode={kind==="count"||!digits?"numeric":"decimal"} step={kind==="count"?1:10**(-digits)}
+   min={kind==="margin"?-valueLimit:0} max={valueLimit} value={value} placeholder={kind==="count"?undefined:"Enter amount"}
+   aria-invalid={!!value&&!valid} onChange={e=>onChange(e.target.value)}/>
  </label>;
 }
-function SchoolValueExamples(){
- const [figures,setFigures]=useState({...valueDefaults});
- const update=(field:keyof typeof valueDefaults)=>(value:string)=>setFigures(previous=>({...previous,[field]:value}));
- const cards=estimateInput(figures.cards,"count"),price=estimateInput(figures.cardPrice,"money"),cost=estimateInput(figures.cardCost,"money");
- const candidates=estimateInput(figures.candidates,"count"),margin=estimateInput(figures.mockMargin,"margin");
+function SchoolValueExamples({country}:{country:RegionCountry}){
+ const region=WEST_AFRICA[country],digits=region.minorDigits;
+ const {result,loading}=useCurrencyEstimate("GHS",region.currency,[50,30,10],country!==DEFAULT_COUNTRY);
+ const converted=result?.converted;
+ const defaults=country===DEFAULT_COUNTRY?valueDefaults:{...valueDefaults,cardPrice:converted?String(converted[0]):"",cardCost:converted?String(converted[1]):"",mockMargin:converted?String(converted[2]):""};
+ const [figures,setFigures]=useState({...defaults});
+ // Fill only untouched example fields when the provider responds; never
+ // overwrite local amounts already entered by a visitor.
+ const changed=useRef(new Set<keyof typeof valueDefaults>());
+ useEffect(()=>{
+  if(country===DEFAULT_COUNTRY||!converted)return;
+  setFigures(previous=>({...previous,...Object.fromEntries((["cardPrice","cardCost","mockMargin"] as const).filter(k=>!changed.current.has(k)).map(k=>[k,defaults[k]]))}));
+ },[country,converted]);
+ const update=(field:keyof typeof valueDefaults)=>(value:string)=>{changed.current.add(field);setFigures(previous=>({...previous,[field]:value}));};
+ const cards=estimateInput(figures.cards,"count",digits),price=estimateInput(figures.cardPrice,"money",digits),cost=estimateInput(figures.cardCost,"money",digits);
+ const candidates=estimateInput(figures.candidates,"count",digits),margin=estimateInput(figures.mockMargin,"margin",digits);
  const cardProfit=cards===null||price===null||cost===null?null:cards*(price-cost);
  const mockProfit=candidates===null||margin===null?null:candidates*margin;
- const cardChanged=figures.cards!==valueDefaults.cards||figures.cardPrice!==valueDefaults.cardPrice||figures.cardCost!==valueDefaults.cardCost;
- const mockChanged=figures.candidates!==valueDefaults.candidates||figures.mockMargin!==valueDefaults.mockMargin;
- return <div className="ps-school-value-examples" aria-label="Explore illustrative income opportunities">
+ const cardChanged=figures.cards!==defaults.cards||figures.cardPrice!==defaults.cardPrice||figures.cardCost!==defaults.cardCost;
+ const mockChanged=figures.candidates!==defaults.candidates||figures.mockMargin!==defaults.mockMargin;
+ const moneyLabel=country===DEFAULT_COUNTRY?region.symbol:region.currency;
+ return <>
+  {country!==DEFAULT_COUNTRY&&<div className="ps-fx-example-note"><p className="ps-country-context"><CountryFlag country={country}/> {region.name} · {region.currency}</p><p>{result?<>Ghana example amounts converted on {rateDate(result.updatedAt)}. Edit them to reflect your own costs and margins.</>:loading?"Converting the Ghana example. You can enter your own local amounts now.":"Currency estimates unavailable. Enter your own local costs and margins."} <RatesCredit/></p></div>}
+  <div className="ps-school-value-examples" aria-label="Explore illustrative income opportunities">
   <article className="ps-school-value-example" aria-label="Student ID card income estimate">
-   <div className="ps-value-example-title"><span>Student ID cards</span><button type="button" disabled={!cardChanged} aria-label="Reset student ID figures" onClick={()=>setFigures(previous=>({...previous,cards:valueDefaults.cards,cardPrice:valueDefaults.cardPrice,cardCost:valueDefaults.cardCost}))}>Reset</button></div>
-   <strong aria-live="polite" aria-atomic="true">{estimateAmount(cardProfit)}</strong>
+   <div className="ps-value-example-title"><span>Student ID cards</span><button type="button" disabled={!cardChanged} aria-label="Reset student ID figures" onClick={()=>setFigures(previous=>({...previous,cards:defaults.cards,cardPrice:defaults.cardPrice,cardCost:defaults.cardCost}))}>Reset</button></div>
+   <strong aria-live="polite" aria-atomic="true">{estimateAmount(cardProfit,country)}</strong>
    <p>Estimate margins when issuing new ID cards, renewing expired cards or replacing lost cards.</p>
    <div className="ps-value-example-fields">
-    <ValueField label="Number of cards" value={figures.cards} onChange={update("cards")} kind="count"/>
-    <ValueField label="Price per card (GH₵)" value={figures.cardPrice} onChange={update("cardPrice")} kind="money"/>
-    <ValueField label="Printing per card (GH₵)" value={figures.cardCost} onChange={update("cardCost")} kind="money"/>
+    <ValueField label="Number of cards" value={figures.cards} onChange={update("cards")} kind="count" digits={digits}/>
+    <ValueField label={"Price per card ("+moneyLabel+")"} value={figures.cardPrice} onChange={update("cardPrice")} kind="money" digits={digits}/>
+    <ValueField label={"Printing per card ("+moneyLabel+")"} value={figures.cardCost} onChange={update("cardCost")} kind="money" digits={digits}/>
    </div>
    <small aria-live="polite">{cardProfit===null?"Enter valid figures to estimate.":cardProfit<0?"Illustrative gross loss per issuance":"Illustrative gross profit per issuance"}</small>
   </article>
   <article className="ps-school-value-example" aria-label="Examination and report card income estimate">
-   <div className="ps-value-example-title"><span>Mocks, exams &amp; report cards</span><button type="button" disabled={!mockChanged} aria-label="Reset examination and report card figures" onClick={()=>setFigures(previous=>({...previous,candidates:valueDefaults.candidates,mockMargin:valueDefaults.mockMargin}))}>Reset</button></div>
-   <strong aria-live="polite" aria-atomic="true">{estimateAmount(mockProfit)}</strong>
+   <div className="ps-value-example-title"><span>Mocks, exams &amp; report cards</span><button type="button" disabled={!mockChanged} aria-label="Reset examination and report card figures" onClick={()=>setFigures(previous=>({...previous,candidates:defaults.candidates,mockMargin:defaults.mockMargin}))}>Reset</button></div>
+   <strong aria-live="polite" aria-atomic="true">{estimateAmount(mockProfit,country)}</strong>
    <p>Estimate margins on school-led exams, mock examinations or premium full-colour report cards.</p>
    <div className="ps-value-example-fields">
-    <ValueField label="Students or candidates" value={figures.candidates} onChange={update("candidates")} kind="count"/>
-    <ValueField label="Margin per student (GH₵)" value={figures.mockMargin} onChange={update("mockMargin")} kind="margin"/>
+    <ValueField label="Students or candidates" value={figures.candidates} onChange={update("candidates")} kind="count" digits={digits}/>
+    <ValueField label={"Margin per student ("+moneyLabel+")"} value={figures.mockMargin} onChange={update("mockMargin")} kind="margin" digits={digits}/>
    </div>
    <small aria-live="polite">{mockProfit===null?"Enter valid figures to estimate.":mockProfit<0?"Illustrative gross loss per term":"Illustrative gross profit per term"}</small>
   </article>
- </div>;
+ </div></>;
 }
 
-function GrowthStory(){
+function GrowthStory({country}:{country:RegionCountry}){
  return <section className="ps-section ps-school-value" id="growth" aria-labelledby="public-school-value-title">
   <div className="ps-wrap">
    <div className="ps-school-value-heading" id="institution">
     <h2 id="public-school-value-title">Earn more. Spend less.<br/><span>Grow your school.</span></h2>
     <p>Turn everyday school management and document production into opportunities to recover costs, generate income and deliver a professional service to families.</p>
    </div>
-   <SchoolValueExamples/>
+   <SchoolValueExamples country={country} key={country}/>
    <div className="ps-school-value-grid" id="school-value">
     {schoolValueGroups.map(group=><article key={group.title} className="ps-school-value-card">
      <h3>{group.title}</h3>
@@ -193,12 +215,11 @@ function FinanceStory({color,setColor}:{color:string;setColor:(v:string)=>void})
 }
 
 const auditExamples=[
- {id:"reconciliation",desktopHeight:511,mobileHeight:903,label:"Reconciliation",title:"Find financial discrepancies.",description:"Compare invoices, receipts and balances; review duplicate references, missing links and currency mismatches without changing the ledger.",alt:"Eleeveon Finance Audit reconciliation showing currency-separated ledger totals and two invoice discrepancy findings"},
- {id:"history",desktopHeight:444,mobileHeight:990,label:"Finance history",title:"Trace financial changes.",description:"See device and server times, submitter, role, device, before-and-after values and correction reasons. Accepted and rejected changes remain separate.",alt:"Eleeveon Finance Audit history showing an invoice update and deleted duplicate expense, with device and server timestamps"},
- {id:"cashbook",desktopHeight:265,mobileHeight:701,label:"Cashbook",title:"Review income and expenditure.",description:"Group fee receipts, other income and expenses by date, currency and payment method. Filter, print or export evidence.",alt:"Eleeveon Finance Audit cashbook with separate columns for fee receipts, other income and expenses by date, currency and payment method"},
- {id:"students",desktopHeight:520,mobileHeight:1055,label:"Student audit",title:"Keep student records accountable.",description:"Review student creation, edits, deletions, restorations and enrolment changes with user and device/server timestamps, without duplicating private contacts or photos.",alt:"Eleeveon Students Audit history showing creation of a fictional student and an enrolment update with separate device and server times"},
- {id:"teachers",desktopHeight:520,mobileHeight:1055,label:"Teacher audit",title:"Trace staff and assignment changes.",description:"Review teacher records, class teacher and subject assignments, with retained field changes and pending versus server-confirmed activity.",alt:"Eleeveon Teachers Audit history showing a fictional teacher creation and subject teacher assignment change"},
-
+ {id:"reconciliation",label:"Reconciliation",description:"Find differences between invoices, receipts and balances without changing the ledger."},
+ {id:"history",label:"Finance history",description:"See who changed a financial record, what changed and when."},
+ {id:"cashbook",label:"Cashbook",description:"Review fee receipts, other income and expenses by date and payment method."},
+ {id:"students",label:"Student audit",description:"Trace student record and enrolment changes."},
+ {id:"teachers",label:"Teacher audit",description:"Trace staff records and class or subject assignments."},
 ] as const;
 
 function FinanceAuditStory(){
@@ -206,14 +227,14 @@ function FinanceAuditStory(){
  const example=auditExamples.find(e=>e.id===selected)??auditExamples[0];
  return <section className="ps-section ps-finance-audit" id="finance-audit" aria-labelledby="public-audit-title">
   <div className="ps-wrap">
-   <div className="ps-audit-heading"><div><h2 id="public-audit-title">Accountability where it matters most.</h2><p>Trace changes across Finance, Students and Teachers, with evidence to investigate concerns.</p></div>
-   <ul className="ps-benefits"><li>Who submitted a change, what changed, and when.</li><li>Separate device save and server acceptance times.</li><li>Branch-scoped access and exportable audit evidence.</li><li>Read-only finance reconciliation and cashbook review.</li></ul></div>
+   <div className="ps-audit-heading"><h2 id="public-audit-title">Know who changed what.</h2><p>Investigate discrepancies in finances, student records and staff assignments. Trace changes from device to server.</p></div>
    <figure className="ps-audit-figure">
     <div className="ps-audit-selector" role="group" aria-label="Choose an audit example">{auditExamples.map(e=><button key={e.id} type="button" aria-pressed={selected===e.id} onClick={()=>setSelected(e.id)}>{e.label}</button>)}</div>
+    <label className="ps-audit-mobile-selector"><span>Explore an audit example</span><select aria-label="Choose an audit example" value={selected} onChange={e=>setSelected(e.target.value as typeof selected)}>{auditExamples.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+    <figcaption className="ps-audit-caption" aria-live="polite"><p>{example.description}</p><small>Interactive demo · Fictional records</small></figcaption>
     <div className="ps-audit-preview"><AccountabilityDemo key={selected} view={selected}/></div>
-    <figcaption className="ps-audit-caption" aria-live="polite"><div><h3>{example.title}</h3><p>{example.description}</p></div><small>Interactive sample workspace · fictional records only.</small></figcaption>
    </figure>
-   <details className="ps-disclosure"><summary>What the audit history can verify</summary><p>Existing records retain available creation and modification times, device references and revision numbers. Server-confirmed events are recorded from feature activation; missing earlier edits and author identities cannot be reconstructed. Pending device revisions are not a complete offline edit history, and device clocks can differ from server time. Student and teacher audit is restricted to authorised branch administrators; finance audit is available to authorised branch administrators and accountants. Findings require review and do not replace an external accounting audit.</p></details>
+   <details className="ps-disclosure"><summary>What the audit history can verify</summary><p>Finance reconciliation flags possible duplicate references, missing links and currency differences. Retained audit events distinguish accepted and rejected changes and can include the submitter, role, before-and-after values and correction reasons. Authorised staff can export evidence for branch-scoped review.</p><p>Existing records retain available creation and modification times, device references and revision numbers. Server-confirmed events are recorded from feature activation; missing earlier edits and author identities cannot be reconstructed. Pending device revisions are not a complete offline edit history, and device clocks can differ from server time. Student and teacher audit is restricted to authorised branch administrators; finance audit is available to authorised branch administrators and accountants. Findings require review and do not replace an external accounting audit.</p></details>
   </div>
  </section>;
 }
@@ -223,7 +244,8 @@ const schoolQuestions=[
  {title:"How do we get help or train new staff?",answer:"Open Hub → Help & Support from your signed-in workspace. Find published instructions, role-specific tutorials, videos and downloadable resources where available. Use Hub messaging to ask Eleeveon Support a question or send a file. Your school can introduce staff to their own workspace rather than training everyone on the entire system."},
  {title:"How do we move from paper or Excel?",answer:"Start with your school and branches, classes, subjects, students and staff. Review existing records and available import options with Eleeveon Support before moving data. You can introduce staff to the system in stages and retain your original records while checking the new setup."},
  {title:"Who can access student, teacher and financial records?",answer:"Owner, Branch Admin, Accountant and Teacher are the four staff portals in the current public offering. Staff sign in with individual accounts and assigned roles; teachers work with assigned classes and subjects and accountants with authorised finance records. The school controls access. Student and parent portals are not part of the current public offering."},
- {title:"Can our annexes or branches use one package?",answer:"Yes, within the selected package’s published school and branch limits. Use one account for your school and its campuses, with branch-specific access and records. Choose the combined student population, including each campus, because the student allowance is shared across that account."},
+ {title:"Can our annexes or branches use one package?",answer:"Yes, within the selected package’s published school and branch limits. Use one account for your school and its campuses, with branch-specific access and records. Choose the combined number of students you will enrol in Eleeveon across all participating campuses, because the student allowance is shared across that account."},
+ {title:"Can we start with only part of our school?",answer:"Yes. In branch setup, choose the academic structure that covers your school, such as KG + Primary + JHS or the full KG + Primary + JHS + SHS option in Ghana. This prepares classes, subjects and assessment settings, not student enrolments. Start with the classes or departments you can afford to manage, within your purchased student places. When you are ready to include more students, increase the account’s allowance through the available package options before enrolling them."},
  {title:"How is the price worked out, and what if we grow?",answer:"Choose a student allowance and available billing period in a pricing card. Student-priced subscriptions use the published rate or tiers and any minimum charge; fixed or trial plans show their configured allowance. For supported paid student-capacity plans, an Owner can review a server-priced increase as the school grows. Access changes only after verified payment."},
  {title:"Can we use our own logo, colours and designs?",answer:"Yes. Use your school logo, branding and student or staff photos. Choose system templates or import compatible layouts and backgrounds. Customise borders, ornamental details, Adinkra motifs with their meanings, and typography. Reports, IDs, certificates and examination papers can be prepared for batches; printing and physical production are separate."},
  {title:"Will our records and teaching resources stay with the school?",answer:"Cloud-synchronised records belong to the school account, not one device or teacher. Keep question banks, lesson notes and other documents organised by class and subject across terms. Check that changes are synchronised before replacing a device, export supported records, and review your Cloud backup and restoration options with support."},
@@ -240,7 +262,7 @@ function ConfidenceStory(){
    <div className="ps-support-hub">
     <div><h3>Talk to us in Eleeveon Hub</h3><p>Message support, share files and follow your conversations without leaving your workspace.</p></div>
     <div><h3>Learn at your own pace</h3><p>Role-based instructions, published videos and downloadable resources in Help &amp; Support.</p></div>
-    <div className="ps-support-actions"><a className="ps-secondary" href="/login">Sign in to Hub <span aria-hidden="true">↗</span></a><a className="ps-support-contact" href="mailto:schools@eleeveon.com">Contact us before signing up</a></div>
+    <div className="ps-support-actions"><a className="ps-secondary" href="/login">Sign in to Hub <span aria-hidden="true">↗</span></a><a className="ps-support-contact" href="mailto:schools@eleeveon.com">schools@eleeveon.com</a></div>
    </div>
    <div className="ps-faq" aria-label="Frequently asked questions">
     {schoolQuestions.map(q=><details key={q.title} className="ps-faq-item"><summary>{q.title}</summary><p>{q.answer}</p></details>)}
@@ -249,7 +271,19 @@ function ConfidenceStory(){
  </section>;
 }
 
-function FutureWorkspaces(){
+const languageDetails:Record<WakProfileId,string>={
+ wak2:"General Ghanaian Latin letters, such as ɛ, ɔ, ŋ, ɖ, ƒ, ɣ, ɩ, ʋ and ʒ.",
+ wak1:"Ghanaian tone and nasal vowel marks.",
+ wak3:"French letters and accents.",
+ wak4:"Hooked and related letters such as ɓ, ɗ, ƙ and ƴ, with tone marks.",
+ wak5:"Yoruba and Igbo letters such as ẹ, ọ, ṣ, ị, ụ and ṅ, with tone marks.",
+ wak6:"Shared Latin letters such as ɛ, ɔ, ŋ, ɲ, ñ, ɓ, ɗ and ƴ, with accents.",
+ wak7:"Portuguese and Creole letters and accents, such as ã, õ, ê and ç.",
+};
+function FutureWorkspaces({country}:{country:RegionCountry}){
+ const region=WEST_AFRICA[country];
+ const profiles=recommendedWakProfiles(country);
+ const languageExamples=country==="GH"?"Hausa, Twi, Ga, Ewe and other local languages":country==="NG"?"Hausa, Yoruba, Igbo, Fulfulde and other local languages":"local languages";
  return <>
   <section className="ps-section ps-retention" id="documents" aria-labelledby="public-documents-title">
    <div className="ps-wrap">
@@ -268,15 +302,25 @@ function FutureWorkspaces(){
   <section className="ps-section ps-language" id="language" aria-labelledby="public-language-title">
    <div className="ps-wrap ps-language-grid">
     <div className="ps-section-copy">
-     <h2 id="public-language-title">Every language belongs in the digital classroom.</h2>
-     <p>Daregine WAK brings special alphabet characters, vowel marks and accents into Eleeveon’s document editors.</p>
-     <p className="ps-language-community">Akan (Fante and Twi), Dagaare, Dagbani, Dangme, Ewe, Ga, Gonja, Hausa, Kasem, Nzema and many more — every language community is welcome.</p>
-     <ul className="ps-benefits"><li>WAK-1: general Ghanaian alphabet, with letters such as ɛ, ɔ, ŋ, ɖ, ƒ, ɣ, ɩ, ʋ and ʒ, plus accent marks.</li><li>WAK-2: tone-focused Ghanaian language layout, with quick access to high, low and nasal vowel marks.</li><li>WAK-3: French letters and accents.</li></ul>
-     <p className="ps-quiet">Use your device’s own keyboard for other languages and characters. Dedicated WAK keys vary by layout.</p>
+     <h2 id="public-language-title">Type the language you teach.</h2>
+     <p>Preparing questions and teaching materials in {languageExamples}, or French, can mean searching for missing letters and copying accents one by one.</p>
+     <div className="ps-language-solution">
+      <h3>Daregine WAK, built into your workspace.</h3>
+      <p>Type special letters, tone marks and accents directly in test papers, question banks and lesson notes. Less copying, more time teaching.</p>
+     </div>
+     <div className="ps-country-context"><CountryFlag country={country}/><span>{region.name} · Recommended layouts</span></div>
+     <details className="ps-disclosure ps-language-details">
+      <summary>Language coverage &amp; keyboard layouts</summary>
+      <div className="ps-language-details-body">
+       <p>{region.languages} — every language community is welcome.</p>
+       <ul>{profiles.map(id=><li key={id}><strong>{WAK_PROFILES[id].name}:</strong> {languageDetails[id]}</li>)}</ul>
+       <p>All seven Latin-script layouts are selectable. They support character entry, not every orthography or a translated interface. Use your device’s keyboard for other characters and writing systems. Standalone keyboard development is planned.</p>
+      </div>
+     </details>
     </div>
     <figure className="ps-language-figure">
-     <WakKeyboardShowcase/>
-     <figcaption>Try the actual Daregine keyboard: switch between W1, W2 and W3 within the same keyboard. Practice text is not saved. Available in supported Eleeveon document editors; standalone keyboard development is planned.</figcaption>
+     <WakKeyboardShowcase country={country} key={country}/>
+     <figcaption>Try the actual keyboard. Switch layouts or open all seven in More. Practice text is not saved. Available in supported Eleeveon document editors.</figcaption>
     </figure>
    </div>
   </section>
@@ -288,7 +332,7 @@ export function PremiumHero({color="#245b9b"}:{color?:string}){
   <div className="ps-hero-copy">
    <p className="ps-product-label"><span aria-hidden="true"/> Eleeveon Schools Cloud</p>
    <h1 id="public-hero-title">Your school.<br/>Your standards.<br/><span>Your signature.</span></h1>
-   <p>School management and educational document production in one platform. Manage people, assessments and finances, and create professional reports, ID cards, certificates and examination papers.</p>
+   <p>School management and educational document production in one platform. Eleeveon helps schools operate more efficiently, present themselves more professionally, protect their revenue and create additional value for families.</p>
    <div className="ps-actions"><a className="ps-primary" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a><a className="ps-secondary" href="#growth">See the value for your school <span aria-hidden="true">↓</span></a></div>
    <div className="ps-hero-proof"><span>Premium school branding</span><span>Focused teacher workspaces</span><span>Offline-capable essentials</span></div>
   </div>
@@ -302,7 +346,7 @@ export function PremiumHero({color="#245b9b"}:{color?:string}){
   </figure>
  </section>;
 }
-export default function PremiumSchoolsShowcase({color,setColor}:{color:string;setColor:(value:string)=>void}){
+export default function PremiumSchoolsShowcase({color,setColor,country=DEFAULT_COUNTRY}:{color:string;setColor:(value:string)=>void;country?:RegionCountry}){
  const [kind,setKind]=useState<string>(showcasePreviews[0].id);
 
  const [rotation,setRotation]=useState(0);
@@ -310,7 +354,7 @@ export default function PremiumSchoolsShowcase({color,setColor}:{color:string;se
  const currentPreviewIndex=showcasePreviews.findIndex(item=>item.id===kind);
  const cyclePreview=(step:number)=>selectPreview(showcasePreviews[(currentPreviewIndex+step+showcasePreviews.length)%showcasePreviews.length].id);
  return <div className="ps-showcase">
-  <GrowthStory/>
+  <GrowthStory country={country}/>
   <section className="ps-section ps-reports" id="capabilities" aria-labelledby="public-report-title">
    <div className="ps-wrap ps-report-layout">
     <div className="ps-section-copy">
@@ -354,7 +398,7 @@ export default function PremiumSchoolsShowcase({color,setColor}:{color:string;se
   </section>
   <FinanceStory color={color} setColor={setColor}/>
   <FinanceAuditStory/>
-  <FutureWorkspaces/>
+  <FutureWorkspaces country={country}/>
   <ConfidenceStory/>
  </div>;
 }

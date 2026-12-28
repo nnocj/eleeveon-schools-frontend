@@ -20,6 +20,9 @@ import type { UserMembership } from "./lib/auth/roleRedirect";
 import { calculateStudentPrice, type StudentPricing } from "./lib/commercial/studentPricing";
 import CloudPricingCards, {BranchAllowance, StudentAllowance, StudentCountField, PackageFeatures, validStudentCount} from "./components/marketing/CloudPricingCards";
 import PremiumSchoolsShowcase, {PremiumHero} from "./components/marketing/PremiumSchoolsShowcase";
+import CountrySelector from "./components/marketing/CountrySelector";
+import RegionalPrice,{RatesCredit} from "./components/marketing/RegionalPrice";
+import {DEFAULT_COUNTRY,WEST_AFRICA,readRegionalCountry,saveRegionalCountry,type RegionCountry} from "./lib/region/west-africa";
 import {isPublicCloudPlan, publicFeatureKeys, publicFeatureLabel, publicDisplayName} from "./lib/commercial/publicCloudOffers";
 
 type BillingCycle = "monthly" | "termly" | "yearly";
@@ -200,13 +203,13 @@ function formatMoney(amount: number, currency = "GHS"): string {
   }
 }
 
-function LegacyPlanCard({plan,initialStudents,onSelect}:{plan:Plan;initialStudents:number;onSelect:(plan:Plan,count:number,cycle:BillingCycle)=>void}){
+function LegacyPlanCard({plan,initialStudents,countRevision=0,onSelect,country}:{country:RegionCountry;plan:Plan;initialStudents:number;countRevision?:number;onSelect:(plan:Plan,count:number,cycle:BillingCycle)=>void}){
   const trial=plan.licenseModel==="trial";
   const studentPriced=!!plan.metadata?.pricing&&plan.metadata.pricing.mode!=="fixed";
   const fixedPeriods=(["termly","monthly","yearly"] as BillingCycle[]).filter(c=>planPrice(plan,c)>0);
   const [cycle,setCycle]=useState<BillingCycle>(()=>studentPriced?(plan.metadata?.pricing?.billingPeriod??"termly"):fixedPeriods[0]??"termly");
   const [count,setCount]=useState(String(trial&&plan.maxStudents!=null?Math.min(initialStudents,plan.maxStudents):initialStudents));
-  useEffect(()=>setCount(String(trial&&plan.maxStudents!=null?Math.min(initialStudents,plan.maxStudents):initialStudents)),[initialStudents,plan.maxStudents,trial]);
+  useEffect(()=>setCount(String(trial&&plan.maxStudents!=null?Math.min(initialStudents,plan.maxStudents):initialStudents)),[initialStudents,countRevision,plan.maxStudents,trial]);
   const n=validStudentCount(count);
   const overLimit=n!==null&&plan.maxStudents!=null&&n>plan.maxStudents;
   const amount=n===null?null:publicAmount(plan,cycle,n);
@@ -220,7 +223,7 @@ function LegacyPlanCard({plan,initialStudents,onSelect}:{plan:Plan;initialStuden
       {!trial&&(studentPriced?<div className="ps-price-field"><span>Billing period</span><strong className="ps-price-unlimited">{cycle==="termly"?"Termly · 4 months":cycle==="yearly"?"Yearly":"Monthly"}</strong></div>:<label className="ps-price-field"><span>Billing period</span><select value={cycle} disabled={!fixedPeriods.length} onChange={e=>setCycle(e.target.value as BillingCycle)}>{fixedPeriods.length?fixedPeriods.map(c=><option key={c} value={c}>{c==="termly"?"Termly · 4 months":c==="yearly"?"Yearly":"Monthly"}</option>):<option value={cycle}>No published price</option>}</select></label>)}
       <StudentCountField label={studentPriced&&!trial?"Student places":"Planned student count"} value={count} onChange={setCount} invalid={n===null||overLimit}/>
     </div>
-    <div className="ps-price-total" aria-live="polite"><strong>{n===null||overLimit?"—":priceValid?formatMoney(amount!,plan.currency||"GHS"):"Unavailable"}</strong><span>{trial?"Trial access":`per ${billingCycleLabel(cycle)}`}</span></div>
+    <div className="ps-price-total" aria-live="polite">{n!==null&&!overLimit&&priceValid?<RegionalPrice amount={amount!} currency={plan.currency||"GHS"} country={country} original={formatMoney(amount!,plan.currency||"GHS")}/>:<strong>{n===null||overLimit?"—":"Unavailable"}</strong>}<span>{trial?"Trial access":`per ${billingCycleLabel(cycle)}`}</span></div>
     {overLimit?<p className="ps-price-note" role="status">This package supports up to {plan.maxStudents?.toLocaleString()} students.</p>:n===null?<p className="ps-price-note" role="status">Enter a valid whole student count.</p>:studentPriced&&!trial&&priceValid&&!payable?<p className="ps-price-note">This price is not supported by the current payment system.</p>:null}
     <div className="ps-price-allowances"><StudentAllowance value={studentAllowance}/><BranchAllowance maxBranches={plan.maxBranches}/></div>
     <PackageFeatures labels={planFeatureLabels(plan)}/>
@@ -261,47 +264,6 @@ function GridMark() {
 
 type ThemeMode = "light" | "dark";
 
-function ThemeToggle({
-  theme,
-  onToggle,
-}: {
-  theme: ThemeMode;
-  onToggle: () => void;
-}) {
-  const dark = theme === "dark";
-
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      title={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-zinc-200 bg-white text-zinc-700 transition hover:-translate-y-0.5 hover:bg-zinc-50 dark:border-white/15 dark:bg-white/5 dark:text-zinc-100 dark:hover:bg-white/10"
-    >
-      {dark ? (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none">
-          <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.7" />
-          <path
-            d="M12 2.75v2M12 19.25v2M21.25 12h-2M4.75 12h-2M18.54 5.46l-1.42 1.42M6.88 17.12l-1.42 1.42M18.54 18.54l-1.42-1.42M6.88 6.88 5.46 5.46"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-        </svg>
-      ) : (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none">
-          <path
-            d="M20.25 15.1A8.3 8.3 0 0 1 8.9 3.75 8.5 8.5 0 1 0 20.25 15.1Z"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinejoin="round"
-          />
-        </svg>
-      )}
-    </button>
-  );
-}
-
 export default function Home() {
   const session = useAccount();
   // The public website stays public in an ordinary online browser tab.
@@ -320,6 +282,9 @@ export default function Home() {
 }
 function PublicHome() {
   const [showcaseColor,setShowcaseColor]=useState("#245b9b");
+  const [country,setCountry]=useState<RegionCountry>(DEFAULT_COUNTRY);
+  useEffect(()=>{setCountry(readRegionalCountry());},[]);
+  const chooseCountry=(next:RegionCountry)=>{setCountry(next);saveRegionalCountry(next);};
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [themeReady, setThemeReady] = useState(false);
@@ -329,6 +294,7 @@ function PublicHome() {
   const [plansError, setPlansError] = useState("");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("termly");
   const [initialStudentCount, setInitialStudentCount] = useState(200);
+  const [pricingCountRevision, setPricingCountRevision] = useState(0);
   const [studentCount, setStudentCount] = useState(200);
   const [signupPlan, setSignupPlan] = useState<Plan | null>(null);
   const [signupLoading, setSignupLoading] = useState(false);
@@ -642,36 +608,42 @@ function PublicHome() {
     <main data-eleeveon-public-theme={themeReady ? theme : undefined} style={themeReady ? {colorScheme:theme} : undefined} className="ps-site min-h-screen selection:bg-emerald-900 selection:text-white">
       <header className="ps-header">
         <div className="ps-wrap ps-header-inner">
-          <Link href="/" className="ps-header-brand">
-            <GridMark/><div><strong>Eleeveon Schools</strong><small>Cloud</small></div>
-          </Link>
+          <div className="ps-header-brand">
+            <button type="button" className="ps-brand-theme" onClick={toggleTheme} aria-label="Toggle light and dark mode" aria-pressed={theme==="dark"} title={theme==="dark"?"Switch to light mode":"Switch to dark mode"}><GridMark/></button>
+            <Link href="/"><strong>Eleeveon Schools</strong><small>Cloud</small></Link>
+          </div>
           <nav aria-label="Main navigation" className="ps-nav">
             <a href="#growth">Why Eleeveon</a><a href="#capabilities">Academics</a><a href="#finance">Finance</a><a href="#documents">Documents</a><a href="#workspaces">Experience</a><a href="#pricing">Pricing</a><a href="#confidence">Support</a>
           </nav>
           <div className="ps-header-actions">
-            {themeReady?<ThemeToggle theme={theme} onToggle={toggleTheme}/>:<span className="block h-10 w-10" aria-hidden="true"/>}
+            <CountrySelector country={country} onChange={chooseCountry}/>
             <Link href="/login" className="ps-signin">Sign in <ArrowIcon/></Link>
           </div>
         </div>
       </header>
 
       <PremiumHero color={showcaseColor}/>
-      <PremiumSchoolsShowcase color={showcaseColor} setColor={setShowcaseColor}/>
+      <PremiumSchoolsShowcase color={showcaseColor} setColor={setShowcaseColor} country={country}/>
 
       <section id="pricing" className="ps-section ps-pricing">
         <div className="ps-wrap">
           <div className="ps-section-intro">
-            <h2 className="ps-display">One package. Your whole school.</h2>
-            <p>Enter the combined student population across your campuses to see your Cloud price.</p>
+            <h2 className="ps-display">One package. Grow at your own pace.</h2>
+            <p>Choose the number of students you plan to manage across your campuses, and see your Cloud price.</p>
           </div>
           <div className="ps-pricing-inclusion">
             <div><strong>Four staff portals</strong><div className="ps-portal-tags"><span>Owner</span><span>Branch Admin</span><span>Accountant</span><span>Teacher</span></div><p>Student and parent access is not part of the current public offering. Schools share reports, notices and other documents directly with families.</p></div>
             <div><strong>Main campus + annexes</strong><p>Manage branches under one school account and share the package’s student allowance across them. Each branch has its own workspace and records, within the published package limits.</p></div>
+            <div className="ps-phased-adoption">
+              <div><strong>Set up the whole school. Start with one section.</strong><p>Configure your full academic structure, including classes and subjects. If your budget is limited, enrol only the students you plan to manage first — for example, one primary or JHS section. Add more students later as you increase your purchased allowance.</p></div>
+              <div className="ps-phased-examples"><span>Example: a school with 300 students</span><div role="group" aria-label="Try a student allowance">{[60,100,300].map(count=><button key={count} type="button" onClick={()=>{setInitialStudentCount(count);setPricingCountRevision(revision=>revision+1);}}>{count} places</button>)}</div><small>Try a starting size to update the quotations below.</small></div>
+            </div>
           </div>
-          <CloudPricingCards apiBase={API_BASE_URL} initialStudents={initialStudentCount}/>
+          {country!==DEFAULT_COUNTRY&&<p className="ps-price-note">Prices in {WEST_AFRICA[country].currency} are indicative conversions. Checkout uses the published billed currency. <RatesCredit/></p>}
+          <CloudPricingCards apiBase={API_BASE_URL} initialStudents={initialStudentCount} countRevision={pricingCountRevision} country={country}/>
           {plansLoading&&<p role="status" className="ps-price-note">Loading published packages…</p>}
           {plansError&&<div role="alert" className="ps-plan-panel"><p>Published packages could not be loaded. Refresh this page to retry.</p></div>}
-          {hasLegacyPlans&&<div className="ps-pricing-grid" id="published-packages" aria-label="Published Cloud packages">{plans.map(plan=><LegacyPlanCard key={plan.id} plan={plan} initialStudents={initialStudentCount} onSelect={openPublicSignup}/>)}</div>}
+          {hasLegacyPlans&&<div className="ps-pricing-grid" id="published-packages" aria-label="Published Cloud packages">{plans.map(plan=><LegacyPlanCard key={plan.id} plan={plan} initialStudents={initialStudentCount} countRevision={pricingCountRevision} country={country} onSelect={openPublicSignup}/>)}</div>}
           {!plansLoading&&!plansError&&!hasPublishedConfigurations&&!hasLegacyPlans&&<p className="ps-price-note">No additional Cloud packages are currently published.</p>}
           <p className="ps-price-note ps-pricing-disclaimer">Prices use published package terms and are confirmed at checkout. Paid student places activate after verified payment. <a href="#confidence">Questions about pricing, setup or support?</a></p>
         </div>
@@ -680,7 +652,7 @@ function PublicHome() {
       <footer className="ps-footer">
         <div className="ps-wrap flex flex-col gap-6 py-9 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3"><GridMark/><div><strong className="text-sm">Eleeveon Schools</strong><p className="text-xs">A product of Eleeveon Systems</p></div></div>
-          <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm"><a href="#growth">For school owners</a><a href="#capabilities">Reports</a><a href="#confidence">Help &amp; support</a><a href="#pricing">Cloud pricing</a><Link href="/login">Sign in</Link><a href="https://eleeveon.com/about">About Eleeveon</a><span>© {currentYear} Eleeveon Systems</span></nav>
+          <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm"><a href="#growth">For school owners</a><a href="#capabilities">Reports</a><a href="#confidence">Help &amp; support</a><a href="mailto:schools@eleeveon.com">schools@eleeveon.com</a><a href="#pricing">Cloud pricing</a><Link href="/login">Sign in</Link><a href="https://eleeveon.com/about">About Eleeveon</a>{themeReady&&<button type="button" className="ps-footer-appearance" onClick={toggleTheme}>Appearance: {theme==="dark"?"Dark":"Light"}</button>}<span>© {currentYear} Eleeveon Systems</span></nav>
         </div>
       </footer>
 
@@ -741,12 +713,7 @@ function PublicHome() {
                 <span className="block text-[10px] uppercase tracking-wide text-zinc-400">
                   Amount
                 </span>
-                <strong className="mt-1 block text-sm">
-                  {formatMoney(
-                    publicAmount(signupPlan, billingCycle, studentCount),
-                    signupPlan.currency || "GHS",
-                  )}
-                </strong>
+                <RegionalPrice className="mt-1 block text-sm" amount={publicAmount(signupPlan,billingCycle,studentCount)} currency={signupPlan.currency||"GHS"} country={country} original={formatMoney(publicAmount(signupPlan,billingCycle,studentCount),signupPlan.currency||"GHS")}/>
               </div>
             </div>
 

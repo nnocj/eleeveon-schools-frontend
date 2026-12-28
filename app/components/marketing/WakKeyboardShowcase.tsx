@@ -3,7 +3,8 @@
 import {useLayoutEffect,useRef,useState} from "react";
 import WakKeyboardDock from "../role-portals/documents/WakKeyboardDock";
 import {composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,type WakAccent,type WakEdit,type WakKey} from "../../lib/documents/wak1";
-import {WAK_PROFILES,DEFAULT_WAK_PROFILE_ID,type WakProfileId,type WakTwiGaMode} from "../../lib/documents/wak-profiles";
+import {WAK_PROFILES,defaultWakProfile,type WakProfileId,type WakTwiGaMode} from "../../lib/documents/wak-profiles";
+import {DEFAULT_COUNTRY,WEST_AFRICA,type RegionCountry} from "../../lib/region/west-africa";
 import {configuredWakPhysicalKey,defaultWakShortcuts} from "../../lib/documents/wak-shortcuts";
 
 const MAX_TEXT=2000;
@@ -12,8 +13,8 @@ const empty=():WakEdit=>({value:"",selection:{start:0,end:0}});
 
 /** Public practice host for the same actual Daregine keyboard as Documents.
  * No school data, authoring session, network calls or persisted preferences. */
-export default function WakKeyboardShowcase(){
- const [profileId,setProfileId]=useState<WakProfileId>(DEFAULT_WAK_PROFILE_ID);
+export default function WakKeyboardShowcase({country=DEFAULT_COUNTRY}:{country?:RegionCountry}){
+ const [profileId,setProfileId]=useState<WakProfileId>(()=>defaultWakProfile(country));
  const [toneMode,setToneMode]=useState<WakTwiGaMode>("nasal");
  const [alternate,setAlternate]=useState(false),[symbolsOpen,setSymbols]=useState(false);
  const [caps,setCaps]=useState(false),[shift,setShift]=useState(false),[open,setOpen]=useState(true);
@@ -110,7 +111,7 @@ export default function WakKeyboardShowcase(){
     }}/>
    {accentDisplay.length>0&&<small className="ps-wak-pending" aria-live="polite">Next letter: {literalAccents(accentDisplay)} + character</small>}
   </div>
-  {open?<WakKeyboardDock inline profileId={profileId} chooseProfile={chooseProfile}
+  {open?<WakKeyboardDock inline country={country} currencySymbol={WEST_AFRICA[country].symbol} profileId={profileId} chooseProfile={chooseProfile}
    toneMode={toneMode} setToneMode={setToneMode} alternate={alternate} setAlternate={setAlternate}
    symbolsOpen={symbolsOpen} setSymbols={setSymbols} caps={caps} setCaps={setCaps} shift={shift} setShift={setShift}
    accentDisplay={accentDisplay} apply={apply} dismissDock={dismiss} onEnter={()=>apply({type:"text",text:"\n"})}/>

@@ -1,6 +1,8 @@
 "use client";
 
 import {useEffect,useMemo,useState} from "react";
+import RegionalPrice from "./RegionalPrice";
+import {DEFAULT_COUNTRY,type RegionCountry} from "../../lib/region/west-africa";
 import {publicCloudCatalogue,publicDisplayName,publicFeatureKeys,publicFeatureLabel} from "../../lib/commercial/publicCloudOffers";
 import {acquisitionDetailsMatch,commercialCheckoutPath,publishedFeaturesMatch,quoteMatches,trialRegistrationPath,type CatalogueEntry,type Option,type Quote,type QuoteRequest,type Acquisition} from "../../lib/commercial/publicCatalogue";
 
@@ -46,7 +48,7 @@ async function json<T>(res:Response):Promise<T>{
  return data as T;
 }
 
-function ConfiguredCard({plan,acquisition,apiBase,initialStudents,saved,onSave}:{plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void}){
+function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,saved,onSave,country}:{country:RegionCountry;plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;countRevision:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void}){
  const trial=acquisition==="trial";
  const options=useMemo(()=>plan.options.filter(o=>o.acquisition===acquisition),[plan,acquisition]);
  const periods=useMemo(()=>Array.from(new Map(options.filter(o=>o.period!=="none").map(o=>[optionKey(o),o])).values()),[options]);
@@ -70,7 +72,7 @@ function ConfiguredCard({plan,acquisition,apiBase,initialStudents,saved,onSave}:
  const [result,setResult]=useState<QuoteState|null>(null);
  const [retry,setRetry]=useState(0);
  // Preserve a student count handed in from a public URL, using an eligible trial capacity by default.
- useEffect(()=>{setStudents(String(initialCount()));},[initialStudents]);
+ useEffect(()=>{setStudents(String(initialCount()));},[initialStudents,countRevision]);
  // Server owns the price. One debounced request per valid configuration;
  // abort stale in-flight work and never show or enable checkout on stale data.
  useEffect(()=>{
@@ -102,7 +104,7 @@ function ConfiguredCard({plan,acquisition,apiBase,initialStudents,saved,onSave}:
    {capacity==="limited"?<StudentCountField value={students} onChange={value=>{if(validStudentCount(value)!==n)setResult(null);setStudents(value);}} invalid={!matching}/>:<div className="ps-price-unlimited">Unlimited student places</div>}
   </div>
   <div className="ps-price-total" aria-live="polite">
-   <strong>{quote?formatPrice(quote.amount,quote.currency):!request?"—":shown?.error?"Unavailable":"Calculating…"}</strong>
+   {quote?<RegionalPrice amount={quote.amount} currency={quote.currency} country={country} original={formatPrice(quote.amount,quote.currency)}/>:<strong>{!request?"—":shown?.error?"Unavailable":"Calculating…"}</strong>}
    <span>{quote?pricePeriod(quote):!request?"Choose a valid student allowance":shown?.error?"Could not confirm the quote":"Confirming published price"}</span>
   </div>
   {!request&&<p className="ps-price-note" role="status">{n===null?"Enter a whole number from 1 to 1,000,000.":`Available student places: ${ranges.join(", ")||"None for this period"}.`}</p>}
@@ -117,7 +119,7 @@ function ConfiguredCard({plan,acquisition,apiBase,initialStudents,saved,onSave}:
  </article>;
 }
 
-export default function CloudPricingCards({apiBase,initialStudents}:{apiBase:string;initialStudents:number}){
+export default function CloudPricingCards({apiBase,initialStudents,countRevision=0,country=DEFAULT_COUNTRY}:{apiBase:string;initialStudents:number;countRevision?:number;country?:RegionCountry}){
  const [plans,setPlans]=useState<CatalogueEntry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[reload,setReload]=useState(0),[saved,setSaved]=useState<SavedQuote[]>([]);
  useEffect(()=>{
   const abort=new AbortController();setLoading(true);setError(false);setPlans([]);setSaved([]);
@@ -133,7 +135,7 @@ export default function CloudPricingCards({apiBase,initialStudents}:{apiBase:str
  if(!plans.length)return null;
  const entries=plans.flatMap(plan=>Array.from(new Set(plan.options.map(o=>o.acquisition))).map(acquisition=>({plan,acquisition}))).sort((a,b)=>Number(a.acquisition==="trial")-Number(b.acquisition==="trial"));
  return <>
-  <div className="ps-pricing-grid" aria-label="Configured Cloud packages">{entries.map(({plan,acquisition})=><ConfiguredCard key={`${plan.planId}:${plan.version}:${acquisition}`} plan={plan} acquisition={acquisition} apiBase={apiBase} initialStudents={initialStudents} saved={saved} onSave={item=>setSaved(s=>s.length>=3||s.some(q=>JSON.stringify(q.request)===JSON.stringify(item.request))?s:[...s,item])}/>)}</div>
-  {saved.length>0&&<section className="ps-price-comparison" aria-label="Saved quotations"><div className="ps-price-card-head"><h3>Compare quotations</h3><button type="button" className="ps-price-text-button" onClick={()=>setSaved([])}>Clear all</button></div><div className="ps-pricing-grid">{saved.map(s=><article className="ps-plan-panel" key={JSON.stringify(s.request)}><h4>{s.name}</h4><strong className="ps-price-comparison-amount">{formatPrice(s.quote.amount,s.quote.currency)}</strong><p>{s.quote.students===null?"Unlimited students":`${s.quote.students.toLocaleString()} student places`} · {pricePeriod(s.quote)}</p><button className="ps-price-text-button" onClick={()=>setSaved(v=>v.filter(x=>x!==s))}>Remove</button></article>)}</div><p className="ps-price-note">Compare equivalent student capacities and billing periods. Reopen a card for a current quotation.</p></section>}
+  <div className="ps-pricing-grid" aria-label="Configured Cloud packages">{entries.map(({plan,acquisition})=><ConfiguredCard key={`${plan.planId}:${plan.version}:${acquisition}`} plan={plan} acquisition={acquisition} apiBase={apiBase} initialStudents={initialStudents} countRevision={countRevision} country={country} saved={saved} onSave={item=>setSaved(s=>s.length>=3||s.some(q=>JSON.stringify(q.request)===JSON.stringify(item.request))?s:[...s,item])}/>)}</div>
+  {saved.length>0&&<section className="ps-price-comparison" aria-label="Saved quotations"><div className="ps-price-card-head"><h3>Compare quotations</h3><button type="button" className="ps-price-text-button" onClick={()=>setSaved([])}>Clear all</button></div><div className="ps-pricing-grid">{saved.map(s=><article className="ps-plan-panel" key={JSON.stringify(s.request)}><h4>{s.name}</h4><RegionalPrice className="ps-price-comparison-amount" amount={s.quote.amount} currency={s.quote.currency} country={country} original={formatPrice(s.quote.amount,s.quote.currency)}/><p>{s.quote.students===null?"Unlimited students":`${s.quote.students.toLocaleString()} student places`} · {pricePeriod(s.quote)}</p><button className="ps-price-text-button" onClick={()=>setSaved(v=>v.filter(x=>x!==s))}>Remove</button></article>)}</div><p className="ps-price-note">Compare equivalent student capacities and billing periods. Reopen a card for a current quotation.</p></section>}
  </>;
 }

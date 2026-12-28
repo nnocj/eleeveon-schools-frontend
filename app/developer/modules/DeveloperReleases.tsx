@@ -31,6 +31,7 @@
  * { items: [] }
  */
 
+import DeveloperViewportPortal from "./DeveloperViewportPortal";
 import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -1579,7 +1580,7 @@ function ReleaseModal({
   };
 
   return (
-    <div className="release-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="release-modal-backdrop">
       <form className="release-modal" onSubmit={onSubmit}>
         <div className="release-modal-head">
           <div>
@@ -1786,7 +1787,7 @@ function ReleaseModal({
           </button>
         </div>
       </form>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 
@@ -1804,7 +1805,7 @@ function RollbackModal({
   onSubmit: (event: React.FormEvent) => void;
 }) {
   return (
-    <div className="release-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="release-modal-backdrop">
       <form className="release-modal small" onSubmit={onSubmit}>
         <div className="release-modal-head">
           <div>
@@ -1843,7 +1844,7 @@ function RollbackModal({
           <button type="submit">Request Rollback</button>
         </div>
       </form>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 

@@ -27,6 +27,7 @@
  * npm install recharts
  */
 
+import DeveloperViewportPortal from "./DeveloperViewportPortal";
 import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -997,7 +998,7 @@ function TableInspector({
   onClear: (table: DbTableInfo) => void;
 }) {
   return (
-    <div className="devdb-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="devdb-modal-backdrop">
       <section className="devdb-modal">
         <div className="devdb-modal-head">
           <div>
@@ -1053,7 +1054,7 @@ function TableInspector({
           {!records.length && <Empty text="No sampled records match your search." />}
         </section>
       </section>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 

@@ -4,10 +4,11 @@ import {RibbonSlot,AuthoringQuickSlot} from "./AuthoringRibbon";
 import React,{useEffect,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {ACCENTS,composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,wakLetter,wakDockGeometry,wakWorkspaceInsets,type WakAccent,type WakEdit,type WakKey} from "../../../lib/documents/wak1";
-import {WAK_PROFILES,WAK_PROFILE_IDS,DEFAULT_WAK_PROFILE_ID,isWakProfile,readWakProfile,rememberWakProfile,wakTwiGaDirectCharacters,type WakTwiGaMode,type WakProfileId,type WakProfileKey} from "../../../lib/documents/wak-profiles";
+import {WAK_PROFILES,orderedWakProfiles,DEFAULT_WAK_PROFILE_ID,isWakProfile,readWakProfile,rememberWakProfile,wakTwiGaDirectCharacters,type WakTwiGaMode,type WakProfileId,type WakProfileKey} from "../../../lib/documents/wak-profiles";
 import {configuredWakPhysicalKey,defaultWakShortcuts,readWakShortcuts,saveWakShortcuts,wakShortcutEntries,wakShortcutStorage,type WakShortcutSettings} from "../../../lib/documents/wak-shortcuts";
 import WakShortcutSettingsPanel from "./WakShortcutSettingsPanel";
 import WakKeyboardDock from "./WakKeyboardDock";
+import {useDocumentRegion} from "./DocumentRegionContext";
 import {inlineText,inlineSelection,setInlineSelection,paintInlineRuns,paintInlineParagraphs} from "../../../lib/documents/rich-inline-dom";
 import type {RichRun,RichTextBlock} from "../../../lib/documents/rich-document";
 import type {ParagraphCommand,ParagraphRange} from "../../../lib/documents/rich-paragraph-edit";
@@ -37,6 +38,7 @@ type Props={title:string;body:string;bodyLabel:string;onTitleChange:(value:strin
 const snapshot=(value:string):WakEdit=>({value,selection:{start:value.length,end:value.length}});
 const MAX_HISTORY=80;
 export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,bodySelect,onBodyFormat,wakEnabled,onWakToggle,paperTitleHost,hideTitle=false,paperBody=false,paperBodyStyle,richRuns,richParagraphs,paperListMarker,onBodyParagraphCommand,onBodyTab,onBodyTablePaste}:Props){
+ const {country,currencySymbol}=useDocumentRegion();
  const titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),inlineRef=useRef<HTMLDivElement>(null),editorRef=useRef<HTMLDivElement>(null),dockRef=useRef<HTMLDivElement>(null);
  const [mobile,setMobile]=useState(false),[dockOpen,setDockOpen]=useState(false);
  const [dockStyle,setDockStyle]=useState<React.CSSProperties>({});
@@ -90,10 +92,10 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
  },[]);
  useLayoutEffect(()=>{
   let storage:Storage|undefined;try{storage=window.localStorage;}catch{/* device preference can be unavailable */}
-  const savedProfile=readWakProfile(storage);setProfileId(savedProfile);setShortcutSettings(readWakShortcuts(savedProfile,storage));
+  const savedProfile=readWakProfile(storage,country);setProfileId(savedProfile);setShortcutSettings(readWakShortcuts(savedProfile,storage));
   // Do not switch a live writing session underneath another tab's cursor.
-  // Read the latest saved choice on a new editor mount instead.
- },[]);
+  // Read the latest saved choice on a new editor mount or scoped-country change instead.
+ },[country]);
  const docked=enabled&&mobile&&dockOpen;
  function hideNativeKeyboard(){
   // Chromium may expose this API. inputMode=none is the portable hint;
@@ -431,7 +433,7 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   if(id===profileId)return;
   if(settingsOpen&&settingsDirty&&!window.confirm("Discard unsaved keyboard shortcut changes and switch layout?"))return;
   let storage:Storage|undefined;try{storage=window.localStorage;}catch{/* preference can still be kept in memory */}
-  setProfileId(rememberWakProfile(id,storage));setPending([]);setSymbols(false);setAlternate(false);setShift(false);setCaps(false);setToneMode("nasal");
+  setProfileId(rememberWakProfile(id,storage,country));setPending([]);setSymbols(false);setAlternate(false);setShift(false);setCaps(false);setToneMode("nasal");
   setShortcutSettings(readWakShortcuts(id,storage));setSettingsOpen(false);setSettingsDirty(false);
  }
  function applyShortcutSettings(draft:WakShortcutSettings){
@@ -477,7 +479,7 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   <AuthoringQuickSlot><button className={enabled?"wak-toggle wak-selected":"wak-toggle"} type="button" aria-label={"Daregine "+profile.name+(enabled?" on":" off")} title={"Toggle Daregine "+profile.name} aria-pressed={enabled} onClick={toggle}>⌨ {profile.name} {enabled?"· On":""}</button></AuthoringQuickSlot>
   <RibbonSlot tab="home" label="Language typing"><div className="wak-editor-bar">
    <select className="wak-profile-select" aria-label="Daregine WAK layout" value={profileId} onChange={e=>{if(isWakProfile(e.target.value))chooseProfile(e.target.value);}}>
-    {WAK_PROFILE_IDS.map(id=><option key={id} value={id}>{WAK_PROFILES[id].name} · {WAK_PROFILES[id].description}</option>)}
+    {orderedWakProfiles(country).map(id=><option key={id} value={id}>{WAK_PROFILES[id].name} · {WAK_PROFILES[id].description}</option>)}
    </select>
    {enabled&&<button type="button" className="wak-shortcuts" onClick={()=>setHelp(v=>!v)} aria-expanded={help}>Shortcuts</button>}
    {enabled&&!settingsOpen&&<button type="button" className="wak-shortcuts" onClick={showShortcutSettings}>Configure shortcuts</button>}
@@ -494,14 +496,14 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
    onCut={e=>{e.preventDefault();if(composing.current||disabledText(e.currentTarget))return;selectField("body",e.currentTarget);const v=values.current.body;e.clipboardData.setData("text/plain",v.value.slice(v.selection.start,v.selection.end));insertInline("");}}
    onDrop={e=>e.preventDefault()} onDragOver={e=>e.preventDefault()}/></div>:<label className={paperBody?"wak-paper-body-field"+(listInPaper?" wak-paper-list":""):undefined} style={listStyle}><span className={paperBody?"wak-sr-only":undefined}>{bodyLabel}</span>{listMarker}<textarea aria-label={bodyLabel} style={paperBody?bodyStyle:undefined} ref={bodyRef} rows={paperBody?1:bodyRows} maxLength={bodyMaxLength} value={body} inputMode={enabled?"none":undefined} onFocus={e=>activateOnMobile("body",e.currentTarget)} onClick={e=>activateOnMobile("body",e.currentTarget)} onBlur={fieldBlur} onSelect={e=>selectField("body",e.currentTarget)} onChange={e=>nativeChange("body",e.currentTarget,(e.nativeEvent as InputEvent).inputType)} onKeyDown={e=>physical(e,"body")} onCompositionStart={()=>{composing.current=true;setPending([]);}} onCompositionEnd={()=>{composing.current=false;}} onPaste={e=>{setPending([]);if(!composing.current&&onBodyTablePaste?.(e.clipboardData.getData("text/plain")))e.preventDefault();}}/></label>}
   {richRuns&&inlineNotice&&<small role="status" className="wak-inline-notice">{inlineNotice}</small>}
-  {enabled&&mobile&&help&&<AuthoringDialog title="Daregine keyboard shortcuts" onClose={()=>setHelp(false)}><div className="wak-guide"><p>{profile.name} · {profile.description}. Choose W1, W2 or W3 at the top of the dock. {profileId==="wak1"?<>Choose Nasal, High, Low or More to change the top row.</>:profile.alternateLabel?<>Tap {profile.alternateLabel} for {profileId==="wak2"?"tone and accent marks":"additional French letters"}.</>:<>Use the accent row before typing a letter.</>} Tap ⌄ to hide the keyboard without disabling it; tap a text field to reopen it.</p>{compositionGuide}</div></AuthoringDialog>}
+  {enabled&&mobile&&help&&<AuthoringDialog title="Daregine keyboard shortcuts" onClose={()=>setHelp(false)}><div className="wak-guide"><p>{profile.name} · {profile.description}. Choose a suggested layout or open more layouts at the top of the dock. {profileId==="wak1"?<>Choose Nasal, High, Low or More to change the top row.</>:profile.alternateLabel?<>Tap {profile.alternateLabel} for {profileId==="wak2"?"tone and accent marks":"additional French letters"}.</>:<>Use the accent row before typing a letter.</>} Tap ⌄ to hide the keyboard without disabling it; tap a text field to reopen it.</p>{compositionGuide}</div></AuthoringDialog>}
   {enabled&&!mobile&&help&&<AuthoringDialog title="Daregine keyboard shortcuts" onClose={()=>setHelp(false)}><section className="wak-desktop" aria-label={profile.name+" physical keyboard"}>
    <div className="wak-desktop-summary"><strong>{profile.name} · {profile.description}</strong><span>Physical keyboard active</span>{accentDisplay.length>0&&<small aria-live="polite">{literalAccents(accentDisplay)} + letter</small>}</div>
    <div className="wak-guide">{shortcutPairs.filter(entry=>entry.chord).slice(0,3).map(entry=><span key={entry.field} className="wak-inline-shortcut">{entry.label} → {entry.output}</span>)}<span className="wak-inline-shortcut">Shift for capitals</span></div>
    {help&&<div className="wak-guide">
     <div className="wak-shortcut-list">{shortcutPairs.map(entry=><div key={entry.field}><kbd>{entry.label}</kbd><strong>{entry.output} / {wakLetter(entry.output,true)}</strong></div>)}</div>
     {compositionGuide}
-    <div className="wak-character-tools"><strong>Insert character</strong><div className="wak-character-row">{directLetters.map(letter=>keyButton(wakLetter(letter,upper),()=>insertLetter(letter)))}{keyButton("⇧",()=>setShift(v=>!v),"Shift",shift?"wak-selected":"",shift)}{keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}</div>
+    <div className="wak-character-tools"><strong>Insert character</strong><div className="wak-character-row">{directLetters.map(letter=>keyButton(wakLetter(letter,upper),()=>insertLetter(letter)))}{keyButton(currencySymbol,()=>apply({type:"text",text:currencySymbol}),"Insert local currency symbol")}{keyButton("⇧",()=>setShift(v=>!v),"Shift",shift?"wak-selected":"",shift)}{keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}</div>
      <div className="wak-character-row">{(Object.keys(ACCENTS) as WakAccent[]).map(a=>stripKey({kind:"accent",accent:a}))}</div>
      <small aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":""}</small>
     </div>
@@ -509,7 +511,7 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
   </section></AuthoringDialog>}
   {docked&&typeof document!=="undefined"&&createPortal(
    <WakKeyboardDock dockRef={dockRef} dockStyle={dockStyle} short={Number(dockStyle.height)<190}
-    profileId={profileId} chooseProfile={chooseProfile} toneMode={toneMode} setToneMode={setToneMode}
+    country={country} currencySymbol={currencySymbol} profileId={profileId} chooseProfile={chooseProfile} toneMode={toneMode} setToneMode={setToneMode}
     alternate={alternate} setAlternate={setAlternate} symbolsOpen={symbolsOpen} setSymbols={setSymbols}
     caps={caps} setCaps={setCaps} shift={shift} setShift={setShift} accentDisplay={accentDisplay}
     apply={key=>apply(key)} dismissDock={dismissDock} active={active} advance={advance}

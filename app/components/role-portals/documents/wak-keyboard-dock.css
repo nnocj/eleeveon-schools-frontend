@@ -31,3 +31,13 @@
 .wak-dock .wak-dock-modifier.wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff))}
 .wak-dock-bottom .wak-dock-space{flex:4.5 1 0;font-size:15px;font-weight:600}.wak-dock-bottom .wak-dock-enter{flex:1.7 1 0}.wak-dock-bottom>button:first-child{flex:1.65 1 0}
 @media(max-width:340px){.wak-dock{gap:3px;padding-inline:2px}.wak-dock-row{gap:2px}.wak-dock-letters button{font-size:16px}.wak-dock-toolbar button{padding:0 1px!important;font-size:11px}.wak-dock .wak-layer{font-size:11px}.wak-dock .wak-dock-modifier{font-size:13px}}
+
+/* Keep the three local suggestions visible without squeezing all seven into
+   the narrow mobile toolbar. Native select exposes the other layouts offline. */
+.wak-dock-profiles{flex:4 1 0}
+.wak-dock-profiles .wak-dock-more{flex:1.2 1 0;min-width:0;width:0;padding:0 1px;border:1px solid var(--border,#d4d7dd);border-radius:5px;background:var(--surface,#fff);color:var(--text,#172033);font:750 12px/1 system-ui,Arial,sans-serif;text-align:center;appearance:none;position:relative;display:flex;align-items:center;justify-content:center}
+.wak-dock-profiles .wak-dock-more:focus-within{outline:2px solid var(--primary-color,#8a38cb);outline-offset:-2px}
+.wak-dock-profiles .wak-dock-more.wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff))}
+@media(max-width:340px){.wak-dock-profiles .wak-dock-more{font-size:10px}}
+
+.wak-dock-more select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}

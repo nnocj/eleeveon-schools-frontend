@@ -34,6 +34,7 @@
  * npm install recharts
  */
 
+import DeveloperViewportPortal from "./DeveloperViewportPortal";
 import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -1169,7 +1170,7 @@ function ActionModal({
   onSubmit: (event: React.FormEvent) => void;
 }) {
   return (
-    <div className="deverrors-modal-backdrop" role="dialog" aria-modal="true">
+    <DeveloperViewportPortal><div className="deverrors-modal-backdrop">
       <form className="deverrors-modal" onSubmit={onSubmit}>
         <div className="deverrors-modal-head">
           <div>
@@ -1235,7 +1236,7 @@ function ActionModal({
           <button type="submit">Save Action</button>
         </div>
       </form>
-    </div>
+    </div></DeveloperViewportPortal>
   );
 }
 

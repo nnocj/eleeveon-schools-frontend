@@ -1,4 +1,7 @@
-/** Three app-scoped Daregine layouts. WAK-1 is the dedicated Twi–Ga layout; WAK-2 retains the wider Ghanaian alphabet and WAK-3 remains French. */
+/** Three app-scoped Daregine layouts. Public WAK-1 is the general Ghanaian layout,
+ * WAK-2 is the tone-focused Ghanaian layout, and WAK-3 is French.
+ * Keep the original internal layout IDs stable: device preferences, shortcut
+ * assignments and key mapping logic must stay attached to the same layout. */
 import {ACCENTS,WAK_CODES,WAK_GHANAIAN_CODES,WAK_ROWS,wakPhysicalKey,type WakAccent,type WakKey,type PhysicalKey} from "./wak1";
 
 export type WakProfileId="wak1"|"wak2"|"wak3";
@@ -30,13 +33,15 @@ export const WAK_FRENCH_CODES:Readonly<Record<string,string>>={
  KeyY:"û",KeyI:"î",KeyP:"ï",KeyO:"ô",KeyJ:"œ",KeyK:"æ",KeyH:"ü",KeyF:"ÿ",
 };
 export const WAK_PROFILES:Readonly<Record<WakProfileId,WakProfile>>={
- wak1:{id:"wak1",name:"WAK-1",shortName:"W1",description:"Twi & Ga",rows:WAK_ROWS,primary:wakTwiGaStrip("nasal"),alternate:[],alternateLabel:"",codes:WAK_CODES},
- wak2:{id:"wak2",name:"WAK-2",shortName:"W2",description:"Ghanaian languages",rows:qwerty,primary:letters("ɛɔŋɖƒɣɩʋʒ"),alternate:allAccents,alternateLabel:"Tone",codes:WAK_GHANAIAN_CODES},
+ wak1:{id:"wak1",name:"WAK-2",shortName:"W2",description:"Ghanaian languages — tone-focused",rows:WAK_ROWS,primary:wakTwiGaStrip("nasal"),alternate:[],alternateLabel:"",codes:WAK_CODES},
+ wak2:{id:"wak2",name:"WAK-1",shortName:"W1",description:"Ghanaian languages — general",rows:qwerty,primary:letters("ɛɔŋɖƒɣɩʋʒ"),alternate:allAccents,alternateLabel:"Tone",codes:WAK_GHANAIAN_CODES},
  wak3:{id:"wak3",name:"WAK-3",shortName:"W3",description:"French",rows:qwerty,primary:letters("éèêëàâçùûô"),alternate:letters("îïüœæÿ"),alternateLabel:"More",codes:WAK_FRENCH_CODES},
 };
-export const WAK_PROFILE_IDS=["wak1","wak2","wak3"] as const;
+// Internal IDs do not encode the public layout number; order by public label.
+export const WAK_PROFILE_IDS=["wak2","wak1","wak3"] as const;
+export const DEFAULT_WAK_PROFILE_ID:WakProfileId="wak2";
 export function isWakProfile(value:unknown):value is WakProfileId{return typeof value==="string"&&WAK_PROFILE_IDS.some(id=>id===value);}
-export function resolveWakProfile(value:unknown):WakProfileId{return isWakProfile(value)?value:"wak1";}
+export function resolveWakProfile(value:unknown):WakProfileId{return isWakProfile(value)?value:DEFAULT_WAK_PROFILE_ID;}
 export function wakProfileStrip(id:WakProfileId,alternate:boolean):readonly WakProfileKey[]{
  const profile=WAK_PROFILES[id];return alternate&&profile.alternate.length?profile.alternate:profile.primary;
 }
@@ -47,7 +52,7 @@ export function wakProfilePhysicalKey(profile:WakProfileId,event:PhysicalKey,pen
  * state stays opt-in. Tab memory works even if browser storage is unavailable. */
 export const WAK_PROFILE_STORAGE_KEY="eleeveon:daregine-wak-layout:v1";
 type PreferenceStorage={getItem:(key:string)=>string|null;setItem:(key:string,value:string)=>void};
-let recent:WakProfileId="wak1";
+let recent:WakProfileId=DEFAULT_WAK_PROFILE_ID;
 export function readWakProfile(storage?:PreferenceStorage):WakProfileId{
  try{const saved=storage?.getItem(WAK_PROFILE_STORAGE_KEY);if(isWakProfile(saved))recent=saved;}catch{/* storage can be denied */}
  return recent;

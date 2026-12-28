@@ -91,7 +91,7 @@ export function readWakShortcuts(profile:WakProfileId,storage?:WakShortcutStorag
   let saved:WakShortcutSettings|null=null;
   try{if(raw&&raw.length<=12000){
    const decoded=JSON.parse(raw);saved=validateWakShortcuts(profile,decoded).settings;
-   // Existing WAK-1 settings used the same nine keys as today's WAK-2.
+   // Historical settings under stable 'wak1' used the same nine keys as the general layout.
    // Keep the valid user assignments for ɛ/ɔ/ŋ, modifier and accents; ignore
    // only the retired layout's six wider-alphabet assignments.
    if(!saved&&profile==="wak1"){

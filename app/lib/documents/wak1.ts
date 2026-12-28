@@ -1,7 +1,7 @@
-/** Daregine WAK-1. Pure, offline, reusable keyboard engine.
+/** Daregine WAK. Pure, offline, reusable keyboard engine.
  * Desktop shortcuts are opt-in and scoped to a registered document field.
  */
-// WAK-1 is dedicated to Twi and Ga. C/Q/X remain in the More strip.
+// WAK-2 is tone-focused. C/Q/X remain in the More strip.
 export const WAK_ROWS = [
   ["ɛ","w","e","r","t","y","u","i","o","p"],
   ["a","s","d","f","g","h","j","k","l","ɔ"],
@@ -11,7 +11,7 @@ export const WAK_ROWS = [
 export const WAK_CODES: Readonly<Record<string,string>> = {
   KeyE:"ɛ", KeyO:"ɔ", KeyN:"ŋ",
 };
-// WAK-2 retains the wider Ghanaian alphabet and all former physical positions.
+// WAK-1 retains the wider Ghanaian alphabet and all former physical positions.
 export const WAK_GHANAIAN_CODES: Readonly<Record<string,string>> = {
   KeyE:"ɛ", KeyO:"ɔ", KeyI:"ɩ", KeyD:"ɖ", KeyF:"ƒ",
   KeyG:"ɣ", KeyN:"ŋ", KeyZ:"ʒ", KeyV:"ʋ",

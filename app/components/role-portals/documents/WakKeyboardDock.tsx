@@ -54,7 +54,7 @@ export default function WakKeyboardDock({profileId,chooseProfile,toneMode,setTon
      </div>
      <span className="wak-sr-only" aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":""}</span>
     </div>
-    {profileId==="wak1"&&!symbolsOpen&&<div className="wak-tone-modes" role="group" aria-label="Twi and Ga vowel marks">{WAK_TWI_GA_MODES.map(mode=>keyButton(WAK_TWI_GA_MODE_LABELS[mode],()=>setToneMode(mode),WAK_TWI_GA_MODE_LABELS[mode]+" vowel strip",toneMode===mode?"wak-selected":"",toneMode===mode))}</div>}
+    {profileId==="wak1"&&!symbolsOpen&&<div className="wak-tone-modes" role="group" aria-label="Ghanaian tone and nasal vowel marks">{WAK_TWI_GA_MODES.map(mode=>keyButton(WAK_TWI_GA_MODE_LABELS[mode],()=>setToneMode(mode),WAK_TWI_GA_MODE_LABELS[mode]+" vowel strip",toneMode===mode?"wak-selected":"",toneMode===mode))}</div>}
     <div className="wak-dock-row wak-dock-special">{symbolsOpen?Array.from("1234567890").map(n=>keyButton(n,()=>apply({type:"text",text:n}))):(profileId==="wak1"?wakTwiGaStrip(toneMode):wakProfileStrip(profileId,alternate)).map(stripKey)}</div>
     {(symbolsOpen?symbols.slice(1).concat([["[","]","{","}","_","*","/"]]):profile.rows).map((row,i)=><div key={i} className={"wak-dock-row wak-dock-letters wak-dock-letters-"+i}>
      {i===2&&keyButton("⇧",()=>setShift(v=>!v),"Shift","wak-dock-modifier"+(shift?" wak-selected":""),shift,symbolsOpen)}

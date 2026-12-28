@@ -168,7 +168,7 @@ function GrowthStory(){
   <div className="ps-wrap">
    <div className="ps-school-value-heading" id="institution">
     <h2 id="public-school-value-title">Earn more. Spend less.<br/><span>Grow your school.</span></h2>
-    <p>Turn work your school already does into opportunities to recover costs, generate income and deliver a more professional service to families.</p>
+    <p>Turn everyday school management and document production into opportunities to recover costs, generate income and deliver a professional service to families.</p>
    </div>
    <SchoolValueExamples/>
    <div className="ps-school-value-grid" id="school-value">
@@ -255,7 +255,7 @@ function FutureWorkspaces(){
    <div className="ps-wrap">
     <div className="ps-section-intro ps-retention-intro">
      <h2 id="public-documents-title">Keep your school’s knowledge with your school.</h2>
-     <p>Organise teaching resources by class and subject so new teachers can build on previous work.</p>
+     <p>Create school-branded educational documents and organise teaching resources by class and subject so staff can build on previous work.</p>
     </div>
     <div className="ps-document-types">
      <article><h3>Test papers &amp; question banks</h3><p>Reuse questions, paper versions and marking schemes.</p></article>
@@ -270,8 +270,8 @@ function FutureWorkspaces(){
     <div className="ps-section-copy">
      <h2 id="public-language-title">Every language belongs in the digital classroom.</h2>
      <p>Daregine WAK brings special alphabet characters, vowel marks and accents into Eleeveon’s document editors.</p>
-     <p className="ps-language-community">Akan (Twi and Fante), Ga, Dangme, Ewe, Hausa, Dagbani, Dagaare, Gonja, Nzema, Kasem and many more — every language community is welcome.</p>
-     <ul className="ps-benefits"><li>WAK-1: dedicated Twi and Ga layout, with high, low and nasal vowel marks.</li><li>WAK-2: wider Ghanaian alphabet, including letters used in Ewe such as ɖ, ƒ, ɣ and ʋ.</li><li>WAK-3: French letters and accents.</li></ul>
+     <p className="ps-language-community">Akan (Fante and Twi), Dagaare, Dagbani, Dangme, Ewe, Ga, Gonja, Hausa, Kasem, Nzema and many more — every language community is welcome.</p>
+     <ul className="ps-benefits"><li>WAK-1: general Ghanaian alphabet, with letters such as ɛ, ɔ, ŋ, ɖ, ƒ, ɣ, ɩ, ʋ and ʒ, plus accent marks.</li><li>WAK-2: tone-focused Ghanaian language layout, with quick access to high, low and nasal vowel marks.</li><li>WAK-3: French letters and accents.</li></ul>
      <p className="ps-quiet">Use your device’s own keyboard for other languages and characters. Dedicated WAK keys vary by layout.</p>
     </div>
     <figure className="ps-language-figure">
@@ -288,7 +288,7 @@ export function PremiumHero({color="#245b9b"}:{color?:string}){
   <div className="ps-hero-copy">
    <p className="ps-product-label"><span aria-hidden="true"/> Eleeveon Schools Cloud</p>
    <h1 id="public-hero-title">Your school.<br/>Your standards.<br/><span>Your signature.</span></h1>
-   <p>One connected system for assessment, finance, documents and school identity — built for the people who run your school.</p>
+   <p>School management and educational document production in one platform. Manage people, assessments and finances, and create professional reports, ID cards, certificates and examination papers.</p>
    <div className="ps-actions"><a className="ps-primary" href="#pricing">Explore Cloud plans <span aria-hidden="true">↗</span></a><a className="ps-secondary" href="#growth">See the value for your school <span aria-hidden="true">↓</span></a></div>
    <div className="ps-hero-proof"><span>Premium school branding</span><span>Focused teacher workspaces</span><span>Offline-capable essentials</span></div>
   </div>

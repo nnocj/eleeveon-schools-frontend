@@ -3,7 +3,7 @@
 import {useLayoutEffect,useRef,useState} from "react";
 import WakKeyboardDock from "../role-portals/documents/WakKeyboardDock";
 import {composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,type WakAccent,type WakEdit,type WakKey} from "../../lib/documents/wak1";
-import {WAK_PROFILES,type WakProfileId,type WakTwiGaMode} from "../../lib/documents/wak-profiles";
+import {WAK_PROFILES,DEFAULT_WAK_PROFILE_ID,type WakProfileId,type WakTwiGaMode} from "../../lib/documents/wak-profiles";
 import {configuredWakPhysicalKey,defaultWakShortcuts} from "../../lib/documents/wak-shortcuts";
 
 const MAX_TEXT=2000;
@@ -13,7 +13,7 @@ const empty=():WakEdit=>({value:"",selection:{start:0,end:0}});
 /** Public practice host for the same actual Daregine keyboard as Documents.
  * No school data, authoring session, network calls or persisted preferences. */
 export default function WakKeyboardShowcase(){
- const [profileId,setProfileId]=useState<WakProfileId>("wak1");
+ const [profileId,setProfileId]=useState<WakProfileId>(DEFAULT_WAK_PROFILE_ID);
  const [toneMode,setToneMode]=useState<WakTwiGaMode>("nasal");
  const [alternate,setAlternate]=useState(false),[symbolsOpen,setSymbols]=useState(false);
  const [caps,setCaps]=useState(false),[shift,setShift]=useState(false),[open,setOpen]=useState(true);

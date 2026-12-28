@@ -25,6 +25,7 @@
  * - keep color printing, while remaining readable in black-and-white
  */
 
+import {loadPrintedTemplateFonts} from "../../../../lib/template-art/fonts";
 import type { ReportPrintMode } from "../engine/report-types";
 
 // ======================================================
@@ -533,6 +534,7 @@ export async function printReportTarget({
     const printed=iframe.contentDocument;
     const custom=Array.from(printed?.querySelectorAll<HTMLElement>('[data-academic-report-page="true"]')||[]);
     if(custom.length){
+      if(printed){await loadPrintedTemplateFonts(printed);await printed.fonts.ready;}
       await Promise.race([Promise.all(custom.flatMap(page=>Array.from(page.querySelectorAll("img")).map(img=>img.decode()))),new Promise((_,reject)=>setTimeout(()=>reject(Error("A report image did not load. Check the school logo or photograph and try again.")),8000))]);
       const clipped=custom.some(page=>Array.from(page.querySelectorAll<HTMLElement>('[data-academic-content="true"]')).some(layer=>layer.scrollHeight>layer.clientHeight+3||layer.scrollWidth>layer.clientWidth+3));
       if(clipped)throw Error("Some custom report content does not fit its design box. Enlarge the layer or table in Setup and try again.");

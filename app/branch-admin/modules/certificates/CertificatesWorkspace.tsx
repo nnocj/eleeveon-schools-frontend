@@ -1,5 +1,6 @@
 "use client";
 
+import {loadPrintedTemplateFonts} from "../../../lib/template-art/fonts";
 import CertificateBasisFilter,{type AppliedCertificateBasis} from "./CertificateBasisFilter";
 import {emptyBasis,type Basis} from "./certificateAssessmentBasis";
 import {certificateHistoryKey,readCertificateHistoryPage,storeCertificateHistoryPage,clearCertificateHistoryPages} from "../../../lib/certificates/certificate-history-cache";
@@ -217,7 +218,7 @@ function CertificateWorkspace({scope,navigate}:{scope:Scope;navigate:(key:string
    for(const el of printRef.current.querySelectorAll<HTMLElement>(".certificate")){
     const clone=doc.importNode(el,true);clone.style.width=d.width+"mm";clone.style.height=d.height+"mm";clone.style.aspectRatio="auto";doc.body.append(clone);
    }
-   await Promise.all(Array.from(doc.images).map(img=>img.decode()));await doc.fonts.ready;
+   await Promise.all(Array.from(doc.images).map(img=>img.decode()));await loadPrintedTemplateFonts(doc);await doc.fonts.ready;
    const clipped=Array.from(doc.querySelectorAll<HTMLElement>('[data-certificate-text="true"]')).some(e=>e.scrollHeight>e.clientHeight+3||e.scrollWidth>e.clientWidth+3);
    if(clipped)throw Error("Text extends outside a certificate design box. Use a shorter statement or adjust the template before reissuing.");
    w.focus();w.print();

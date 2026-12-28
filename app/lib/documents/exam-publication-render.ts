@@ -1,3 +1,5 @@
+import {decorationData} from "../template-art/motifs";
+import {templateFontFamily,loadTemplateFonts} from "../template-art/fonts";
 import {recordBarcode} from "../identity/record-barcode";
 import {code128Bars} from "../identity/code128";
 import {barcodeStyle,validateBarcodeBounds} from "../identity/barcode-design";
@@ -73,6 +75,7 @@ function wrapped(ctx:CanvasRenderingContext2D,text:string,width:number){
 /** Output is a printable raster only for the designed header; question text stays native/editable. */
 export async function renderExamArtwork(design:ExamDesign,source:DocumentExportContent,raw:ExamPublication):Promise<ExamArtwork>{
  const d=validateExamDesign(design,true),p=validateExamPublication(raw),fields=publicationFields(source,p);
+ await loadTemplateFonts(document,d.elements.map(e=>e.font));
  const canvas=document.createElement("canvas"),ratio=1800/d.width;
  canvas.width=1800;canvas.height=Math.round(d.height*ratio);
  const ctx=canvas.getContext("2d");if(!ctx)throw Error("Examination artwork is unavailable.");
@@ -91,7 +94,8 @@ export async function renderExamArtwork(design:ExamDesign,source:DocumentExportC
   const stroke=(e.border??.8)*ratio*25.4/72;
   ctx.strokeStyle=theme(e.borderColor??e.color);
   if(e.border&&e.kind!=="line"&&e.kind!=="table"&&(!e.inputStyle||e.inputStyle==="none")){ctx.lineWidth=stroke;dash(ctx,e.strokeStyle,stroke);if(w>stroke&&h>stroke){frame(stroke/2);ctx.stroke();}if(e.strokeStyle==="double"&&w>stroke*4&&h>stroke*4){ctx.lineWidth=stroke/3;frame(stroke*1.5);ctx.stroke();}ctx.setLineDash([]);}
-  if(e.field==="Document barcode"){
+  if(e.decoration){ctx.drawImage(await loadImage(decorationData(e.decoration,d.width*e.w/100,d.height*e.h/100)),x,y,w,h);}
+  else if(e.field==="Document barcode"){
    const layout=effectivePageLayout(source),geometry=pageDimensions(layout),scale=Math.min(geometry.contentMm/d.width,(d.purpose==="footer"?Math.max(3,layout.bottom-12):geometry.bodyHeightMm-8)/d.height);
    validateBarcodeBounds(e.w*d.width*scale/100,e.h*d.height*scale/100,e);
    const cfg=barcodeStyle(e),rot=cfg.barcodeRotation,vertical=rot===90||rot===270,ww=vertical?h:w,hh=vertical?w:h,pattern=code128Bars(value),barH=cfg.barcodeShowText?.78:.94;
@@ -106,12 +110,12 @@ export async function renderExamArtwork(design:ExamDesign,source:DocumentExportC
     const cx=x+cell.x*w,cy=y+cell.y*h,cellW=cell.w*w,rh=cell.h*h;
     if(rh<4*ratio)throw Error("The examiner table rows are too small. Enlarge the table or choose fewer rows.");
     ctx.strokeStyle=theme(e.borderColor??e.color);ctx.lineWidth=Math.max(1,stroke);dash(ctx,e.strokeStyle,ctx.lineWidth);ctx.strokeRect(cx+ctx.lineWidth/2,cy+ctx.lineWidth/2,cellW-ctx.lineWidth,rh-ctx.lineWidth);ctx.setLineDash([]);
-    ctx.fillStyle=theme(e.color);ctx.textBaseline="middle";ctx.textAlign="center";let size=Math.min(e.size*ratio*25.4/72,rh*.65);ctx.font=(cell.row===0||e.bold?"bold ":"")+size+"px "+(e.font??"Arial");ctx.fillText(cell.value,cx+cellW/2,cy+rh/2,Math.max(1,cellW-5));
+    ctx.fillStyle=theme(e.color);ctx.textBaseline="middle";ctx.textAlign="center";let size=Math.min(e.size*ratio*25.4/72,rh*.65);ctx.font=(cell.row===0||e.bold?"bold ":"")+size+"px "+templateFontFamily(e.font);ctx.fillText(cell.value,cx+cellW/2,cy+rh/2,Math.max(1,cellW-5));
    }
   }
   else if(e.inputStyle&&e.inputStyle!=="none"){
    const label=e.inputLabel||e.field||e.text,actual=e.field==="Centre number"&&p.centreNumber?p.centreNumber:"";
-   const size=Math.min(e.size*ratio*25.4/72,h*.40);ctx.font=(e.bold?"bold ":"")+size+"px "+(e.font??"Arial");ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=theme(e.color);ctx.fillText(label,x+2,y+1,w-4);
+   const size=Math.min(e.size*ratio*25.4/72,h*.40);ctx.font=(e.bold?"bold ":"")+size+"px "+templateFontFamily(e.font);ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=theme(e.color);ctx.fillText(label,x+2,y+1,w-4);
    const start=y+size*1.18,remaining=Math.max(2,h-size*1.18-2);
    if(e.inputStyle==="boxes"){const count=e.digitCount??10,bw=w/count,bh=Math.min(remaining,bw);ctx.lineWidth=Math.max(1,stroke);for(let j=0;j<count;j++){ctx.strokeRect(x+j*bw+ctx.lineWidth/2,start+ctx.lineWidth/2,bw-ctx.lineWidth,bh-ctx.lineWidth);if(actual[j]){ctx.textAlign="center";ctx.fillText(actual[j],x+(j+.5)*bw,start+2,bw-3);}}}
    else{strokeLine(ctx,x,start+remaining*.8,x+w,start+remaining*.8,e.inputStyle==="dots"?"dotted":e.strokeStyle,stroke);if(actual)ctx.fillText(actual,x+2,start,w-4);}
@@ -120,7 +124,7 @@ export async function renderExamArtwork(design:ExamDesign,source:DocumentExportC
   else if(e.kind==="text"&&value){
    ctx.fillStyle=theme(e.color);ctx.textBaseline="top";ctx.textAlign=e.align??"left";
    let size=e.size*ratio*25.4/72,lines:string[]=[];
-   for(let attempt=0;attempt<18;attempt++){ctx.font=(e.italic?"italic ":"")+(e.bold?"bold ":"")+size+"px "+(e.font??"Arial");lines=wrapped(ctx,value,w-4);if(lines.length*size*1.17<=h-2)break;size*=.9;}
+   for(let attempt=0;attempt<18;attempt++){ctx.font=(e.italic?"italic ":"")+(e.bold?"bold ":"")+size+"px "+templateFontFamily(e.font);lines=wrapped(ctx,value,w-4);if(lines.length*size*1.17<=h-2)break;size*=.9;}
    if(size<6*ratio*25.4/72||lines.length*size*1.17>h){
     if(e.field==="Instructions"){overflowInstructions=true;size=Math.max(6,e.size)*ratio*25.4/72;ctx.font=size+"px Arial";lines=wrapped(ctx,"Instructions follow with the questions.",w-4);if(lines.length*size*1.17>h)lines=[];}
     else throw Error("The "+(e.field||"text")+" layer is too small. Shorten its text or enlarge the layer.");

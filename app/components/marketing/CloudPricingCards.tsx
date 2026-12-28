@@ -1,0 +1,139 @@
+"use client";
+
+import {useEffect,useMemo,useState} from "react";
+import {publicCloudCatalogue,publicDisplayName,publicFeatureKeys,publicFeatureLabel} from "../../lib/commercial/publicCloudOffers";
+import {acquisitionDetailsMatch,commercialCheckoutPath,publishedFeaturesMatch,quoteMatches,trialRegistrationPath,type CatalogueEntry,type Option,type Quote,type QuoteRequest,type Acquisition} from "../../lib/commercial/publicCatalogue";
+
+export const formatPrice=(amount:number,currency="GHS")=>{
+ try{return new Intl.NumberFormat("en-GH",{style:"currency",currency,minimumFractionDigits:0,maximumFractionDigits:2}).format(amount);}
+ catch{return `${currency} ${amount.toLocaleString("en-GH",{maximumFractionDigits:2})}`;}
+};
+export function validStudentCount(value:string):number|null {
+ if(!/^\d+$/.test(value))return null;
+ const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=1000000?n:null;
+}
+export function BranchAllowance({maxBranches}:{maxBranches:number|null|undefined}){
+ return <div className="ps-price-allowance"><span>Campuses &amp; branches</span><strong>{maxBranches==null?"No plan branch limit":maxBranches===1?"1 branch":`Up to ${maxBranches.toLocaleString()} branches`}</strong></div>;
+}
+export function StudentAllowance({label="Student allowance",value}:{label?:string;value:string}){
+ return <div className="ps-price-allowance"><span>{label}</span><strong>{value}</strong></div>;
+}
+export function StudentCountField({value,onChange,invalid,label="Student places"}:{value:string;onChange:(value:string)=>void;invalid?:boolean;label?:string}){
+ const n=validStudentCount(value);
+ return <label className="ps-price-field"><span>{label}</span><div className="ps-price-stepper">
+   <button type="button" aria-label="Remove 10 student places" onClick={()=>onChange(String(Math.max(1,(n??10)-10)))}>−</button>
+   <input type="number" inputMode="numeric" min={1} max={1000000} step={1} value={value} aria-label={label} aria-invalid={invalid||undefined} onChange={e=>onChange(e.target.value)}/>
+   <button type="button" aria-label="Add 10 student places" onClick={()=>onChange(String(Math.min(1000000,(n??0)+10)))}>+</button>
+ </div></label>;
+}
+export function PackageFeatures({flags,labels}:{flags?:Record<string,boolean>|null;labels?:string[]}){
+ const included=labels??publicFeatureKeys().filter(k=>flags?.[k]===true).map(k=>publicFeatureLabel(k)!);
+ const unavailable=labels?[]:publicFeatureKeys().filter(k=>flags?.[k]===false).map(k=>publicFeatureLabel(k)!);
+ return <details className="ps-package-details"><summary>Package features</summary>
+  {included.length?<ul>{included.map(feature=><li key={feature} className="ps-feature-yes">{feature}</li>)}</ul>:<p>Confirm included features with support before purchase.</p>}
+  {unavailable.length>0&&<p>Not included: {unavailable.join(", ")}.</p>}
+ </details>;
+}
+
+const termLabel=(o:Pick<Option,"period"|"durationDays">)=>o.period==="termly"?"Termly · 4 months":o.period==="monthly"?"Monthly":o.period==="yearly"?"Yearly":o.period==="custom"?`${o.durationDays} days`:"Trial";
+const pricePeriod=(q:Quote)=>q.acquisition==="trial"?(q.trialDays?`${q.trialDays} day trial`:"Trial access"):q.period==="termly"?"per term (4 months)":q.period==="monthly"?"per month":q.period==="yearly"?"per year":`for ${q.durationDays} days`;
+const optionKey=(o:Option)=>`${o.period}:${o.durationDays??""}`;
+type SavedQuote={name:string;quote:Quote;request:QuoteRequest};
+type QuoteState={key:string;quote?:Quote;error?:string};
+async function json<T>(res:Response):Promise<T>{
+ const data=await res.json();
+ if(!res.ok)throw Error(typeof data?.message==="string"?data.message:"Quotation unavailable.");
+ return data as T;
+}
+
+function ConfiguredCard({plan,acquisition,apiBase,initialStudents,saved,onSave}:{plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void}){
+ const trial=acquisition==="trial";
+ const options=useMemo(()=>plan.options.filter(o=>o.acquisition===acquisition),[plan,acquisition]);
+ const periods=useMemo(()=>Array.from(new Map(options.filter(o=>o.period!=="none").map(o=>[optionKey(o),o])).values()),[options]);
+ const [periodKey,setPeriodKey]=useState(()=>optionKey(options.find(o=>o.period==="termly")??options[0]));
+ const selected=options.filter(o=>optionKey(o)===periodKey);
+ const hasLimited=selected.some(o=>o.capacity.kind==="limited"),hasUnlimited=selected.some(o=>o.capacity.kind==="unlimited");
+ const [mode,setMode]=useState<"limited"|"unlimited">("limited");
+ const capacity=hasLimited&&hasUnlimited?mode:hasLimited?"limited":"unlimited";
+ const initialCount=()=>{
+  if(!trial)return initialStudents;
+  const limited=options.filter(o=>o.capacity.kind==="limited").map(o=>o.capacity as Extract<Option["capacity"],{kind:"limited"}>);
+  if(!limited.length||limited.some(c=>initialStudents>=c.min&&initialStudents<=c.max))return initialStudents;
+  const candidates=limited.flatMap(c=>[c.min,c.max]);
+  return candidates.sort((a,b)=>Math.abs(a-initialStudents)-Math.abs(b-initialStudents))[0];
+ };
+ const [students,setStudents]=useState(()=>String(initialCount()));
+ const n=validStudentCount(students);
+ const matching=selected.find(o=>capacity==="unlimited"?o.capacity.kind==="unlimited":n!==null&&o.capacity.kind==="limited"&&n>=o.capacity.min&&n<=o.capacity.max);
+ const request:QuoteRequest|null=matching?{planId:plan.planId,version:plan.version,acquisition,period:matching.period,...(matching.durationDays===undefined?{}:{durationDays:matching.durationDays}),students:capacity==="unlimited"?null:n}:null;
+ const key=request?JSON.stringify(request):"";
+ const [result,setResult]=useState<QuoteState|null>(null);
+ const [retry,setRetry]=useState(0);
+ // Preserve a student count handed in from a public URL, using an eligible trial capacity by default.
+ useEffect(()=>{setStudents(String(initialCount()));},[initialStudents]);
+ // Server owns the price. One debounced request per valid configuration;
+ // abort stale in-flight work and never show or enable checkout on stale data.
+ useEffect(()=>{
+  if(!key)return;
+  const controller=new AbortController();
+  const r=JSON.parse(key) as QuoteRequest;
+  const timer=window.setTimeout(async()=>{
+   try{
+    const q=await json<Quote>(await fetch(`${apiBase}/billing/commercial/quote`,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",signal:controller.signal,body:JSON.stringify(r)}));
+    if(!quoteMatches(q,r)||!acquisitionDetailsMatch(plan,r,q)||!publishedFeaturesMatch(plan.featureFlags,q.featureFlags)||!Number.isFinite(q.amount)||q.amount<0||typeof q.currency!=="string")throw Error("Quotation does not match the published offer.");
+    if(!controller.signal.aborted)setResult({key,quote:q});
+   }catch(e){if(!controller.signal.aborted)setResult({key,error:e instanceof Error?e.message:"Quotation unavailable."});}
+  },550);
+  return()=>{controller.abort();window.clearTimeout(timer);};
+ },[key,apiBase,plan,retry]);
+ const shown=result?.key===key?result:null;
+ const quote=shown?.quote;
+ const trialPath=quote&&request?trialRegistrationPath(quote,request):null;
+ const checkout=quote?.checkoutEnabled&&request?commercialCheckoutPath(request):null;
+ const title=publicDisplayName(plan.name,trial);
+ const ranges=selected.flatMap(o=>o.capacity.kind==="limited"?[`${o.capacity.min.toLocaleString()}–${o.capacity.max.toLocaleString()}`]:[]);
+ const quotedCount=quote?quote.students:request?.students;
+ const allowance=quotedCount===null?"Unlimited students":quotedCount!==undefined?`${quotedCount.toLocaleString()} student places`:"Select valid capacity";
+ return <article className="ps-plan-panel ps-price-card" aria-label={title}>
+  <div className="ps-price-card-head"><h3>{title}</h3><span>{trial?"Free trial":"Cloud subscription"}</span></div>
+  <div className="ps-price-fields">
+   {!trial&&<label className="ps-price-field"><span>Billing period</span><select value={periodKey} onChange={e=>{setResult(null);setPeriodKey(e.target.value);setMode("limited");}}>{periods.map(o=><option key={optionKey(o)} value={optionKey(o)}>{termLabel(o)}</option>)}</select></label>}
+   {hasLimited&&hasUnlimited&&<label className="ps-price-field"><span>Capacity type</span><select value={mode} onChange={e=>{setResult(null);setMode(e.target.value as typeof mode);}}><option value="limited">Choose student places</option><option value="unlimited">Unlimited students</option></select></label>}
+   {capacity==="limited"?<StudentCountField value={students} onChange={value=>{if(validStudentCount(value)!==n)setResult(null);setStudents(value);}} invalid={!matching}/>:<div className="ps-price-unlimited">Unlimited student places</div>}
+  </div>
+  <div className="ps-price-total" aria-live="polite">
+   <strong>{quote?formatPrice(quote.amount,quote.currency):!request?"—":shown?.error?"Unavailable":"Calculating…"}</strong>
+   <span>{quote?pricePeriod(quote):!request?"Choose a valid student allowance":shown?.error?"Could not confirm the quote":"Confirming published price"}</span>
+  </div>
+  {!request&&<p className="ps-price-note" role="status">{n===null?"Enter a whole number from 1 to 1,000,000.":`Available student places: ${ranges.join(", ")||"None for this period"}.`}</p>}
+  {shown?.error&&<button className="ps-price-text-button" type="button" onClick={()=>{setResult(null);setRetry(v=>v+1);}}>Retry quotation</button>}
+  <div className="ps-price-allowances"><StudentAllowance value={allowance}/><BranchAllowance maxBranches={plan.maxBranches}/></div>
+  <PackageFeatures flags={quote?.featureFlags??plan.featureFlags}/>
+  {quote&&request&&!quote.wholeGhs&&<p className="ps-price-note">This price is not supported by the current payment system.</p>}
+  <div className="ps-price-card-actions">
+   {trialPath?<a className="ps-primary" href={trialPath}>Start free trial <span aria-hidden="true">↗</span></a>:checkout?<a className="ps-primary" href={checkout}>Choose plan <span aria-hidden="true">↗</span></a>:<button className="ps-primary" type="button" disabled>{quote?trial?"Trial registration unavailable":quote.period==="custom"?"Quotation only":"Checkout unavailable":"Choose plan"}</button>}
+   {quote&&request&&<button className="ps-price-text-button" type="button" disabled={saved.length>=3||saved.some(s=>JSON.stringify(s.request)===key)} onClick={()=>onSave({name:title,quote,request})}>Save to compare</button>}
+  </div>
+ </article>;
+}
+
+export default function CloudPricingCards({apiBase,initialStudents}:{apiBase:string;initialStudents:number}){
+ const [plans,setPlans]=useState<CatalogueEntry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[reload,setReload]=useState(0),[saved,setSaved]=useState<SavedQuote[]>([]);
+ useEffect(()=>{
+  const abort=new AbortController();setLoading(true);setError(false);setPlans([]);setSaved([]);
+  fetch(`${apiBase}/billing/commercial/catalogue`,{cache:"no-store",credentials:"omit",signal:abort.signal}).then(r=>json<{plans:CatalogueEntry[]}>(r)).then(data=>{
+   if(abort.signal.aborted)return;
+   if(!Array.isArray(data.plans))throw Error("Invalid catalogue.");
+   setPlans(publicCloudCatalogue(data.plans));
+  }).catch(()=>{if(!abort.signal.aborted)setError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+  return()=>abort.abort();
+ },[apiBase,reload]);
+ if(loading)return <p className="ps-price-note" role="status">Loading Cloud plans…</p>;
+ if(error)return <div className="ps-plan-panel" role="alert"><p>Cloud configurations could not be loaded.</p><button type="button" className="ps-price-text-button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>;
+ if(!plans.length)return null;
+ const entries=plans.flatMap(plan=>Array.from(new Set(plan.options.map(o=>o.acquisition))).map(acquisition=>({plan,acquisition}))).sort((a,b)=>Number(a.acquisition==="trial")-Number(b.acquisition==="trial"));
+ return <>
+  <div className="ps-pricing-grid" aria-label="Configured Cloud packages">{entries.map(({plan,acquisition})=><ConfiguredCard key={`${plan.planId}:${plan.version}:${acquisition}`} plan={plan} acquisition={acquisition} apiBase={apiBase} initialStudents={initialStudents} saved={saved} onSave={item=>setSaved(s=>s.length>=3||s.some(q=>JSON.stringify(q.request)===JSON.stringify(item.request))?s:[...s,item])}/>)}</div>
+  {saved.length>0&&<section className="ps-price-comparison" aria-label="Saved quotations"><div className="ps-price-card-head"><h3>Compare quotations</h3><button type="button" className="ps-price-text-button" onClick={()=>setSaved([])}>Clear all</button></div><div className="ps-pricing-grid">{saved.map(s=><article className="ps-plan-panel" key={JSON.stringify(s.request)}><h4>{s.name}</h4><strong className="ps-price-comparison-amount">{formatPrice(s.quote.amount,s.quote.currency)}</strong><p>{s.quote.students===null?"Unlimited students":`${s.quote.students.toLocaleString()} student places`} · {pricePeriod(s.quote)}</p><button className="ps-price-text-button" onClick={()=>setSaved(v=>v.filter(x=>x!==s))}>Remove</button></article>)}</div><p className="ps-price-note">Compare equivalent student capacities and billing periods. Reopen a card for a current quotation.</p></section>}
+ </>;
+}

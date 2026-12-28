@@ -405,3 +405,110 @@
 .ps-audit-demo .fa-details summary{color:var(--ps-ink)}
 .ps-audit-demo .fa-totals article{min-width:0}
 @media(max-width:700px){.ps-audit-demo.fa-workspace{padding:8px}.ps-audit-demo .fa-records td small{margin-left:0}.ps-audit-demo .fa-records td:before{min-width:0;display:block}.ps-audit-demo .fa-records td[data-label="Details"]:before{display:none}}
+
+/* Compact public website refinement. All protected document preview and
+   interactive demo rules above remain unchanged. */
+.ps-site .ps-section {padding-block:clamp(38px,5.2vw,66px)}
+.ps-site .ps-section-intro {margin-bottom:25px}
+.ps-site .ps-section-copy>p,.ps-site .ps-section-intro>p {margin-top:12px;font-size:16px;line-height:1.6}
+.ps-site .ps-benefits {margin-block:17px;gap:9px}
+.ps-site .ps-benefits li {line-height:1.5}
+.ps-site .ps-school-value-list li {padding-block:11px}
+.ps-site .ps-school-value-list li::before {top:11px}
+.ps-site .ps-school-value-card h3 {padding-bottom:11px}
+.ps-site .ps-document-types {margin-top:18px;margin-bottom:18px}
+.ps-site .ps-language-principle {margin:0}
+.ps-site .ps-hero {padding-block:clamp(32px,5vw,65px)}
+.ps-site .ps-nav {gap:clamp(11px,1.8vw,24px)}
+.ps-site .ps-section [id="school-value"],.ps-site .ps-section [id="institution"] {scroll-margin-top:70px}
+
+/* Four real staff portals; compact, readable on every screen. */
+.ps-role-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:18px}
+.ps-role-list>div {display:grid;gap:4px;padding:13px;border:1px solid var(--ps-line);border-radius:9px;background:var(--ps-surface)}
+.ps-role-list strong {color:var(--ps-ink);font-size:14px}
+.ps-role-list span {color:var(--ps-muted);font-size:13px;line-height:1.45}
+.ps-workspace-features,.ps-portal-tags {display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.ps-workspace-features>span,.ps-portal-tags>span {padding:5px 10px;border:1px solid var(--ps-line);border-radius:999px;font-size:12px;font-weight:650;color:var(--ps-ink);background:var(--ps-surface)}
+
+/* Actual Hub support is visible; answers remain collapsed until requested. */
+.ps-support-hub {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:18px;padding:20px;border:1px solid var(--ps-line);border-radius:13px;background:var(--ps-stage);margin-bottom:19px}
+.ps-support-hub h3 {font-size:16px;color:var(--ps-ink);font-weight:720;margin:0 0 7px}
+.ps-support-hub p {color:var(--ps-muted);font-size:14px;line-height:1.5;margin:0}
+.ps-faq {display:grid;gap:8px}
+.ps-faq-item,.ps-disclosure {border:1px solid var(--ps-line);border-radius:9px;background:var(--ps-surface)}
+.ps-faq-item>summary,.ps-disclosure>summary,.ps-package-details>summary {display:flex;align-items:center;justify-content:space-between;gap:16px;list-style:none;cursor:pointer;font-weight:680;color:var(--ps-ink);font-size:14px;line-height:1.4;padding:13px 15px}
+.ps-faq-item>summary::-webkit-details-marker,.ps-disclosure>summary::-webkit-details-marker,.ps-package-details>summary::-webkit-details-marker {display:none}
+.ps-faq-item>summary::after,.ps-disclosure>summary::after,.ps-package-details>summary::after {content:"+";font-size:19px;line-height:1;color:var(--ps-brand);flex:none}
+.ps-faq-item[open]>summary::after,.ps-disclosure[open]>summary::after,.ps-package-details[open]>summary::after {content:"−"}
+.ps-faq-item>p,.ps-disclosure>p {margin:0;padding:0 15px 15px;font-size:14px;line-height:1.65;color:var(--ps-muted);max-width:1000px}
+.ps-disclosure {margin-top:14px}
+
+/* Each price card contains its own quantity, published billing period, price
+   and capacity. Checkout remains gated by the existing commercial quote. */
+.ps-pricing-inclusion {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.ps-pricing-inclusion>div {background:var(--ps-stage);border:1px solid var(--ps-line);border-radius:12px;padding:17px;min-width:0}
+.ps-pricing-inclusion strong {font-size:16px;font-weight:720;color:var(--ps-ink)}
+.ps-pricing-inclusion p {margin:8px 0 0;line-height:1.55;color:var(--ps-muted);font-size:13px}
+.ps-pricing-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:stretch;gap:15px;margin-top:15px}
+.ps-price-card {display:flex;flex-direction:column;min-width:0;gap:15px;padding:20px}
+.ps-price-card-head {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.ps-price-card-head h3 {font-size:21px;line-height:1.25;letter-spacing:-.025em;font-weight:700;margin:0}
+.ps-price-card-head>span {color:var(--ps-brand);font-size:12px;font-weight:680}
+.ps-price-fields {display:grid;gap:10px}
+.ps-price-field {display:grid;gap:6px;min-width:0;font-size:13px;font-weight:650;color:var(--ps-ink)}
+.ps-price-field select,.ps-price-unlimited,.ps-price-stepper {border:1px solid var(--ps-line);border-radius:8px;background:var(--ps-bg);color:var(--ps-ink);min-height:42px;min-width:0}
+.ps-price-field select {width:100%;font:inherit;padding:9px 11px}
+.ps-price-unlimited {display:flex;align-items:center;font-size:14px;padding:9px 11px}
+.ps-price-stepper {display:grid;grid-template-columns:42px minmax(0,1fr) 42px;align-items:stretch}
+.ps-price-stepper input {width:100%;min-width:0;border:0;border-inline:1px solid var(--ps-line);font:inherit;font-size:16px;text-align:center;background:var(--ps-surface);color:var(--ps-ink);padding:8px;appearance:textfield}
+.ps-price-stepper input::-webkit-inner-spin-button,.ps-price-stepper input::-webkit-outer-spin-button {appearance:none;margin:0}
+.ps-price-stepper button {font-size:21px;background:transparent;border:0;color:var(--ps-brand);cursor:pointer}
+.ps-price-stepper button:hover {background:var(--ps-stage)}
+.ps-price-total {display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:80px;padding:13px 14px;background:var(--ps-stage);border:1px solid var(--ps-line);border-radius:9px}
+.ps-price-total strong {color:var(--ps-ink);font-size:clamp(23px,3vw,35px);line-height:1.15;letter-spacing:-.04em;font-weight:750;overflow-wrap:anywhere}
+.ps-price-total span {font-size:12px;color:var(--ps-muted);line-height:1.4}
+.ps-price-allowances {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ps-price-allowance {display:flex;flex-direction:column;gap:4px;min-width:0;background:var(--ps-bg);border:1px solid var(--ps-line);border-radius:8px;padding:10px}
+.ps-price-allowance span {font-size:11px;color:var(--ps-muted)}
+.ps-price-allowance strong {font-size:13px;color:var(--ps-ink);line-height:1.4;overflow-wrap:anywhere}
+.ps-package-details {border-top:1px solid var(--ps-line);margin-top:0}
+.ps-package-details>summary {padding:12px 0}
+.ps-package-details ul {list-style:none;padding:0;margin:0;display:grid;gap:5px;font-size:13px;line-height:1.45}
+.ps-package-details li::before {content:"✓";color:var(--ps-brand);margin-right:8px}
+.ps-package-details p {font-size:12px;margin:7px 0}
+.ps-price-card-actions {display:grid;gap:7px;margin-top:auto}
+.ps-price-card-actions .ps-primary {display:flex;justify-content:space-between;align-items:center;width:100%;min-height:43px}
+.ps-price-card-actions .ps-primary:disabled {opacity:.48;cursor:not-allowed;transform:none}
+.ps-price-text-button {color:var(--ps-brand);font-size:13px;font-weight:650;text-decoration:underline;text-underline-offset:3px;background:transparent;border:0;cursor:pointer;padding:6px 0;text-align:left}
+.ps-price-card-actions .ps-price-text-button {text-align:center}
+.ps-price-text-button:disabled {opacity:.5;cursor:not-allowed}
+.ps-price-note {color:var(--ps-muted);font-size:12px;line-height:1.55;margin:0}
+.ps-pricing-disclaimer {margin-top:17px}
+.ps-pricing-disclaimer a {color:var(--ps-brand);text-decoration:underline}
+.ps-price-comparison {margin-top:20px}
+.ps-price-comparison-amount {font-size:23px;display:block;margin:9px 0}
+.ps-price-comparison .ps-plan-panel p {font-size:13px}
+@media(min-width:1000px) {
+ .ps-site .ps-school-value-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ps-pricing-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ps-pricing-grid:has(>article:only-child) {grid-template-columns:minmax(0,470px)}
+ .ps-pricing-grid:has(>article:nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ps-faq {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+}
+@media(max-width:740px) {
+ .ps-support-hub,.ps-pricing-inclusion {grid-template-columns:minmax(0,1fr);gap:12px}
+ .ps-support-hub .ps-secondary {justify-self:start}
+ .ps-site .ps-section-intro {margin-bottom:19px}
+ .ps-price-card {padding:17px}
+}
+@media(max-width:390px) {
+ .ps-role-list {grid-template-columns:minmax(0,1fr)}
+ .ps-price-allowance {padding:9px}
+}
+
+/* Keep footer and support actions wrapped independently of utility styles. */
+.ps-footer nav {display:flex;flex-wrap:wrap;min-width:0;gap:12px 18px}
+.ps-footer>.ps-wrap {display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ps-support-actions {display:grid;gap:9px;justify-items:start}
+.ps-support-contact {font-size:12px;color:var(--ps-brand);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:767px){.ps-footer>.ps-wrap{flex-direction:column;align-items:flex-start}.ps-footer nav{width:100%}}

@@ -1,3 +1,4 @@
+import { preparePulledImages } from "../media/offlineImageCache";
 /**
  * app/lib/sync/workspaceBootstrap.ts
  * --------------------------------------------------------------------------
@@ -867,6 +868,9 @@ async function applyBatch(
     }
   });
 
+  if (changedTables.has("mediaAssets")) preparePulledImages(accountId,batch.flatMap(item=>
+    item.kind==="record" && item.value.tableName==="mediaAssets" && !item.value.isDeleted
+      ? [String(item.value.localId || item.value.payload?.id || "")] : []));
   return { applied, cacheApplied, quarantined, changedTables };
 }
 

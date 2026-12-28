@@ -1,3 +1,4 @@
+import { preparePulledImages } from "../media/offlineImageCache";
 /**
  * app/lib/sync/pullSync.ts
  * --------------------------------------------------------------------------
@@ -879,6 +880,9 @@ export async function pullSync(options: PullSyncOptions = {}): Promise<PullSyncR
         workingCursor = nextCursor;
         useLegacySince = false;
       }
+      if (changedTables.has("mediaAssets")) preparePulledImages(accountId,(response.records || [])
+        .filter(r=>r.tableName==="mediaAssets" && !r.isDeleted)
+        .map(r=>String(r.localId || r.payload?.id || "")));
       if (changedTables.size) {
         publishSyncPullCompleted({ accountId, changedTables: [...changedTables] });
       }

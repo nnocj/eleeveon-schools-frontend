@@ -18,9 +18,12 @@
  */
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 
 import { useAccount } from "../context/account-context";
 import { useActiveBranch } from "../context/active-branch-context";
+import { useActiveMembership } from "../context/active-membership-context";
+import { prepareExistingWorkspaceImages } from "../lib/media/offlineImageCache";
 import { useSyncBootstrap } from "../context/sync-bootstrap-context";
 import { useDatabase } from "../context/database-context";
 import { subscribeToRealtimeEvents } from "../lib/realtime/realtimeClient";
@@ -57,6 +60,8 @@ const PLATFORM_CACHE_EVENT_TYPES =
 
 export default function SyncBootstrap() {
   const database = useDatabase();
+  const pathname=usePathname();
+  const {activeMembership}=useActiveMembership();
 
   const {
     authenticated,
@@ -99,6 +104,16 @@ export default function SyncBootstrap() {
 
   const lastHandledFinishedAtRef =
     useRef(0);
+
+  // One local scan when an authenticated workspace is entered, and another
+  // after a genuine reconnect. This does not request sync or poll the server.
+  useEffect(()=>{
+    if (!database.ready || !authenticated || !accountId || !activeMembership?.id || !pathname || ["/","/login","/select-role","/launch"].includes(pathname)) return;
+    void prepareExistingWorkspaceImages().catch(()=>undefined);
+    const reconnect=()=>{void prepareExistingWorkspaceImages(true).catch(()=>undefined);};
+    window.addEventListener("online",reconnect);
+    return ()=>window.removeEventListener("online",reconnect);
+  },[database.ready,authenticated,accountId,activeMembership?.id,pathname]);
 
 
   useEffect(() => {

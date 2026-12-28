@@ -1,7 +1,8 @@
 /** Canonical permanent-ID media ownership and URL resolution. */
 import { db } from "../db";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
-import { isProfilePhoto, photoPreview } from "./profilePhotoSync";
+import { photoPreview } from "./profilePhotoSync";
+import { isRasterImage, offlineImageDataUrl, ensureOfflineImage } from "./offlineImageCache";
 
 /**
  * Shared Portal Highlight media ownership contract.
@@ -372,50 +373,18 @@ function normalizeMediaRemoteUrl(
 }
 
 
-// Never use a different asset's numeric local pointer. Other devices may
-// have the same auto-increment value, but their account + asset ID must match.
-async function devicePhoto(asset: any): Promise<string> {
-  if (!asset.id || !asset.accountId || !asset.ownerId) return "";
-  const preview = photoPreview(asset.previewDataUrl);
-  if (preview) return preview;
-  const matches = (b: any) => Boolean(b && !b.isDeleted && b.active !== false
-    && b.accountId === asset.accountId && b.assetId === asset.id
-    && (!b.schoolId || !asset.schoolId || b.schoolId === asset.schoolId)
-    && (!b.branchId || !asset.branchId || b.branchId === asset.branchId));
-  let row: any = null;
-  if (Number.isSafeInteger(asset.localBlobId) && asset.localBlobId > 0) {
-    row = await db.mediaBlobs.get(asset.localBlobId).catch(() => null);
-  }
-  if (!matches(row)) {
-    row = await db.mediaBlobs.where("assetId").equals(asset.id)
-      .filter(matches).first().catch(() => null);
-  }
-  if (!matches(row)) return "";
-  const file = row.blob instanceof Blob ? row.blob : row.arrayBuffer
-    ? new Blob([row.arrayBuffer],{ type: row.mimeType || asset.mimeType || "image/webp" }) : null;
-  if (!file || !file.size || !/^image\/(?:png|jpeg|webp|gif|avif)$/i.test(file.type)) return "";
-  // The existing card views share previews. A stable data URL avoids revoking
-  // a blob URL in one view while another is still displaying it.
-  return new Promise<string>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(photoPreview(reader.result));
-    reader.onabort = reader.onerror = () => resolve("");
-    reader.readAsDataURL(file);
-  });
-}
-
 // Share only concurrent reads of the same device photo. Drop the reference
-// when conversion ends. Never prefetch or retain more private image copies.
+// when conversion ends; the actual file is retained only in the scoped local store.
 const resolvingPhotos = new Map<string, Promise<string>>();
 async function readDevicePhoto(asset: any): Promise<string> {
-  if (asset.previewDataUrl) return devicePhoto(asset);
+  if (asset.previewDataUrl) return offlineImageDataUrl(asset);
   const generation = getSessionGeneration();
   const key = JSON.stringify([generation, asset.accountId, asset.schoolId, asset.branchId,
     asset.ownerTable, asset.ownerId, asset.id, asset.localBlobId, asset.version, asset.updatedAt,
     asset.publicUrl, asset.remoteUrl]);
   let reading = resolvingPhotos.get(key);
   if (!reading) {
-    reading = devicePhoto(asset).finally(() => resolvingPhotos.delete(key));
+    reading = offlineImageDataUrl(asset).finally(() => resolvingPhotos.delete(key));
     resolvingPhotos.set(key, reading);
   }
   return reading;
@@ -434,11 +403,19 @@ export async function resolveMediaAssetUrl(asset: any): Promise<string> {
       asset.downloadUrl
   );
 
-  if (isProfilePhoto(asset) || (["schools", "branches", "schoolBranchSettings"].includes(asset.ownerTable) && asset.fieldKey === "logo")) {
+  if (isRasterImage(asset)) {
     const generation = getSessionGeneration();
     const local = await readDevicePhoto(asset).catch(() => "");
     if (!isSessionGenerationCurrent(generation) || asset.isDeleted || asset.active === false) return "";
-    return local || remote || photoPreview(asset.thumbnailDataUrl);
+    if (local) return local;
+    // A missing file does not block the existing list/report render. The
+    // shared queue persists it, and the next resolution uses the local copy.
+    if (remote && typeof navigator !== "undefined" && navigator.onLine) {
+      void ensureOfflineImage(asset,true).catch(()=>undefined);
+    }
+    return (typeof navigator !== "undefined" && !navigator.onLine)
+      ? photoPreview(asset.thumbnailDataUrl)
+      : remote || photoPreview(asset.thumbnailDataUrl);
   }
 
   if (remote) {
@@ -467,15 +444,17 @@ export async function resolveMediaAssetUrl(asset: any): Promise<string> {
     }
   }
 
-  if (!blobRow && asset.id) {
+  const matchesBlob = (b: any) => b && b.accountId === asset.accountId && b.assetId === asset.id &&
+    !b.isDeleted && b.active !== false;
+  if (!matchesBlob(blobRow) && asset.id) {
     blobRow = await db.mediaBlobs
       .where("assetId")
       .equals(String(asset.id))
-      .first()
+      .filter(matchesBlob).first()
       .catch(() => undefined);
   }
 
-  if (!blobRow || blobRow.isDeleted || blobRow.active === false) {
+  if (!matchesBlob(blobRow)) {
     return "";
   }
 

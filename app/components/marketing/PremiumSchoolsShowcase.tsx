@@ -86,23 +86,20 @@ function SampleExamination(){
  return <div className="ps-exam-demo"><div className="ps-protected-document ps-exam-sheet" onContextMenu={e=>e.preventDefault()} onDragStart={e=>e.preventDefault()}><img src={"/marketing/protected-previews/exam-"+kind+".webp?v="+(kind.endsWith("_barcode")?"14.1":"13b")} alt={examShowcase[i][1]+" — actual Eleeveon document example"} draggable={false} loading="lazy" width={620} height={877}/></div><div className="ps-report-navigation"><button type="button" aria-label="Previous format" onClick={()=>setKind(examShowcase[(i+examShowcase.length-1)%examShowcase.length][0])}>‹</button><select aria-label="Choose examination format" value={kind} onChange={e=>setKind(e.target.value)}>{examShowcase.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select><button type="button" aria-label="Next format" onClick={()=>setKind(examShowcase[(i+1)%examShowcase.length][0])}>›</button></div></div>;
 }
 const schoolValueGroups = [
- {title:"Save money",items:[
-  ["ID cards and certificates","Design once; personalise and issue in batches."],
-  ["Examination papers and reports","Reuse branded layouts instead of paying for repeated typesetting."],
-  ["Teaching resources","Reuse question banks, lesson notes and materials."],
-  ["Staff time","Reduce repeated data entry and manual formatting."],
+ {title:"Earn more",items:[
+  ["Student ID cards","Issue branded cards in batches, set validity periods, renew expired cards and issue replacements when needed."],
+  ["Mock examinations","Prepare your own mock papers, objective answer sheets and marking schemes for school-led revision programmes."],
+  ["Certificates and awards","Issue graduation, achievement and participation certificates in batches, with verifiable credentials."],
  ]},
- {title:"Protect revenue",items:[
-  ["Outstanding fees","Follow up using term notices and student balances."],
-  ["Payment evidence","Keep receipts, payments and invoices connected."],
-  ["Accountability","Review discrepancies, changes and pending device revisions."],
-  ["Continuity","Keep supported work moving during internet interruptions."],
+ {title:"Spend less",items:[
+  ["Design and typesetting","Use ready-made templates or your own designs for cards, reports, certificates and examination papers."],
+  ["Printing preparation","Automatically fill names, photos, results and school branding instead of preparing each document separately."],
+  ["Staff time","Reuse question banks, lesson notes and examination layouts; reduce repeated data entry and manual formatting."],
  ]},
- {title:"Create growth opportunities",items:[
-  ["Admissions and retention","Build family confidence with consistent, branded records."],
-  ["Credential services","Simplify replacement IDs and certificate reissues."],
-  ["Revision programmes","Develop reusable mocks, worksheets and teaching resources."],
-  ["Additional campuses","Carry your standards and processes across branches."],
+ {title:"Protect revenue and trust",items:[
+  ["Fees and balances","Track outstanding fees, issue term notices and reconcile payments, receipts and balances."],
+  ["QR and barcode verification","Check issued credentials and their validity through Eleeveon, using supported verification codes."],
+  ["Accountability and continuity","Review who changed records, keep supported work available offline and manage multiple branches under one school account."],
  ]},
 ] as const;
 
@@ -110,8 +107,18 @@ function GrowthStory(){
  return <section className="ps-section ps-school-value" id="growth" aria-labelledby="public-school-value-title">
   <div className="ps-wrap">
    <div className="ps-school-value-heading" id="institution">
-    <h2 id="public-school-value-title">Save money. Protect revenue.<br/><span>Grow your school.</span></h2>
-    <p>Build an institution families can trust, with connected records, professional documents and consistent ways of working — not scattered files or individual memory.</p>
+    <h2 id="public-school-value-title">Earn more. Spend less.<br/><span>Grow your school.</span></h2>
+    <p>Turn work your school already does into opportunities to recover costs, generate income and deliver a more professional service to families.</p>
+   </div>
+   <div className="ps-school-value-examples" aria-label="Illustrative income opportunities">
+    <article className="ps-school-value-example">
+     <span>Student ID cards</span><strong>GH₵6,000</strong>
+     <p>300 cards at GH₵50 each, with a GH₵30 printing cost per card.</p><small>Illustrative gross profit per issuance</small>
+    </article>
+    <article className="ps-school-value-example">
+     <span>School-led mocks</span><strong>GH₵400</strong>
+     <p>40 candidates at an illustrative GH₵10 margin per candidate.</p><small>Illustrative gross profit per term</small>
+    </article>
    </div>
    <div className="ps-school-value-grid" id="school-value">
     {schoolValueGroups.map(group=><article key={group.title} className="ps-school-value-card">
@@ -119,7 +126,7 @@ function GrowthStory(){
      <ul className="ps-school-value-list">{group.items.map(([title,description])=><li key={title}><strong>{title}</strong><span>{description}</span></li>)}</ul>
     </article>)}
    </div>
-   <p className="ps-school-value-note">Savings and revenue opportunities depend on each school’s costs, collection practices and adoption. Printing and materials are separate.</p>
+   <p className="ps-school-value-note">Examples are illustrative, not guaranteed earnings or recommended charges. Actual margins depend on participation, affordable pricing and all related costs. Printing, materials and other costs are separate from the Eleeveon subscription.</p>
   </div>
  </section>;
 }

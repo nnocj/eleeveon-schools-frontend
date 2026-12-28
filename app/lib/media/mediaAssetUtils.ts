@@ -48,7 +48,7 @@
 import { db } from "../db";
 import { isProfilePhoto, samePhotoOwner } from "./profilePhotoSync";
 import { createLocal, updateLocal } from "../sync/syncUtils";
-import { getDeviceId } from "../sync/syncConfig";
+import { getAccountId, getDeviceId } from "../sync/syncConfig";
 import {
   buildMediaIdentityKey,
   findExactOwnerFieldMediaAsset,
@@ -1097,7 +1097,7 @@ export async function getMediaBlob(
         await tableSafe("mediaBlobs")
           ?.get?.(localBlobId);
 
-      if (blobByAssetPointer) {
+      if (blobByAssetPointer && blobByAssetPointer.accountId === asset.accountId && blobByAssetPointer.assetId === asset.id && !blobByAssetPointer.isDeleted && blobByAssetPointer.active !== false) {
         return blobByAssetPointer;
       }
     }
@@ -1141,6 +1141,8 @@ export async function getMediaObjectUrl(assetId?: string | null) {
   if (!id) return "";
 
   const asset = await getMediaAsset(id);
+  const accountId = getAccountId();
+  if (asset && accountId && asset.accountId !== accountId) return "";
 
   /*
    * A synchronized settings row can arrive before its mediaAssets cache row,
@@ -1156,6 +1158,8 @@ export async function getMediaObjectUrl(assetId?: string | null) {
         blobRow = await blobTable
           .where("assetId")
           .equals(id)
+          .filter((row: any)=>!!accountId && row.accountId===accountId &&
+            !row.imageCacheSource && !row.isDeleted && row.active!==false)
           .first();
       } catch {
         const rows = await blobTable.toArray();
@@ -1163,7 +1167,8 @@ export async function getMediaObjectUrl(assetId?: string | null) {
           rows.find(
             (row: any) =>
               cleanString(row?.assetId) === id &&
-              !row?.isDeleted &&
+              !!accountId && row.accountId === accountId &&
+              !row.imageCacheSource && !row?.isDeleted &&
               row?.active !== false,
           ) || null;
       }
@@ -1189,35 +1194,11 @@ export async function getMediaObjectUrl(assetId?: string | null) {
     return "";
   }
 
-  if (isProfilePhoto(asset)) return resolveMediaAssetUrl(asset);
+  if (isInlinePreviewSafe(asset)) return resolveMediaAssetUrl(asset);
   if (asset?.publicUrl) return asset.publicUrl;
   if (asset?.remoteUrl) return asset.remoteUrl;
 
-  // Strong anti-bleed rule:
-  // For images, prefer stable inline data URLs over object URLs. This prevents
-  // browser blob URL revocation/reuse from making one newly uploaded image
-  // appear in other students/classes/teachers until cache is cleared.
-  if (isInlinePreviewSafe(asset)) {
-    if (asset.previewDataUrl) return asset.previewDataUrl;
-    if (asset.thumbnailDataUrl) return asset.thumbnailDataUrl;
-  }
-
   const blobRow = await getMediaBlob(id);
-
-  if (isInlinePreviewSafe(asset)) {
-    const dataUrl = await blobRowToDataUrl(blobRow, asset?.mimeType);
-    if (dataUrl) {
-      // Persist the stable preview for future renders. This is best-effort;
-      // displaying the correct image must not depend on the update succeeding.
-      try {
-        await rawUpdateMediaAssetLocalOnly(id, { previewDataUrl: dataUrl });
-      } catch {
-        // ignore preview cache write failures
-      }
-      return dataUrl;
-    }
-  }
-
   const cacheKey = mediaCacheKey(asset, blobRow);
   const cached = objectUrlCache.get(id);
   if (cached && cached.cacheKey === cacheKey) return cached.url;

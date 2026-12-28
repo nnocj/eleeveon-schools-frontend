@@ -29,6 +29,8 @@ import { trustedOfflineGrantKeys } from "../lib/auth/trustedOfflineGrantKeys";
 import { isWorkspaceIdentityLocallyAvailable } from "../lib/sync/workspaceBootstrap";
 import { getPortalPathByRole, type UserMembership } from "../lib/auth/roleRedirect";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../lib/auth/sessionGeneration";
+import { readOfflineImageAvailability } from "../lib/media/offlineImageCache";
+import { useDataRevision } from "../hooks/useDataRevision";
 
 function formatTime(
   value?: number | null,
@@ -71,6 +73,21 @@ function StatusRow({
       </strong>
     </div>
   );
+}
+
+function OfflineImageStatus() {
+  const {accountId}=useAccount();
+  const {activeMembership}=useActiveMembership();
+  const revision=useDataRevision({accountId,tables:["mediaAssets","mediaBlobs"]});
+  const [availability,setAvailability]=useState<{stored:number;total:number}|undefined>();
+  useEffect(()=>{
+    let alive=true;
+    void readOfflineImageAvailability().then(value=>{if(alive)setAvailability(value);}).catch(()=>{if(alive)setAvailability(undefined);});
+    return ()=>{alive=false;};
+  },[accountId,activeMembership?.id,revision]);
+  if(!availability?.total) return null;
+  return <StatusRow label="Offline images on device" value={availability.stored+" / "+availability.total+" stored"}
+    tone={availability.stored===availability.total?"good":"warning"}/>;
 }
 
 function OfflineReopenStatus() {
@@ -329,6 +346,7 @@ export default function SyncStatusSheet() {
 
         <section className="system-status-grid">
           <OfflineReopenStatus />
+          <OfflineImageStatus />
           <StatusRow
             label="Connection"
             value={

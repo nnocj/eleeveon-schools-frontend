@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { useDataRevision } from "./useDataRevision";
 import { staffDisplayImage } from "../lib/independent/staffRecoveryImages";
 import { resolveOwnerMediaUrl } from "../lib/media/mediaAssetUtils";
 
@@ -38,6 +39,13 @@ export function useEntityMediaUrls<T extends Record<string, any>>(input: {
 }) {
   const { accountId, ownerTable, rows, fields } = input;
   const [urls, setUrls] = useState<EntityMediaUrls>({});
+  const [connection,setConnection] = useState(0);
+  const mediaRevision=useDataRevision({accountId,tables:["mediaAssets","mediaBlobs"]});
+  useEffect(()=>{
+    const update=()=>setConnection(n=>n+1);
+    window.addEventListener("online",update);window.addEventListener("offline",update);
+    return ()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update);};
+  },[]);
 
   const fieldSignature = fields
     .map((field) =>
@@ -118,7 +126,7 @@ export function useEntityMediaUrls<T extends Record<string, any>>(input: {
     return () => {
       cancelled = true;
     };
-  }, [accountId, ownerTable, rowSignature, stableFields, rows]);
+  }, [accountId, ownerTable, rowSignature, stableFields, rows, mediaRevision, connection]);
 
   return urls;
 }

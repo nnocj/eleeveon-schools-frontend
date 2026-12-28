@@ -1,0 +1,149 @@
+(async () => {
+    const account = "f7918619-25e2-4504-b814-e58ae2b07fb5";
+    const school = "4c98ac8d-23c6-419a-b2ef-987888f03de1";
+    const branch = "bd14956c-8365-49e3-9d6b-bf893c31744e";
+
+    const tables = [
+        "feeStructures",
+        "studentFeeInvoices",
+        "studentFeeInvoiceItems"
+    ];
+
+    const scoped = r =>
+        r.accountId === account &&
+        r.schoolId === school &&
+        r.branchId === branch;
+
+    if (!confirm(
+        "Permanently clear synchronized finance test records " +
+        "for United Star of Hope only?"
+    )) return;
+
+    const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("EleeveonDB");
+
+        request.onupgradeneeded = () => {
+            request.transaction.abort();
+        };
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+
+    try {
+        const stores = [
+            ...tables,
+            ...["auditLogs", "syncConflicts"].filter(
+                name => db.objectStoreNames.contains(name)
+            )
+        ];
+
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(stores, "readwrite");
+            const data = {};
+            const results = {};
+            let remaining = stores.length;
+            let failure;
+
+            tx.oncomplete = () => {
+                console.table(results);
+                console.log("Local finance cleanup successful.");
+                resolve();
+            };
+
+            tx.onabort = () => reject(
+                failure || tx.error || new Error("Cleanup cancelled")
+            );
+
+            for (const name of stores) {
+                const store = tx.objectStore(name);
+
+                const request = store.indexNames.contains("accountId")
+                    ? store.index("accountId").getAll(account)
+                    : store.getAll();
+
+                request.onsuccess = () => {
+                    data[name] = request.result;
+
+                    if (--remaining !== 0) return;
+
+                    const targets = {};
+
+                    // Verify records are deleted and synchronized.
+
+                    for (const table of tables) {
+                        targets[table] = data[table].filter(scoped);
+
+                        const unsafe = targets[table].some(row =>
+                            row.isDeleted !== true ||
+                            !["1", "synced"].includes(
+                                String(row.synced).toLowerCase()
+                            )
+                        );
+
+                        if (unsafe) {
+                            failure = new Error(
+                                "Active or unsynchronized records found in " +
+                                table + ". Nothing was deleted."
+                            );
+                            tx.abort();
+                            return;
+                        }
+                    }
+
+                    // Permanently remove the verified test records.
+
+                    for (const table of tables) {
+                        const targetStore = tx.objectStore(table);
+
+                        for (const row of targets[table]) {
+                            targetStore.delete(row.id);
+                        }
+
+                        results[table] = targets[table].length;
+                    }
+
+                    // Clear matching cached finance audit records.
+
+                    if (data.auditLogs) {
+                        const logs = data.auditLogs.filter(row =>
+                            scoped(row) &&
+                            row.moduleKey === "school_finance_audit_v1" &&
+                            tables.includes(row.entityType)
+                        );
+
+                        for (const row of logs) {
+                            tx.objectStore("auditLogs").delete(row.id);
+                        }
+
+                        results.auditLogs = logs.length;
+                    }
+
+                    // Clear matching cached test conflicts.
+
+                    if (data.syncConflicts) {
+                        const conflicts = data.syncConflicts.filter(row =>
+                            row.accountId === account &&
+                            tables.includes(row.tableName) &&
+                            targets[row.tableName].some(target =>
+                                row.localId === target.id ||
+                                (
+                                    row.cloudId &&
+                                    row.cloudId === target.cloudId
+                                )
+                            )
+                        );
+
+                        for (const row of conflicts) {
+                            tx.objectStore("syncConflicts").delete(row.id);
+                        }
+
+                        results.syncConflicts = conflicts.length;
+                    }
+                };
+            }
+        });
+    } finally {
+        db.close();
+    }
+})().catch(console.error);

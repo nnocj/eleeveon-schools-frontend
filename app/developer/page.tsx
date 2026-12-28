@@ -18,6 +18,8 @@
  * Self-contained: does not require installing a WorkspaceSubtabs helper.
  */
 import React from "react";
+import PlatformOperationsWorkspace from "../components/platform-operations/PlatformOperationsWorkspace";
+import {platformNativeRoute} from "../components/platform-operations/PlatformPortalSkin";
 import HelpTutorials from "../components/role-portals/HelpTutorials";
 const DeveloperHelp = () => <HelpTutorials manage />;
 import RolePortalShell, { type RoleNavSection } from "../components/role-portals/RolePortalShell";
@@ -195,6 +197,7 @@ export const NAV_SECTIONS: RoleNavSection[] = [{
   title: "Workspaces", defaultOpen: true,
   items: [
     { key: "saasWorkspace", label: "SaaS Control", icon: "📦" },
+    { key: "operationsWorkspace", label: "Operations", icon: "🏢" },
     { key: "developerTeam", label: "Platform Team", icon: "👥" },
     { key: "billingWorkspace", label: "Billing", icon: "💳" },
     { key: "healthWorkspace", label: "Diagnostics", icon: "🩺" },
@@ -205,6 +208,7 @@ export const NAV_SECTIONS: RoleNavSection[] = [{
 
 const ROUTES: Record<string, React.ComponentType<any>> = {
   saasWorkspace: SaasWorkspace,
+  operationsWorkspace: PlatformOperationsWorkspace,
   developerTeam: DeveloperTeam,
   billingWorkspace: BillingWorkspace,
   healthWorkspace: HealthWorkspace,
@@ -229,6 +233,8 @@ const ROUTES: Record<string, React.ComponentType<any>> = {
   releases: DeveloperReleases,
 };
 
+const NATIVE_ROUTES=Object.fromEntries(Object.entries(ROUTES).map(([key,Component])=>[key,platformNativeRoute(Component)]));
+
 export default function DeveloperPage() {
   return (
     <RolePortalShell
@@ -238,7 +244,7 @@ export default function DeveloperPage() {
       allowedRoles={["developer", "platform_team"] as AppRole[]}
       navSections={NAV_SECTIONS}
       navigationMode="branch-workspace"
-      routes={ROUTES}
+      routes={NATIVE_ROUTES}
       lockedContext={false}
       requireSchool={false}
       requireBranch={false}

@@ -1,6 +1,9 @@
 export type AppRole =
   | "developer"
   | "platform_team"
+  | "marketing_manager"
+  | "marketing_staff"
+  | "customer_service"
   | "super_admin"
   | "branch_admin"
   | "admin"
@@ -40,6 +43,9 @@ export const PARENT_ROLES: AppRole[] = ["parent"];
 export const ALL_APP_ROLES: AppRole[] = [
   "developer",
   "platform_team",
+  "marketing_manager",
+  "marketing_staff",
+  "customer_service",
   "super_admin",
   "branch_admin",
   "admin",
@@ -228,6 +234,11 @@ export function getPortalPathByRole(role?: string | null) {
       return "/developer";
     case "platform_team":
       return "/platform-team";
+    case "marketing_manager":
+    case "marketing_staff":
+      return "/marketing";
+    case "customer_service":
+      return "/customer-service";
     case "super_admin":
       return "/owner";
     case "admin":
@@ -263,6 +274,9 @@ export function getPrimaryRole(args: {
 
   if (roles.includes("developer")) return "developer";
   if (roles.includes("platform_team")) return "platform_team";
+  if (roles.includes("marketing_manager")) return "marketing_manager";
+  if (roles.includes("marketing_staff")) return "marketing_staff";
+  if (roles.includes("customer_service")) return "customer_service";
   if (roles.includes("super_admin")) return "super_admin";
   if (roles.includes("admin")) return "admin";
   if (roles.includes("branch_admin")) return "branch_admin";
@@ -357,4 +371,10 @@ export function membershipCanAccess(args: {
   });
 
   return Boolean(accessibleMembership);
+}
+
+export const RESTRICTED_PLATFORM_ROLES = ["marketing_manager","marketing_staff","customer_service"] as const;
+export type RestrictedPlatformRole = typeof RESTRICTED_PLATFORM_ROLES[number];
+export function isRestrictedPlatformRole(value: unknown): value is RestrictedPlatformRole {
+  return RESTRICTED_PLATFORM_ROLES.includes(value as RestrictedPlatformRole);
 }

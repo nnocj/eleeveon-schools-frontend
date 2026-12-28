@@ -39,6 +39,7 @@ import {
 
 import {
   getPortalPathByRole,
+  isRestrictedPlatformRole,
   normalizeRole,
   shouldChooseMembership,
   UserMembership,
@@ -354,6 +355,15 @@ export default function LoginPage() {
       saveAuthToken(token);
       setAccountId(res.user.accountId);
       saveLoginContext(res, memberships);
+      // Dedicated internal roles never request school offline grants, policy,
+      // commercial routing or school workspace synchronization.
+      if (isRestrictedPlatformRole(role)) {
+        const member=memberships.find(m=>m.role===role);
+        if(!member||memberships.some(m=>m.role!==role))throw new Error("This dedicated account has invalid membership configuration.");
+        setStoredActiveMembership(member);
+        openPath(router,getPortalPathByRole(role));
+        return;
+      }
       // Pilot-only routing discovery before legacy grant enrollment. A routing
       // hint never grants access. Purchase handoffs remain unchanged.
       const query = new URLSearchParams(window.location.search);

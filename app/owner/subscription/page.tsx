@@ -11,6 +11,7 @@
  */
 import Link from "next/link";
 import OwnerSubscriptions from "../subscriptions";
+import { OwnerPortalSurface } from "../OwnerPortalSurface";
 
 export default function OwnerSubscriptionOnboardingPage() {
   return (
@@ -23,7 +24,7 @@ export default function OwnerSubscriptionOnboardingPage() {
           ← Back to Owner portal
         </Link>
       </div>
-      <OwnerSubscriptions />
+      <OwnerPortalSurface><OwnerSubscriptions /></OwnerPortalSurface>
     </main>
   );
 }

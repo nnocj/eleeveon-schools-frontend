@@ -29,6 +29,9 @@ export type AppearanceRole =
 const PLATFORM_ROLES = new Set([
   "developer",
   "platform_team",
+  "marketing_manager",
+  "marketing_staff",
+  "customer_service",
 ]);
 
 const ACCOUNT_ROLES = new Set([

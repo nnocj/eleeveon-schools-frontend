@@ -31,6 +31,7 @@
  * - Dark mode visibility is handled using var(--card-bg), var(--surface), var(--text), var(--muted), var(--border), and color-mix.
  */
 
+import { useNativeRecordView } from "../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -193,7 +194,7 @@ export default function InvoicesPage() {
   const [saving, setSaving] = useState(false);
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
 
@@ -406,7 +407,7 @@ export default function InvoicesPage() {
           />
         </label>
 
-        <button type="button" className="ba-add-inline" onClick={openCreate} aria-label="Create invoice" title="New invoice">
+        <button type="button" className="ba-add-inline" onClick={openCreate} aria-label="Create invoice" data-branch-action="add" title="New invoice">
           +
         </button>
 
@@ -414,14 +415,14 @@ export default function InvoicesPage() {
           type="button"
           className={`ba-filter-button ${activeFilterCount ? "active" : ""}`}
           onClick={() => setFilterOpen(true)}
-          aria-label="Open invoice filters"
+          aria-label="Open invoice filters" data-branch-action="filter"
           title="Filters"
         >
           ☷
           {activeFilterCount ? <b>{activeFilterCount}</b> : null}
         </button>
 
-        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options">
+        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" data-branch-action="more">
           ⋯
         </button>
       </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useNativeRecordView } from "../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -134,7 +135,7 @@ export default function CalendarOverview() {
   const [branches, setBranches] = useState<AnyRow[]>([]);
   const [events, setEvents] = useState<AnyRow[]>([]);
   const [conflicts, setConflicts] = useState<AnyRow[]>([]);
-  const [view, setView] = useState<ViewMode>("cards");
+  const [view, setView] = useNativeRecordView<ViewMode>();
   const [query, setQuery] = useState("");
   const [schoolId, setSchoolId] = useState("all");
   const [branchId, setBranchId] = useState("all");

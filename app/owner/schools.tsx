@@ -29,6 +29,7 @@
  * - Prevents stale owner school data after role/workspace switching.
  */
 
+import { useNativeRecordView } from "../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -269,7 +270,7 @@ export default function OwnerSchoolsPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [mediaPreviewUrls, setMediaPreviewUrls] = useState<Record<string, string>>({});
 
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<SchoolFilter>("all");
 
@@ -799,20 +800,20 @@ export default function OwnerSchoolsPage() {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search schools..." aria-label="Search schools" />
         </label>
 
-        <button type="button" className="ba-add-inline" onClick={openCreate} aria-label="Add school">+</button>
+        <button type="button" className="ba-add-inline" onClick={openCreate} aria-label="Add school" data-branch-action="add">+</button>
 
         <button
           type="button"
           className={`ba-filter-button ${activeFilterCount ? "active" : ""}`}
           onClick={() => setFilterOpen(true)}
-          aria-label="Open filters"
+          aria-label="Open filters" data-branch-action="filter"
           title="Filters"
         >
           <SliderIcon />
           {activeFilterCount ? <b>{activeFilterCount}</b> : null}
         </button>
 
-        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options">⋯</button>
+        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" data-branch-action="more">⋯</button>
       </section>
 
       {activeFilterCount > 0 && (

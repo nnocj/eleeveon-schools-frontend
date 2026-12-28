@@ -32,6 +32,7 @@
  * - Drawer form for create/edit access.
  */
 
+import { useNativeRecordView } from "../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -977,7 +978,7 @@ function OwnerUsers() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
@@ -1453,20 +1454,20 @@ function OwnerUsers() {
           />
         </label>
 
-        <button type="button" className="ba-add-inline" onClick={openManual} aria-label="Add owner user" title="Add user">+</button>
+        <button type="button" className="ba-add-inline" onClick={openManual} aria-label="Add owner user" data-branch-action="add" title="Add user">+</button>
 
         <button
           type="button"
           className={`ba-filter-button ${activeFilterCount ? "active" : ""}`}
           onClick={() => setFilterOpen(true)}
-          aria-label="Open filters"
+          aria-label="Open filters" data-branch-action="filter"
           title="Filters"
         >
           <SliderIcon />
           {activeFilterCount ? <b>{activeFilterCount}</b> : null}
         </button>
 
-        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options">⋯</button>
+        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" data-branch-action="more">⋯</button>
       </section>
 
       {activeFilterCount > 0 && (

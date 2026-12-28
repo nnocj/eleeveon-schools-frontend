@@ -1725,25 +1725,6 @@ const css = `
   font-size: 17px;
 }
 
-.od-page,
-.app-content,
-.app-content-inner,
-.shell-portal-content,
-.shell-content-background {
-  height: auto !important;
-  max-height: none !important;
-  min-height: 0 !important;
-  overflow-y: visible !important;
-}
-
-html {
-  overflow-y: auto !important;
-}
-
-body {
-  overflow-y: visible !important;
-}
-
 @media (min-width:720px) {
   .od-page {
     padding: 12px 12px 24px;

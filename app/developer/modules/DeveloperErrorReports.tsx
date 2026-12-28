@@ -34,6 +34,7 @@
  * npm install recharts
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Area,
@@ -363,7 +364,7 @@ export default function DeveloperErrorReports({ navigate }: Props) {
 
   const primary = settings?.primaryColor || "var(--primary-color, #2563eb)";
 
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [reports, setReports] = useState<ErrorReport[]>([]);
 
   const [loading, setLoading] = useState(true);

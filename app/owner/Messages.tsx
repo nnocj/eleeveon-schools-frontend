@@ -34,6 +34,7 @@
  * - no manual synced/version/updatedAt fields are written directly here
  */
 
+import { useNativeRecordView } from "../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -379,7 +380,7 @@ export default function OwnerMessagesPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [view, setView] = useState<ViewMode>("cards");
+  const [view, setView] = useNativeRecordView<ViewMode>();
 
   const [owner, setOwner] = useState<AnyRow | null>(null);
   const [schools, setSchools] = useState<AnyRow[]>([]);
@@ -791,14 +792,14 @@ export default function OwnerMessagesPage() {
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search owner messages..." aria-label="Search messages" />
         </label>
 
-        <button type="button" className="ba-add-inline" onClick={openCompose} aria-label="Compose message">+</button>
+        <button type="button" className="ba-add-inline" onClick={openCompose} aria-label="Compose message" data-branch-action="add">+</button>
 
-        <button type="button" className={`ba-filter-button ${activeFilterCount ? "active" : ""}`} onClick={() => setFilterOpen(true)} aria-label="Open filters" title="Filters">
+        <button type="button" className={`ba-filter-button ${activeFilterCount ? "active" : ""}`} onClick={() => setFilterOpen(true)} aria-label="Open filters" data-branch-action="filter" title="Filters">
           <SliderIcon />
           {activeFilterCount ? <b>{activeFilterCount}</b> : null}
         </button>
 
-        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options">⋯</button>
+        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" data-branch-action="more">⋯</button>
       </section>
 
       {(folder !== "inbox" || roleFilter !== "all" || schoolFilter !== "all" || branchFilter !== "all" || query.trim()) && (

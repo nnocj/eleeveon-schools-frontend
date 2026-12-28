@@ -32,6 +32,7 @@
  * - Theme variables are used for dark mode and local density support.
  */
 
+import { useNativeRecordView } from "../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -244,7 +245,7 @@ export default function PaymentsPage() {
   const [saving, setSaving] = useState(false);
 
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [methodFilter, setMethodFilter] = useState<MethodFilter>("all");
   const [search, setSearch] = useState("");
@@ -518,14 +519,14 @@ export default function PaymentsPage() {
           type="button"
           className={`ba-filter-button ${activeFilterCount ? "active" : ""}`}
           onClick={() => setFilterOpen(true)}
-          aria-label="Open payment filters"
+          aria-label="Open payment filters" data-branch-action="filter"
           title="Filters"
         >
           ☷
           {activeFilterCount ? <b>{activeFilterCount}</b> : null}
         </button>
 
-        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options">
+        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" data-branch-action="more">
           ⋯
         </button>
       </section>

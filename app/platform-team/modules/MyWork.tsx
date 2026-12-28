@@ -1,5 +1,6 @@
 "use client";
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useMemo, useState } from "react";
 import {
   Badge,
@@ -32,7 +33,7 @@ import {
 } from "../components/PlatformTeamKit";
 
 export default function MyWork() {
-  const [view,setView]=useState<ViewMode>("cards"); const [query,setQuery]=useState(""); const [status,setStatus]=useState("all");
+  const [view,setView]=useNativeRecordView<ViewMode>(); const [query,setQuery]=useState(""); const [status,setStatus]=useState("all");
   const work=useLocalRecords<TeamWorkItem>("eleeveon.platformTeam.work",[]);
   const [form,setForm]=useState({title:"",description:"",area:"Support",priority:"normal" as WorkPriority,assignee:"",accountName:"",dueAt:""});
   const rows=filterRows(work.records,query,status,["title","description","area","priority","status","assignee","accountName"]);

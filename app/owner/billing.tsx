@@ -436,13 +436,13 @@ export default function BillingPage() {
           type="button"
           className="ba-filter-button"
           onClick={() => setMoreOpen(true)}
-          aria-label="Open billing views"
+          aria-label="Open billing views" data-branch-action="filter"
           title="Views"
         >
           {viewMode === "devices" ? "▣" : activeCount}
         </button>
 
-        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options">
+        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" data-branch-action="more">
           ⋯
         </button>
       </section>

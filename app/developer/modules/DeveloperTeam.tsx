@@ -16,6 +16,7 @@
  * - Department, title and fine-grained permissions are UI/team metadata.
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Bar,
@@ -885,7 +886,7 @@ export default function DeveloperTeam({ navigate }: Props) {
   const { settings } = useSettings();
   const primary = settings?.primaryColor || "var(--primary-color, #2563eb)";
 
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

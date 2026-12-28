@@ -3,6 +3,7 @@
 import type {
   ReactNode,
 } from "react";
+import { isRestrictedPlatformRole,getPortalPathByRole } from "./lib/auth/roleRedirect";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { APP_DB_NAME, resolveRuntimeDatabaseName } from "./lib/db/db-version";
@@ -34,7 +35,7 @@ import {
 } from "./context/active-membership-context";
 
 import {
-  RealtimeProvider,
+  RealtimeProvider,IndependentRealtimeProvider,
 } from "./context/realtime-context";
 
 import {
@@ -87,6 +88,8 @@ function SubscriptionAccessRuntime({
         .activeMembership,
     );
 
+  if(isRestrictedPlatformRole(accountContext.user?.role))return <>{children}</>;
+
   return (
     <SubscriptionBootstrap
       accountId={accountId}
@@ -100,8 +103,9 @@ function SubscriptionAccessRuntime({
 function DatabaseReadyRuntime() {
   const database =
     useDatabase();
+  const {user}=useAccount();
 
-  if (!database.ready) {
+  if (isRestrictedPlatformRole(user?.role)||!database.ready) {
     return null;
   }
 
@@ -113,6 +117,16 @@ function DatabaseReadyRuntime() {
   );
 }
 
+function RoleAwareRealtime({children}:{children:ReactNode}){
+ const {user}=useAccount();
+ return isRestrictedPlatformRole(user?.role)?<IndependentRealtimeProvider>{children}</IndependentRealtimeProvider>:<RealtimeProvider>{children}</RealtimeProvider>;
+}
+function RestrictedRouteBoundary({children}:{children:ReactNode}){
+ const {user,authenticated}=useAccount();const pathname=usePathname();
+ const allowed=!isRestrictedPlatformRole(user?.role)||pathname===getPortalPathByRole(user?.role)||pathname==="/"||pathname==="/login"||pathname==="/select-role";
+ useEffect(()=>{if(authenticated&&!allowed)window.location.replace(getPortalPathByRole(user?.role));},[authenticated,allowed,user?.role]);
+ return allowed?<>{children}</>:<main className="p-6">Opening your assigned workspace…</main>;
+}
 function CloudProviders({
   children,
 }: {
@@ -132,14 +146,14 @@ function CloudProviders({
                         <WindowChromeRuntime />
                         <WindowTitleBar />
 
-                        <RealtimeProvider>
+                        <RoleAwareRealtime>
                           <SyncBootstrapProvider>
                             <SyncProvider>
                               <DatabaseReadyRuntime />
-                              {children}
+                              <RestrictedRouteBoundary>{children}</RestrictedRouteBoundary>
                             </SyncProvider>
                           </SyncBootstrapProvider>
-                        </RealtimeProvider>
+                        </RoleAwareRealtime>
                       </LocalAppearanceRuntime>
                     </PortalAppearanceRuntime>
                   </ThemeProvider>

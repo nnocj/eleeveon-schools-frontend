@@ -31,6 +31,7 @@
  * { items: [] }
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Area,
@@ -560,7 +561,7 @@ export default function DeveloperReleases({ navigate }: Props) {
 
   const primary = settings?.primaryColor || "#2563eb";
 
-  const [view, setView] = useState<ViewMode>("cards");
+  const [view, setView] = useNativeRecordView<ViewMode>();
   const [rows, setRows] = useState<ReleaseRecord[]>([]);
 
   const [loading, setLoading] = useState(true);

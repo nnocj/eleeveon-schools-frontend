@@ -1,0 +1,126 @@
+/* Scoped visual migration. Legacy operational data, handlers, editors and dialogs stay intact. */
+.platform-native{--pn-text:var(--text,#182235);--pn-muted:var(--muted,#64748b);--pn-surface:var(--card-bg,var(--surface,#fff));--pn-border:color-mix(in srgb,var(--border,#d4dae3) 85%,var(--pn-text) 15%);--pn-card:color-mix(in srgb,var(--pn-surface) 93%,var(--pn-text) 7%);--pt-primary:var(--primary-color,#245b9b);--pt-primary-soft:color-mix(in srgb,var(--pt-primary) 12%,var(--pn-surface));--pt-ink:var(--pn-text);--pt-muted:var(--pn-muted);--pt-border:var(--pn-border);--pt-card:var(--pn-card);--pt-bg:var(--pn-surface);--dp-card:var(--pn-card);--dp-surface:var(--pn-surface);--dp-bg:var(--bg,var(--background,#f2f4f7));--dp-text:var(--pn-text);--dp-muted:var(--pn-muted);--dp-border:var(--pn-border);--dp-soft:var(--pn-card);color:var(--pn-text);width:100%;min-width:0;max-width:none}
+.platform-native *{box-sizing:border-box}
+.platform-native .devmod-page,
+.platform-native .devteam-page,
+.platform-native .dp-page,
+.platform-native .devflags-page,
+.platform-native .devx-page,
+.platform-native .devdb-page,
+.platform-native .deverrors-page,
+.platform-native .integration-page,
+.platform-native .backup-page,
+.platform-native .release-page,
+.platform-native .designer-page,
+.platform-native .studio-page,
+.platform-native .sql-page,
+.platform-native .pt-page{min-height:0!important;max-width:none!important;width:100%!important;padding:5px!important;background:transparent!important;color:var(--pn-text)!important;font-size:12px!important;overflow-x:clip}
+.platform-native .devmod-header,
+.platform-native .devx-hero,
+.platform-native .pt-hero,
+.platform-native .devteam-header,
+.platform-native .dp-hero,
+.platform-native .dp-header,
+.platform-native .devflags-header,
+.platform-native .deverrors-header,
+.platform-native .devdb-header,
+.platform-native .integration-header,
+.platform-native .backup-header,
+.platform-native .release-header,
+.platform-native .designer-header,
+.platform-native .studio-header,
+.platform-native .sql-header{display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:7px!important;border:0!important;border-bottom:1px solid var(--pn-border)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:4px 2px 8px!important;margin:0 0 8px!important;color:var(--pn-text)!important;min-height:0!important}
+.platform-native :is(.devmod-header,.devx-hero,.pt-hero,.devteam-header,.dp-hero,.dp-header,.devflags-header,.deverrors-header,.devdb-header,.integration-header,.backup-header,.release-header,.designer-header,.studio-header,.sql-header) h1{font-size:14px!important;line-height:1.3!important;margin:0!important;letter-spacing:normal!important;color:var(--pn-text)!important}
+.platform-native :is(.devmod-header,.devx-hero,.pt-hero,.devteam-header,.dp-hero,.dp-header,.devflags-header,.deverrors-header,.devdb-header,.integration-header,.backup-header,.release-header,.designer-header,.studio-header,.sql-header) p{font-size:11px!important;line-height:1.4!important;color:var(--pn-muted)!important;margin:3px 0 0!important}
+.platform-native :is(.pt-eyebrow,.devx-eyebrow,.devmod-eyebrow,.devteam-eyebrow,.dp-eyebrow){display:none!important}
+.platform-native .backup-chip-row,
+.platform-native .backup-policy-card,
+.platform-native .backup-stat,
+.platform-native .backup-table-card,
+.platform-native .backup-table-wrap,
+.platform-native .designer-chip-row,
+.platform-native .designer-field-card,
+.platform-native .designer-stat,
+.platform-native .designer-table-card,
+.platform-native .designer-table-wrap,
+.platform-native .devdb-chip-row,
+.platform-native .devdb-stat,
+.platform-native .devdb-table-list-card,
+.platform-native .devdb-table-wrap,
+.platform-native .deverrors-chip-row,
+.platform-native .deverrors-stat,
+.platform-native .deverrors-table-card,
+.platform-native .deverrors-table-wrap,
+.platform-native .devflags-chip-row,
+.platform-native .devflags-stat,
+.platform-native .devflags-table-card,
+.platform-native .devflags-table-wrap,
+.platform-native .devmod-chart-card,
+.platform-native .devmod-record-card,
+.platform-native .devmod-stat,
+.platform-native .devmod-table-card,
+.platform-native .devmod-table-wrap,
+.platform-native .devteam-card,
+.platform-native .devteam-chart-card,
+.platform-native .devteam-member-card,
+.platform-native .devteam-panel,
+.platform-native .devteam-stat,
+.platform-native .devteam-stat-card,
+.platform-native .devteam-table-card,
+.platform-native .devteam-table-wrap,
+.platform-native .devx-card,
+.platform-native .devx-chart-card,
+.platform-native .devx-panel,
+.platform-native .devx-stat,
+.platform-native .devx-table-card,
+.platform-native .devx-table-wrap,
+.platform-native .dp-card,
+.platform-native .dp-chart-card,
+.platform-native .dp-limit-row,
+.platform-native .dp-plan-card,
+.platform-native .dp-plan-title-row,
+.platform-native .dp-price-row,
+.platform-native .dp-stat,
+.platform-native .dp-table-card,
+.platform-native .integration-chip-row,
+.platform-native .integration-stat,
+.platform-native .integration-table-card,
+.platform-native .integration-table-wrap,
+.platform-native .pt-card,
+.platform-native .pt-row,
+.platform-native .pt-table-wrap,
+.platform-native .release-chip-row,
+.platform-native .release-stat,
+.platform-native .release-table-card,
+.platform-native .release-table-wrap,
+.platform-native .sql-backend-card,
+.platform-native .sql-empty-card,
+.platform-native .sql-result-card,
+.platform-native .sql-stat,
+.platform-native .sql-table-wrap,
+.platform-native .studio-record-card,
+.platform-native .studio-schema-card,
+.platform-native .studio-table-card,
+.platform-native .studio-table-wrap{border:1px solid var(--pn-border)!important;border-radius:13px!important;background:var(--pn-card)!important;color:var(--pn-text)!important;box-shadow:none!important;transform:none!important;padding:9px 10px!important;min-width:0!important}
+.platform-native :is(.pt-grid,.pt-stack,.devmod-stat-grid,.devmod-card-grid,.devmod-chart-grid,.devx-stat-grid,.devx-chart-grid,.devx-card-grid,.devteam-stat-grid,.devteam-card-grid,.dp-grid,.dp-plan-grid){gap:9px!important;margin-top:2px!important}
+.platform-native :is(.pt-metric strong,.devmod-stat strong,.devx-stat strong,.devteam-stat strong){font-size:20px!important;letter-spacing:normal!important;color:var(--pn-text)!important}
+.platform-native :is(.pt-metric span,.devmod-stat span,.devx-stat span){font-size:11px!important;color:var(--pn-muted)!important}
+.platform-native :is(.pt-card h2,.pt-card h3,.devmod-chart-card h2,.devmod-record-card h3,.devx-card h2,.devx-card h3){font-size:13px!important;letter-spacing:normal!important;margin:0 0 5px!important;color:var(--pn-text)!important}
+.platform-native :is(.pt-card p,.pt-help,.pt-row p,.devmod-record-card small,.devmod-chart-card p,.devx-card p){font-size:11px!important;line-height:1.4!important;color:var(--pn-muted)!important}
+.platform-native table{width:100%;border-collapse:collapse;color:var(--pn-text)!important;background:color-mix(in srgb,var(--pn-surface) 95%,var(--pn-text) 5%)!important;font-size:12px!important}
+.platform-native table th{padding:9px 10px!important;background:color-mix(in srgb,var(--pn-surface) 85%,var(--pn-text) 15%)!important;font-size:11px!important;letter-spacing:.025em!important;color:var(--pn-muted)!important;text-align:left;border-bottom:1px solid var(--pn-border)!important}
+.platform-native table td{padding:9px 10px!important;color:var(--pn-text)!important;border-bottom:1px solid var(--pn-border)!important;background:transparent!important}
+.platform-native table tr:nth-child(even){background:color-mix(in srgb,var(--pn-surface) 89%,var(--pn-text) 11%)!important}
+.platform-native :is(.pt-table-wrap,.devmod-table-wrap,.devteam-table-wrap,.devx-table-wrap){max-width:100%!important;overflow:auto!important;overscroll-behavior-x:contain;padding:4px!important;border-radius:10px!important}
+.platform-native :is(.pt-toolbar,.devmod-header-actions,.devmod-filters,.devx-toolbar,.devteam-toolbar,.dp-toolbar,.devflags-toolbar){gap:6px!important;margin:3px 0 8px!important;padding:4px!important;background:transparent!important;box-shadow:none!important}
+.platform-native :is(.pt-search,.pt-select,.pt-input,.pt-textarea,.devmod-filters input,.devmod-filters select,.devx-toolbar input,.devx-toolbar select,.devteam-toolbar input,.devteam-toolbar select){min-height:32px!important;padding:6px 9px!important;background:var(--pn-surface)!important;color:var(--pn-text)!important;border:1px solid var(--pn-border)!important;border-radius:8px!important;font-size:12px!important}
+.platform-native :is(.pt-btn,.devmod-primary-btn,.devmod-soft-btn,.devx-glass-btn,.devx-primary-btn,.devteam-primary-btn,.devteam-secondary-btn,.dp-primary-button,.dp-secondary-button){min-height:32px!important;padding:6px 10px!important;border-radius:8px!important;font-size:12px!important;box-shadow:none!important;font-weight:700!important}
+.platform-native :is(.pt-btn.secondary,.devmod-soft-btn,.devx-glass-btn,.devteam-secondary-btn,.dp-secondary-button){color:var(--pn-text)!important;background:var(--pn-surface)!important;border:1px solid var(--pn-border)!important}
+.platform-native :is(.pt-switch,.devmod-switch,.devx-switch){background:var(--pn-surface)!important;border:1px solid var(--pn-border)!important;border-radius:8px!important;gap:3px!important;padding:2px!important}
+.platform-native :is(.pt-switch,.devmod-switch,.devx-switch) button{padding:6px 9px!important;font-size:11px!important;border-radius:6px!important;color:var(--pn-text)!important}
+.platform-native :is(.pt-switch,.devmod-switch,.devx-switch) button.active{color:var(--pn-text)!important;background:color-mix(in srgb,var(--pt-primary) 16%,var(--pn-surface))!important}
+.platform-native :is(.pt-empty,.devmod-empty,.devmod-state,.pt-state){border:1px solid var(--pn-border)!important;background:var(--pn-card)!important;border-radius:13px!important;box-shadow:none!important;color:var(--pn-muted)!important;padding:24px 10px!important}
+.platform-native .pt-row h3{font-size:13px!important}
+.platform-native .pt-row{grid-template-columns:minmax(0,1fr) auto!important}
+.platform-native .pt-icon{border-radius:13px!important;width:36px!important;height:36px!important}
+@media(max-width:759px){.platform-native :is(.pt-hero,.devmod-header,.devx-hero){align-items:flex-start!important}.platform-native :is(.pt-grid,.devmod-card-grid,.devmod-chart-grid,.devx-card-grid){gap:7px!important}.platform-native .pt-card{min-width:0}.platform-native :is(.pt-toolbar,.devmod-filters,.devx-toolbar){align-items:stretch!important}}

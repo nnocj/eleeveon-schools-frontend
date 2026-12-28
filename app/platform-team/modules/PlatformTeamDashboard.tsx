@@ -16,6 +16,7 @@
  *   portal menu automatically changes dashboard modules.
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -414,7 +415,7 @@ export default function PlatformTeamDashboard({ navigate, navSections }: RoutePr
   const openWorkspace = useMemo(() => readOpenWorkspaceSession(), []);
 
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<ViewMode>("cards");
+  const [view, setView] = useNativeRecordView<ViewMode>();
   const [query, setQuery] = useState("");
   const [area, setArea] = useState<AreaFilter>("all");
   const [filterOpen, setFilterOpen] = useState(false);

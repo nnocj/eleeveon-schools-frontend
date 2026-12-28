@@ -1,0 +1,143 @@
+/* Phase 16H: inherit Developer native theme tokens; scope all overrides to
+   Owner. Existing controls, modal actions, plan states and data remain intact. */
+.owner-native { width:100%; min-width:0; max-width:none; }
+.owner-native :is(.ba-page,.op-page,.od-page) {
+  width:100%!important; max-width:none!important; min-width:0;
+  min-height:0!important; margin:0!important;
+  padding:5px 5px max(20px,env(safe-area-inset-bottom))!important;
+  background:transparent!important; color:var(--pn-text);
+  font-size:12px;
+}
+.owner-native .eds-owner-workspace { min-width:0; width:100%; }
+.owner-native .eds-workspace-subtabs { margin-bottom:4px; }
+.owner-native :is(.ba-list,.ba-table-card,.ba-search-card,.ba-filter-chips,.ba-analysis-grid,.ba-profile-panel,.ba-profile-back-row,.analytics-grid,.invoice-insights,.payment-insights,.plans-grid,.quote-panel,.billing-quote-panel,.od-grid,.od-metrics,.op-summary-grid,.op-section,.op-toolbar,.op-filter) {
+  width:100%; min-width:0; max-width:none!important; margin-left:0!important; margin-right:0!important;
+}
+.owner-native :is(.ba-list,.ba-analysis-grid,.analytics-grid,.od-grid,.od-metrics,.op-summary-grid,.op-list,.plans-grid) { gap:9px!important; margin-top:6px!important; align-items:stretch; }
+.owner-native :is(.student-row,.announcement-row,.thread-row,.invoice-row,.payment-row,.billing-row,.status-row,.ba-card,.ba-analysis,.ba-table-card,.ba-device-card,.ba-profile-panel,.ba-toggle-card,.ba-detail,.ba-profile-detail,.analytics-card,.quote-panel,.billing-quote-panel,.quote-result,.billing-quote-result,.od-card,.od-metrics button,.op-card,.op-panel,.op-mini,.op-bar) {
+  background:var(--pn-card)!important;
+  border:1px solid var(--pn-border)!important;
+  border-radius:13px!important;
+  box-shadow:none!important;
+  color:var(--pn-text);
+}
+.owner-native :is(.student-row,.announcement-row,.thread-row,.invoice-row,.payment-row,.billing-row,.status-row) { margin:0; padding:9px 10px!important; }
+.owner-native :is(.student-row,.announcement-row,.thread-row,.invoice-row,.payment-row,.billing-row,.status-row,.plan,.od-metrics button,.op-card):hover {
+  transform:none!important; box-shadow:none!important; border-color:var(--pt-primary)!important;
+}
+.owner-native :is(.student-main,.announcement-main,.thread-main,.invoice-main,.payment-main,.billing-row-main,.status-main) strong {
+  font-size:13px!important; letter-spacing:normal!important; font-weight:750!important;
+}
+.owner-native :is(.student-main,.announcement-main,.thread-main,.invoice-main,.payment-main,.billing-row-main,.status-main) :is(small,em) { font-size:11px!important; line-height:1.4; font-weight:500!important; }
+.owner-native :is(.ba-avatar,.ownerusers-avatar,.announcement-avatar,.thread-avatar,.invoice-avatar,.payment-avatar,.billing-row-icon,.status-icon,.ba-sync-avatar,.op-avatar) { border-radius:10px!important; box-shadow:none!important; }
+.owner-native .ba-table-card { padding:4px!important; margin-top:6px!important; overflow:visible!important; }
+.owner-native :is(.ba-table-scroll,.op-table-wrap) {
+  width:100%; max-width:100%; min-width:0; overflow-x:auto;
+  border:1px solid var(--pn-border); border-radius:10px!important;
+  overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch;
+}
+.owner-native :is(.ba-table-scroll,.op-table-wrap) table {
+  width:100%; margin:0; border-collapse:collapse;
+  background:color-mix(in srgb,var(--pn-surface) 95%,var(--pn-text) 5%)!important;
+}
+.owner-native :is(.ba-table-scroll,.op-table-wrap) :is(th,td) {
+  font-size:12px!important; padding:9px 10px!important; text-align:left; vertical-align:middle;
+  border-bottom:1px solid var(--pn-border)!important;
+}
+.owner-native :is(.ba-table-scroll,.op-table-wrap) thead th {
+  background:color-mix(in srgb,var(--pn-surface) 85%,var(--pn-text) 15%)!important;
+  color:var(--pn-muted)!important; font-weight:750; font-size:11px!important;
+  letter-spacing:.035em; text-transform:uppercase;
+}
+.owner-native :is(.ba-table-scroll,.op-table-wrap) tbody tr:nth-child(even) {
+  background:color-mix(in srgb,var(--pn-surface) 89%,var(--pn-text) 11%)!important;
+}
+.owner-native :is(.ba-table-scroll,.op-table-wrap) td { background:transparent!important; color:var(--pn-text); }
+.owner-native :is(.ba-table-actions,.table-action) button,
+.owner-native .table-action { box-shadow:none!important; min-height:31px; }
+.owner-native :is(.ba-search-card,.op-toolbar,.op-filter) {
+  display:flex!important; flex-wrap:wrap; align-items:center; gap:5px!important;
+  background:transparent!important; border:0!important; box-shadow:none!important;
+  border-radius:0!important; padding:0 0 5px!important; margin-top:3px!important;
+}
+.owner-native .ba-search-card .ba-search {
+  display:flex; flex:1 1 200px; max-width:340px; min-height:32px!important;
+  background:var(--pn-surface)!important; border:1px solid var(--pn-border)!important;
+  border-radius:7px!important; padding:0 8px!important; gap:5px!important;
+}
+.owner-native .ba-search-card .ba-search input {
+  min-height:30px!important; font-size:12px!important; box-shadow:none!important;
+  border:0!important; border-radius:0!important; background:transparent!important;
+}
+.owner-native .ba-search-card :is(button,a) { width:auto!important; min-width:34px; min-height:32px!important; height:auto!important; border-radius:7px!important; padding:5px 9px!important; box-shadow:none!important; }
+.owner-native .ba-search-card a { text-align:center; overflow-wrap:anywhere; }
+.owner-native.owner-shared-toolbar .ba-search-card button[data-branch-action] { display:none!important; }
+.owner-native .ba-filter-chips { padding:3px 0!important; gap:5px!important; }
+.owner-native .ba-filter-chips button { min-height:26px!important; }
+.owner-native :is(.ba-state,.ba-empty,.op-state,.op-empty,.od-state) {
+  width:100%; max-width:none!important; min-height:104px!important;
+  margin:5px 0!important; padding:14px!important; text-align:center;
+  background:var(--pn-card)!important; border:1px solid var(--pn-border)!important;
+  border-radius:11px!important; box-shadow:none!important;
+}
+.owner-native :is(.ba-state,.ba-empty,.op-state,.od-state) :is(h2,h3) { font-size:14px!important; letter-spacing:normal!important; }
+.owner-native :is(.ba-state,.ba-empty,.op-state,.od-state) p { font-size:12px!important; }
+.owner-native :is(.ba-analysis,.ba-profile-panel,.analytics-card,.op-panel,.od-card) { padding:10px!important; }
+.owner-native :is(.ba-profile-panel-head,.od-card header,.op-hero) { gap:7px!important; padding-bottom:7px; }
+.owner-native :is(.ba-profile-panel-head,.od-card header,.op-hero) :is(h2,h3) { font-size:14px!important; letter-spacing:normal!important; }
+.owner-native :is(.ba-profile-panel-head,.od-card header,.op-hero) :is(p,small) { font-size:11px!important; }
+.owner-native .ba-profile-back { border-radius:7px; min-height:32px; }
+.owner-native .ba-menu-list button { border-radius:10px!important; box-shadow:none!important; }
+.owner-native :is(.ba-form,.ba-profile-panel) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea) { border-radius:8px; }
+.owner-native :is(.ba-sheet,.ba-modal,.ba-drawer,.cycle-sheet) { border-radius:12px!important; }
+.owner-native :is(.ba-sheet-head,.ba-sheet-profile,.ba-modal-head,.ba-drawer-head) :is(h2,h3) { font-size:16px!important; letter-spacing:normal!important; }
+.owner-native :is(.ba-sheet-actions,.ba-modal-actions,.ba-drawer-actions) button { border-radius:8px!important; }
+.owner-native .od-hero { height:clamp(120px,18vw,225px)!important; border-radius:12px!important; box-shadow:none!important; }
+.owner-native .od-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.owner-native .od-metrics button { min-height:72px; padding:10px; }
+.owner-native :is(.od-metrics strong,.od-big) { font-size:22px; letter-spacing:normal; }
+.owner-native .od-row { border:1px solid var(--pn-border); border-radius:9px; background:var(--pn-surface); }
+.owner-native .od-row > span { border-radius:9px; }
+.owner-native .op-hero { background:transparent!important; border:0!important; border-bottom:1px solid var(--pn-border)!important; box-shadow:none!important; border-radius:0!important; margin:0 0 5px!important; padding:2px 0 7px!important; }
+.owner-native .op-title > p { display:none; }
+.owner-native .op-icon { width:34px!important; height:34px!important; border-radius:9px!important; }
+.owner-native :is(.op-toolbar,.op-filter) :is(button,select,input) { border-radius:7px!important; min-height:32px!important; }
+.owner-native .op-filter > * { flex:1 1 145px; min-width:0; }
+.owner-native .plan {
+  max-width:none!important; background:var(--pn-card)!important;
+  border:1px solid var(--pn-border)!important; border-radius:13px!important;
+  box-shadow:none!important; padding:12px!important;
+}
+.owner-native .plan:before { display:none; }
+.owner-native .plan.current { border:2px solid var(--pt-primary)!important; }
+.owner-native .plan.waiting { border:2px solid #f59e0b!important; }
+.owner-native .plan h2 { font-size:17px!important; letter-spacing:normal!important; }
+.owner-native .plan button { border-radius:8px!important; }
+.owner-native .plans-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))!important; }
+.owner-native :is(.quote-panel,.billing-quote-panel) { padding:10px!important; }
+.owner-native .quote-result { min-height:54px!important; padding:9px!important; }
+.owner-native .quote-result b { font-size:18px!important; white-space:normal; overflow-wrap:anywhere; }
+.owner-native .places-picker { border-radius:10px!important; box-shadow:none!important; }
+.owner-native :is(.ba-slim-notice,.trial-conversion-notice) { border-radius:9px!important; box-shadow:none!important; }
+.owner-native :focus-visible { outline:2px solid var(--pt-primary); outline-offset:2px; }
+@media(min-width:680px) and (max-width:1023px) {
+  .owner-native :is(.ba-page:not(.billing-page):not(.subscription-page) .ba-list,.op-list) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(min-width:1024px) {
+  .owner-native :is(.ba-page:not(.billing-page):not(.subscription-page) .ba-list,.op-list) { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .owner-native .od-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media(max-width:679px) {
+  .owner-native :is(.ba-page,.od-page,.op-page) { padding:3px 3px max(14px,env(safe-area-inset-bottom))!important; }
+  .owner-native :is(.ba-list,.op-list,.plans-grid,.od-grid) { grid-template-columns:minmax(0,1fr)!important; gap:7px!important; }
+  .owner-native .ba-search-card .ba-search { max-width:none; }
+  .owner-native .ba-table-scroll td { padding:8px 9px!important; }
+  .owner-native .op-filter > * { max-width:100%; }
+}
+@media print {
+  .owner-native :is(.ba-search-card,.ba-filter-chips,.op-toolbar,.op-filter,.eds-workspace-subtabs) { display:none!important; }
+}
+/* Keep the native compact status pills and full-width empty states. */
+.owner-native .ba-table-scroll td .ba-chip { display:inline-flex!important; width:max-content; max-width:100%; margin-top:0; }
+.owner-native .ba-list > .ba-empty { grid-column:1/-1; }
+.owner-native .ba-search-card[aria-label="Configured subscriptions"] > a { flex:0 1 auto; max-width:100%; }

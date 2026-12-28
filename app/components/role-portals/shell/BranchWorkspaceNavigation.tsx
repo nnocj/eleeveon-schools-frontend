@@ -30,6 +30,7 @@ type Props = {
   memberName?: string | null;
   onOpenStatus: () => void;
   onOpenAccount: () => void;
+  restrictedTitle?: string;
 };
 
 // Built-in route recognized by RolePortalShellContent for every role.
@@ -40,6 +41,9 @@ function navIdentity(items: RoleNavItem[]) {
   const keys = new Set(items.map((item) => item.key));
   if (keys.has("saasWorkspace")) {
     return { title: "Developer Portal", icon: "🛠️", pinKey: "eleeveon_developer_pin_cards" };
+  }
+  if (keys.has("teamOperations")) {
+    return { title:"Platform Team",icon:"🧩",pinKey:"eleeveon_platform_team_pin_cards" };
   }
   if (keys.has("ownerDashboard") || keys.has("institutionWorkspace")) {
     return { title: "Owner Portal", icon: "👑", pinKey: "eleeveon_owner_pin_cards" };
@@ -70,9 +74,9 @@ function ActionIcon({ name }: { name: BranchToolbarAction }) {
 
 export default function BranchWorkspaceNavigation({
   items, activeKey, onNavigate, branchName, online, memberImage,
-  memberName, onOpenStatus, onOpenAccount,
+  memberName, onOpenStatus, onOpenAccount, restrictedTitle,
 }: Props) {
-  const identity = navIdentity(items);
+  const identity = restrictedTitle?{title:restrictedTitle,icon:restrictedTitle==="Customer Service"?"🎧":"📣",pinKey:"eleeveon_"+restrictedTitle.toLowerCase().replaceAll(" ","_")+"_pin_cards"}:navIdentity(items);
   const workspace=useBranchWorkspaceScope();
   const scanScope:ScanScope|null=workspace.ready&&workspace.accountId&&workspace.schoolId&&workspace.branchId&&workspace.membership?.id&&(workspace.role==="branch_admin"||workspace.role==="accountant")?{accountId:workspace.accountId,schoolId:workspace.schoolId,branchId:workspace.branchId,membershipId:String(workspace.membership.id),role:workspace.role}:null;
   const scanKey=scanScope?scanScopeKey(scanScope):"";
@@ -181,16 +185,16 @@ export default function BranchWorkspaceNavigation({
         </div>
         <div className="ba-v7-header-actions">
           <button type="button" className="ba-v7-status" onClick={onOpenStatus}
-            aria-label={`Open sync status — ${online ? "online" : "offline"}`} title={`Sync ${online ? "online" : "offline"}`}>
+            aria-label={`Open ${restrictedTitle?"connection":"sync"} status — ${online ? "online" : "offline"}`} title={`${restrictedTitle?"Connection":"Sync"} ${online ? "online" : "offline"}`}>
             <span className={`ba-v7-dot ${online ? "is-online" : "is-offline"}`} aria-hidden="true" />
             <span className="ba-v7-status-name">{online ? "Online" : "Offline"}</span>
           </button>
-          <button type="button" className="ba-v7-status ba-v12-hub" onClick={() => navigateTo(HUB_KEY)}
+          {!restrictedTitle&&<button type="button" className="ba-v7-status ba-v12-hub" onClick={() => navigateTo(HUB_KEY)}
             aria-label="Open Eleeveon Hub" title="Eleeveon Hub"
             aria-current={activeKey === HUB_KEY ? "page" : undefined}>
             <span aria-hidden="true">✉</span><span className="ba-v7-status-name">Hub</span>
              <HubUnreadBadge />
-          </button>
+          </button>}
           <button type="button" className="ba-v7-avatar" onClick={onOpenAccount} aria-label="Open account and workspace">
             {memberImage && !avatarFailed ? (
               // eslint-disable-next-line @next/next/no-img-element

@@ -12,6 +12,7 @@
  * npm install recharts
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -61,7 +62,7 @@ export default function DeveloperInvoices({ navigate }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [dateField, setDateField] = useState<"created" | "due" | "paid">("created");

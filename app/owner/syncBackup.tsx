@@ -17,6 +17,7 @@
  * - all UI uses ba-* theme variables for dark mode, local density and owner branding support
  */
 
+import { useNativeRecordView } from "../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -395,7 +396,7 @@ export default function SyncBackupGoldenCompactPage() {
   const [syncing, setSyncing] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
 
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [filter, setFilter] = useState<SyncFilter>("all");
   const [backupScope, setBackupScope] = useState<BackupScope>("school");
   const [search, setSearch] = useState("");
@@ -644,12 +645,12 @@ export default function SyncBackupGoldenCompactPage() {
           {syncing ? "…" : "↻"}
         </button>
 
-        <button type="button" className={`ba-filter-button ${activeFilterCount ? "active" : ""}`} onClick={() => setFilterOpen(true)} aria-label="Open filters" title="Filters">
+        <button type="button" className={`ba-filter-button ${activeFilterCount ? "active" : ""}`} onClick={() => setFilterOpen(true)} aria-label="Open filters" data-branch-action="filter" title="Filters">
           <SliderIcon />
           {activeFilterCount ? <b>{activeFilterCount}</b> : null}
         </button>
 
-        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" title="More options">⋯</button>
+        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" data-branch-action="more" title="More options">⋯</button>
       </section>
 
       {activeFilterCount > 0 && (

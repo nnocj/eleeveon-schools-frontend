@@ -16,6 +16,7 @@
  *   receives a dedicated backend column.
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Bar,
@@ -691,7 +692,7 @@ export default function DeveloperPlans({ navigate }: Props) {
   const [featureFilter, setFeatureFilter] = useState<"all" | FeatureKey>("all");
   const [currencyFilter, setCurrencyFilter] = useState("all");
 
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [billingPreview, setBillingPreview] =
     useState<BillingPreview>("monthly");
 

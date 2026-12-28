@@ -33,6 +33,7 @@
  * DELETE /developer/database-designs/:id
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Bar,
@@ -489,7 +490,7 @@ export default function DeveloperDatabaseDesigner({ navigate }: Props) {
   const primary = settings?.primaryColor || "#2563eb";
 
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
 
   const [designs, setDesigns] = useState<TableDesign[]>([]);
   const [query, setQuery] = useState("");

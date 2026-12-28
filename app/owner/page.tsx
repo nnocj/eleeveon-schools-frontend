@@ -10,6 +10,7 @@ import React from "react";
 import RolePortalShell, { type RoleNavSection } from "../components/role-portals/RolePortalShell";
 import type { AppRole } from "../lib/auth/roleRedirect";
 import WorkspaceSubtabs from "../components/role-portals/WorkspaceSubtabs";
+import { OwnerPortalSurface } from "./OwnerPortalSurface";
 
 import SchoolsPage from "./schools";
 import OwnerDashboardPage from "./OwnerDashboard";
@@ -133,6 +134,16 @@ const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
   ownerAnnouncements: OwnerAnnouncementsPage,
 };
 
+// Apply the same native surface to both main workspaces and legacy destinations.
+const NATIVE_ROUTES: typeof ROUTES = Object.fromEntries(
+  Object.entries(ROUTES).map(([key, Component]) => [
+    key,
+    function NativeOwnerRoute(props: RouteProps) {
+      return <OwnerPortalSurface sharedToolbar><Component {...props} /></OwnerPortalSurface>;
+    },
+  ]),
+);
+
 export default function OwnerPage() {
   return (
     <RolePortalShell
@@ -142,7 +153,7 @@ export default function OwnerPage() {
       allowedRoles={["owner", "super_admin"] as AppRole[]}
       navSections={NAV_SECTIONS}
       navigationMode="branch-workspace"
-      routes={ROUTES}
+      routes={NATIVE_ROUTES}
       lockedContext={false}
       requireSchool={false}
       requireBranch={false}

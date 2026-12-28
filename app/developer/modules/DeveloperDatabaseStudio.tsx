@@ -28,6 +28,7 @@
  * npm install recharts
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Bar,
@@ -131,7 +132,7 @@ export default function DeveloperDatabaseStudio({ navigate }: Props) {
   const [filteredRecords, setFilteredRecords] = useState<JsonRecord[]>([]);
 
   const [search, setSearch] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
 
   const [page, setPage] = useState(1);
   const pageSize = 20;

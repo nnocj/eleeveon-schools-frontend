@@ -12,7 +12,7 @@ import { useActiveMembership } from "../context/active-membership-context";
 const DEFAULT_TITLE = "Eleeveon Schools";
 const DEFAULT_FAVICON = "/favicon.ico";
 const DEFAULT_APPLE_ICON = "/apple-touch-icon.png";
-const PLATFORM_ROLES = new Set(["developer", "platform_admin", "platform", "platform_team", "platform_owner"]);
+const PLATFORM_ROLES = new Set(["developer", "platform_admin", "platform", "platform_team", "platform_owner", "marketing_manager", "marketing_staff", "customer_service"]);
 const clean = (value: unknown) => String(value ?? "").trim();
 const normalize = (value: unknown) => clean(value).toLowerCase().replace(/[\s-]+/g, "_");
 const validMedia = (value: unknown) => {

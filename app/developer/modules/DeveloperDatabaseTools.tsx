@@ -27,6 +27,7 @@
  * npm install recharts
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Bar,
@@ -344,7 +345,7 @@ export default function DeveloperDatabaseTools({ navigate }: Props) {
 
   const primary = settings?.primaryColor || "var(--primary-color, #2563eb)";
 
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [tables, setTables] = useState<DbTableInfo[]>([]);
 
   const [loading, setLoading] = useState(true);

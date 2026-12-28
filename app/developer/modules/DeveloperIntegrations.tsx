@@ -22,6 +22,7 @@
  * POST   /developer/integrations/:id/test
  */
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Area,
@@ -352,7 +353,7 @@ export default function DeveloperIntegrations({ navigate }: Props) {
   const { settings } = useSettings();
   const primary = settings?.primaryColor || "#2563eb";
 
-  const [view, setView] = useState<ViewMode>("cards");
+  const [view, setView] = useNativeRecordView<ViewMode>();
   const [rows, setRows] = useState<IntegrationRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

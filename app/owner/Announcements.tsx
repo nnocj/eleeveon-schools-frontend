@@ -45,6 +45,7 @@
  * - no manual sync/version fields are written directly here
  */
 
+import { useNativeRecordView } from "../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -278,7 +279,7 @@ export default function OwnerAnnouncementsPage() {
   const primary = settings?.primaryColor || "var(--primary-color,#2563eb)";
 
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<ViewMode>("cards");
+  const [view, setView] = useNativeRecordView<ViewMode>();
   const [schools, setSchools] = useState<AnyRow[]>([]);
   const [branches, setBranches] = useState<AnyRow[]>([]);
   const [memberships, setMemberships] = useState<AnyRow[]>([]);
@@ -695,14 +696,14 @@ export default function OwnerAnnouncementsPage() {
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search announcements..." aria-label="Search announcements" />
         </label>
 
-        <button type="button" className="ba-add-inline" onClick={openCreate} aria-label="New owner announcement">+</button>
+        <button type="button" className="ba-add-inline" onClick={openCreate} aria-label="New owner announcement" data-branch-action="add">+</button>
 
-        <button type="button" className={`ba-filter-button ${activeFilterCount ? "active" : ""}`} onClick={() => setFilterOpen(true)} aria-label="Open filters" title="Filters">
+        <button type="button" className={`ba-filter-button ${activeFilterCount ? "active" : ""}`} onClick={() => setFilterOpen(true)} aria-label="Open filters" data-branch-action="filter" title="Filters">
           <SliderIcon />
           {activeFilterCount ? <b>{activeFilterCount}</b> : null}
         </button>
 
-        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options">⋯</button>
+        <button type="button" className="ba-icon-button" onClick={() => setMoreOpen(true)} aria-label="More options" data-branch-action="more">⋯</button>
       </section>
 
       {activeFilterCount > 0 && (

@@ -20,6 +20,9 @@
  */
 
 import React from "react";
+import PlatformOperationsWorkspace from "../components/platform-operations/PlatformOperationsWorkspace";
+import {platformNativeRoute} from "../components/platform-operations/PlatformPortalSkin";
+import {WorkspacePickerGrid,WorkspacePickerCard,WorkspacePickerTrail} from "../components/role-portals/assessments/WorkspacePickerCards";
 
 import RolePortalShell, {
   type RoleNavSection,
@@ -51,7 +54,7 @@ type RouteProps = {
 // NAVIGATION
 // ======================================================
 
-export const NAV_SECTIONS: RoleNavSection[] = [
+const LEGACY_NAV_SECTIONS: RoleNavSection[] = [
   {
     title: "Today",
     defaultOpen: true,
@@ -105,14 +108,25 @@ export const NAV_SECTIONS: RoleNavSection[] = [
 // ======================================================
 
 function PlatformTeamDashboardRoute(props: RouteProps) {
-  return <PlatformTeamDashboard {...props} navSections={NAV_SECTIONS} />;
+  return <PlatformTeamDashboard {...props} navSections={LEGACY_NAV_SECTIONS} />;
 }
 
+// Compact top-level destinations, native cards for each group. Keep every
+// existing legacy route and its real module implementation.
+const groups=LEGACY_NAV_SECTIONS.map((group,i)=>({key:"teamGroup"+i,label:group.title,icon:["✅","🏫","🧪","📚","👥"][i],items:group.items}));
+export const NAV_SECTIONS:RoleNavSection[]=[{title:"Workspaces",defaultOpen:true,items:[
+ ...groups.map(g=>({key:g.key,label:g.label,icon:g.icon})),{key:"teamOperations",label:"Operations",icon:"🏢"}
+]}];
+function GroupRoute({group,navigate}:{group:typeof groups[number];navigate:(key:string)=>void}){
+ return <WorkspacePickerGrid label={group.label}>{group.items.map(item=><WorkspacePickerCard key={item.key} kind="setup" title={item.label} icon={item.icon} onOpen={()=>navigate(item.key)}/>)}</WorkspacePickerGrid>;
+}
 // ======================================================
 // ROUTES
 // ======================================================
 
 const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
+  ...Object.fromEntries(groups.map(g=>[g.key,(props:RouteProps)=><GroupRoute group={g} navigate={props.navigate}/>])),
+  teamOperations: ()=> <PlatformOperationsWorkspace routeKey="teamOperations"/>,
   dashboard: PlatformTeamDashboardRoute,
   myWork: MyWork,
   supportDesk: SupportDesk,
@@ -131,15 +145,21 @@ const ROUTES: Record<string, React.ComponentType<RouteProps>> = {
   settings: PlatformTeamSettings,
 };
 
+const NATIVE_ROUTES=Object.fromEntries(Object.entries(ROUTES).map(([key,Component])=>{
+ const group=groups.find(g=>g.items.some(i=>i.key===key));
+ const Wrapped=platformNativeRoute(Component);
+ return [key,(props:RouteProps)=><>{group&&<WorkspacePickerTrail back={{label:group.label,onClick:()=>props.navigate(group.key)}} context={group.items.find(i=>i.key===key)?.label}/>}<Wrapped {...props}/></>];
+}));
 export default function PlatformTeamPage() {
   return (
     <RolePortalShell
       portalTitle="Platform Team"
       portalSubtitle="Safe workspace for support, QA, releases, customer success, billing help and platform operations"
-      homeKey="dashboard"
+      homeKey="teamGroup0"
       allowedRoles={["platform_team", "developer"] as AppRole[]}
       navSections={NAV_SECTIONS}
-      routes={ROUTES}
+      routes={NATIVE_ROUTES}
+      navigationMode="branch-workspace"
       lockedContext={false}
       requireSchool={false}
       requireBranch={false}

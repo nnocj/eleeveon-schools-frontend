@@ -1,5 +1,6 @@
 "use client";
 
+import {useNativeRecordView} from "../../components/platform-operations/nativeRecordView";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Area,
@@ -212,7 +213,7 @@ export default function DeveloperSettings() {
   const { settings } = useSettings();
   const primary = settings?.primaryColor || "var(--primary-color, #2563eb)";
 
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useNativeRecordView<ViewMode>();
   const [rows, setRows] = useState<Row[]>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

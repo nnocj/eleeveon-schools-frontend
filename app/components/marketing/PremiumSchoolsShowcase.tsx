@@ -89,7 +89,7 @@ function SampleExamination(){
 const schoolValueGroups = [
  {title:"Earn more",items:[
   ["Student ID cards","Issue branded cards in batches, set validity periods, renew expired cards and issue replacements when needed."],
-  ["Mock examinations","Prepare your own mock papers, objective answer sheets and marking schemes for school-led revision programmes."],
+  ["Examinations and reports","Prepare school-branded exam papers, objective answer sheets, marking schemes and premium colour report cards. Reduce design costs or recover agreed production costs."],
   ["Certificates and awards","Issue graduation, achievement and participation certificates in batches, with verifiable credentials."],
  ]},
  {title:"Spend less",items:[
@@ -104,6 +104,65 @@ const schoolValueGroups = [
  ]},
 ] as const;
 
+// Public, local-only estimates. Work in pesewas for exact currency arithmetic.
+const valueDefaults={cards:"300",cardPrice:"50",cardCost:"30",candidates:"40",mockMargin:"10"};
+const valueLimit=1_000_000;
+function estimateInput(value:string,kind:"count"|"money"|"margin"){
+ if(!value.trim())return null;
+ const n=Number(value);
+ if(!Number.isFinite(n)||n>(valueLimit)||n<(kind==="margin"?-valueLimit:0))return null;
+ if(kind==="count")return Number.isInteger(n)?n:null;
+ const cents=Math.round(n*100);
+ return Math.abs(n*100-cents)<1e-6?cents:null;
+}
+const estimateMoney=new Intl.NumberFormat("en-GH",{maximumFractionDigits:0});
+const estimateMoneyWithPesewas=new Intl.NumberFormat("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2});
+function estimateAmount(cents:number|null){
+ return cents===null?"—":(cents<0?"−":"")+"GH₵"+(cents%100===0?estimateMoney:estimateMoneyWithPesewas).format(Math.abs(cents)/100);
+}
+function ValueField({label,value,onChange,kind}:{label:string;value:string;onChange:(v:string)=>void;kind:"count"|"money"|"margin"}){
+ const valid=estimateInput(value,kind)!==null;
+ return <label className="ps-value-field">
+  <span>{label}</span>
+  <input type="number" inputMode={kind==="count"?"numeric":"decimal"} step={kind==="count"?1:0.01}
+   min={kind==="margin"?-valueLimit:0} max={valueLimit} value={value}
+   aria-invalid={!valid} onChange={e=>onChange(e.target.value)}/>
+ </label>;
+}
+function SchoolValueExamples(){
+ const [figures,setFigures]=useState({...valueDefaults});
+ const update=(field:keyof typeof valueDefaults)=>(value:string)=>setFigures(previous=>({...previous,[field]:value}));
+ const cards=estimateInput(figures.cards,"count"),price=estimateInput(figures.cardPrice,"money"),cost=estimateInput(figures.cardCost,"money");
+ const candidates=estimateInput(figures.candidates,"count"),margin=estimateInput(figures.mockMargin,"margin");
+ const cardProfit=cards===null||price===null||cost===null?null:cards*(price-cost);
+ const mockProfit=candidates===null||margin===null?null:candidates*margin;
+ const cardChanged=figures.cards!==valueDefaults.cards||figures.cardPrice!==valueDefaults.cardPrice||figures.cardCost!==valueDefaults.cardCost;
+ const mockChanged=figures.candidates!==valueDefaults.candidates||figures.mockMargin!==valueDefaults.mockMargin;
+ return <div className="ps-school-value-examples" aria-label="Explore illustrative income opportunities">
+  <article className="ps-school-value-example" aria-label="Student ID card income estimate">
+   <div className="ps-value-example-title"><span>Student ID cards</span><button type="button" disabled={!cardChanged} aria-label="Reset student ID figures" onClick={()=>setFigures(previous=>({...previous,cards:valueDefaults.cards,cardPrice:valueDefaults.cardPrice,cardCost:valueDefaults.cardCost}))}>Reset</button></div>
+   <strong aria-live="polite" aria-atomic="true">{estimateAmount(cardProfit)}</strong>
+   <p>Estimate margins when issuing new ID cards, renewing expired cards or replacing lost cards.</p>
+   <div className="ps-value-example-fields">
+    <ValueField label="Number of cards" value={figures.cards} onChange={update("cards")} kind="count"/>
+    <ValueField label="Price per card (GH₵)" value={figures.cardPrice} onChange={update("cardPrice")} kind="money"/>
+    <ValueField label="Printing per card (GH₵)" value={figures.cardCost} onChange={update("cardCost")} kind="money"/>
+   </div>
+   <small aria-live="polite">{cardProfit===null?"Enter valid figures to estimate.":cardProfit<0?"Illustrative gross loss per issuance":"Illustrative gross profit per issuance"}</small>
+  </article>
+  <article className="ps-school-value-example" aria-label="Examination and report card income estimate">
+   <div className="ps-value-example-title"><span>Mocks, exams &amp; report cards</span><button type="button" disabled={!mockChanged} aria-label="Reset examination and report card figures" onClick={()=>setFigures(previous=>({...previous,candidates:valueDefaults.candidates,mockMargin:valueDefaults.mockMargin}))}>Reset</button></div>
+   <strong aria-live="polite" aria-atomic="true">{estimateAmount(mockProfit)}</strong>
+   <p>Estimate margins on school-led exams, mock examinations or premium full-colour report cards.</p>
+   <div className="ps-value-example-fields">
+    <ValueField label="Students or candidates" value={figures.candidates} onChange={update("candidates")} kind="count"/>
+    <ValueField label="Margin per student (GH₵)" value={figures.mockMargin} onChange={update("mockMargin")} kind="margin"/>
+   </div>
+   <small aria-live="polite">{mockProfit===null?"Enter valid figures to estimate.":mockProfit<0?"Illustrative gross loss per term":"Illustrative gross profit per term"}</small>
+  </article>
+ </div>;
+}
+
 function GrowthStory(){
  return <section className="ps-section ps-school-value" id="growth" aria-labelledby="public-school-value-title">
   <div className="ps-wrap">
@@ -111,23 +170,14 @@ function GrowthStory(){
     <h2 id="public-school-value-title">Earn more. Spend less.<br/><span>Grow your school.</span></h2>
     <p>Turn work your school already does into opportunities to recover costs, generate income and deliver a more professional service to families.</p>
    </div>
-   <div className="ps-school-value-examples" aria-label="Illustrative income opportunities">
-    <article className="ps-school-value-example">
-     <span>Student ID cards</span><strong>GH₵6,000</strong>
-     <p>300 cards at GH₵50 each, with a GH₵30 printing cost per card.</p><small>Illustrative gross profit per issuance</small>
-    </article>
-    <article className="ps-school-value-example">
-     <span>School-led mocks</span><strong>GH₵400</strong>
-     <p>40 candidates at an illustrative GH₵10 margin per candidate.</p><small>Illustrative gross profit per term</small>
-    </article>
-   </div>
+   <SchoolValueExamples/>
    <div className="ps-school-value-grid" id="school-value">
     {schoolValueGroups.map(group=><article key={group.title} className="ps-school-value-card">
      <h3>{group.title}</h3>
      <ul className="ps-school-value-list">{group.items.map(([title,description])=><li key={title}><strong>{title}</strong><span>{description}</span></li>)}</ul>
     </article>)}
    </div>
-   <p className="ps-school-value-note">Examples are illustrative, not guaranteed earnings or recommended charges. Actual margins depend on participation, affordable pricing and all related costs. Printing, materials and other costs are separate from the Eleeveon subscription.</p>
+   <p className="ps-school-value-note">Examples are illustrative, not guaranteed earnings or recommended charges. Use margins after printing and other direct costs, with appropriate school-approved charges. Printing, materials and other costs are separate from the Eleeveon subscription.</p>
   </div>
  </section>;
 }

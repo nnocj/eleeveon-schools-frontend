@@ -5,6 +5,7 @@ import SchoolsBrandMark from "../branding/SchoolsBrandMark";
 import "./premium-schools.css";
 import AccountabilityDemo from "./AccountabilityDemo";
 import ShowcaseColourPicker from "./ShowcaseColourPicker";
+import WakKeyboardShowcase from "./WakKeyboardShowcase";
 
 // Public document marketing receives only fixed, reduced-resolution raster
 // previews. Actual report, identity and certificate renderers are not imported
@@ -217,18 +218,15 @@ function FutureWorkspaces(){
   <section className="ps-section ps-language" id="language" aria-labelledby="public-language-title">
    <div className="ps-wrap ps-language-grid">
     <div className="ps-section-copy">
-     <h2 id="public-language-title">Your language belongs in the digital world.</h2>
-     <p>Daregine WAK brings Ghanaian alphabet characters, tone marks and French accents to supported document editors.</p>
-     <ul className="ps-benefits"><li>WAK-1: Twi and Ga, including tone and nasal vowels.</li><li>WAK-2: broader Ghanaian alphabet. WAK-3: French.</li><li>Native typing remains available.</li></ul>
+     <h2 id="public-language-title">Every language belongs in the digital classroom.</h2>
+     <p>Daregine WAK brings special alphabet characters, vowel marks and accents into Eleeveon’s document editors.</p>
+     <p className="ps-language-community">Akan (Twi and Fante), Ga, Dangme, Ewe, Hausa, Dagbani, Dagaare, Gonja, Nzema, Kasem and many more — every language community is welcome.</p>
+     <ul className="ps-benefits"><li>WAK-1: dedicated Twi and Ga layout, with high, low and nasal vowel marks.</li><li>WAK-2: wider Ghanaian alphabet, including letters used in Ewe such as ɖ, ƒ, ɣ and ʋ.</li><li>WAK-3: French letters and accents.</li></ul>
+     <p className="ps-quiet">Use your device’s own keyboard for other languages and characters. Dedicated WAK keys vary by layout.</p>
     </div>
     <figure className="ps-language-figure">
-     <div className="ps-language-art">
-      <div className="ps-wak-name">Daregine <strong>WAK-1</strong></div>
-      <div className="ps-wak-letters" aria-label="Examples of African alphabet characters">{["ɛ","ɔ","ŋ","ã","ɛ̃","ɔ̃","á","à"].map(letter=><span key={letter}>{letter}</span>)}</div>
-      <div className="ps-accent-example"><span>◌́ + ɛ</span><strong>ɛ́</strong><span>◌̃ + ɔ</span><strong>ɔ̃</strong></div>
-      <p>Twi &amp; Ga · Tone and nasal vowels</p>
-     </div>
-     <figcaption>WAK-1 character illustration · Available within supported document editors; standalone keyboard development is planned.</figcaption>
+     <WakKeyboardShowcase/>
+     <figcaption>Try the actual Daregine keyboard: switch between W1, W2 and W3 within the same keyboard. Practice text is not saved. Available in supported Eleeveon document editors; standalone keyboard development is planned.</figcaption>
     </figure>
    </div>
   </section>

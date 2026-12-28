@@ -235,29 +235,35 @@
 .ps-retention-after>p{color:var(--ps-ink);font-weight:650}
 .ps-roadmap-note{margin:24px 0 0;font-size:13px;line-height:1.5;color:var(--ps-muted)}
 .ps-language{background:var(--ps-surface);border-top:1px solid var(--ps-line)}
-.ps-language-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);align-items:center;gap:58px}
+.ps-language-grid{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);align-items:center;gap:clamp(24px,4vw,48px)}
 .ps-language-principle{color:var(--ps-brand);font-size:clamp(18px,2vw,24px);line-height:1.4;margin:18px 0!important}
 .ps-language-figure{margin:0;min-width:0}
-.ps-language-art{background:linear-gradient(150deg,#183d3e,#101f2b);color:#f1fbf8;border:1px solid #2e6260;border-radius:20px;padding:clamp(20px,3vw,36px);box-shadow:0 15px 36px #142b3b22}
-.ps-wak-name{color:#91dfce;font-size:clamp(23px,3.2vw,34px);letter-spacing:-.045em;line-height:1.2;font-weight:500}
-.ps-wak-name strong{color:white;font-weight:800}
-.ps-wak-letters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:28px 0 18px}
-.ps-wak-letters span{display:grid;place-items:center;border-radius:9px;min-height:60px;background:#1c6256;border:1px solid #4e9886;color:#fff;font-family:Arial,sans-serif;font-size:clamp(24px,3vw,36px);line-height:1;font-weight:650}
-.ps-accent-example{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:8px;align-items:center}
-.ps-accent-example span,.ps-accent-example strong{background:#263e46;border:1px solid #577774;border-radius:7px;padding:10px;text-align:center;font-size:18px}
-.ps-accent-example strong{color:#92dfce;font-size:23px}
-.ps-language-art>p{font-size:15px;color:#c3eee1;line-height:1.5;margin:23px 0 0;font-weight:650}
+/* Embed the actual document editor dock in the public practice area.
+   Only its position and host variables differ from the fixed app keyboard. */
+.ps-language-community{font-size:15px!important;color:var(--ps-ink)!important;line-height:1.6!important}
+.ps-wak-demo{min-width:0;border:1px solid var(--ps-line);border-radius:15px;overflow:hidden;background:var(--ps-surface);box-shadow:0 10px 30px #112b3010;
+ --surface:var(--ps-surface);--surface-2:var(--ps-stage);--text:var(--ps-ink);--border:var(--ps-line);--primary-color:var(--ps-brand)}
+.ps-wak-demo-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 15px;border-bottom:1px solid var(--ps-line)}
+.ps-wak-demo-heading strong{display:block;color:var(--ps-ink);font-size:18px;line-height:1.3;letter-spacing:-.025em}
+.ps-wak-demo-heading strong span{color:var(--ps-brand)}
+.ps-wak-demo-heading small{display:block;color:var(--ps-muted);font-size:12px;margin-top:2px}
+.ps-wak-demo-heading button,.ps-wak-reopen button{font:inherit;font-size:13px;font-weight:600;line-height:1.25;padding:8px 13px;border:1px solid var(--ps-line);border-radius:7px;background:var(--ps-surface);color:var(--ps-ink);cursor:pointer;white-space:nowrap}
+.ps-wak-demo-heading button:disabled{opacity:.45;cursor:default}
+.ps-wak-input-area{padding:12px 15px;display:grid;gap:7px}
+.ps-wak-input-area label{font-size:12px;font-weight:650;color:var(--ps-muted)}
+.ps-wak-input-area textarea{display:block;width:100%;min-height:90px;resize:vertical;max-height:180px;box-sizing:border-box;border:1px solid var(--ps-line);border-radius:8px;padding:11px 12px;font:500 18px/1.5 system-ui,Arial,sans-serif;color:var(--ps-ink);background:var(--ps-bg);outline:0}
+.ps-wak-input-area textarea:focus{border-color:var(--ps-brand);outline:2px solid color-mix(in srgb,var(--ps-brand) 32%,transparent)}
+.ps-wak-input-area textarea::placeholder{font-size:14px;color:var(--ps-muted)}
+.ps-wak-pending{font-size:12px;color:var(--ps-brand)}
+.ps-wak-demo .wak-dock[data-inline="true"]{position:relative;inset:auto;z-index:auto;width:100%;height:310px;box-shadow:none;border-top:1px solid var(--ps-line);padding-bottom:4px}
+.ps-wak-reopen{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 15px;background:var(--ps-bg);border-top:1px solid var(--ps-line)}
+.ps-wak-reopen span{font-size:12px;color:var(--ps-muted)}
+@media(max-width:450px){.ps-wak-demo-heading,.ps-wak-input-area{padding:11px}.ps-wak-demo .wak-dock[data-inline="true"]{height:300px}.ps-wak-demo .wak-dock-toolbar button{font-size:11px}}
 .ps-language-figure figcaption{color:var(--ps-muted);font-size:12px;margin:11px 3px 0;line-height:1.5;text-align:center}
 @media(max-width:800px){
  .ps-institution-intro,.ps-language-grid,.ps-retention-grid{grid-template-columns:minmax(0,1fr);gap:24px}
  .ps-principles,.ps-document-types{grid-template-columns:minmax(0,1fr);gap:18px}
  .ps-philosophy{margin-top:24px}
-}
-@media(max-width:450px){
- .ps-wak-letters{gap:6px}
- .ps-wak-letters span{min-height:48px}
- .ps-accent-example{gap:5px}
- .ps-accent-example span,.ps-accent-example strong{padding:8px;font-size:16px}
 }
 
 /* 7H.1: a commercial value story with a customer-controlled illustration,

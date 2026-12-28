@@ -1,0 +1,33 @@
+/* Full-width mobile IME-style dock; never participates in document flow. */
+.wak-dock{position:fixed;z-index:2147483000;box-sizing:border-box;display:grid;grid-template-rows:minmax(20px,.58fr) repeat(5,minmax(0,1fr));gap:4px;padding:4px 3px max(4px,env(safe-area-inset-bottom,0px));background:var(--surface-2,var(--surface,#e5e7eb));color:var(--text,#172033);border-top:1px solid var(--border,#cbd5e1);box-shadow:0 -4px 16px #0001;user-select:none;-webkit-user-select:none;touch-action:manipulation;font:inherit;overflow:hidden}
+.wak-dock-toolbar,.wak-dock-row{display:flex;align-items:stretch;gap:3px;width:100%;min-width:0;min-height:0}
+.wak-dock-toolbar{align-items:stretch;justify-content:space-between;gap:4px}
+.wak-dock-profiles,.wak-dock-utilities{display:flex;min-width:0;gap:2px;align-items:stretch}.wak-dock-profiles{flex:3 1 0}.wak-dock-utilities{flex:6 1 0;justify-content:flex-end}
+.wak-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.wak-dock button{appearance:none;-webkit-appearance:none;flex:1 1 0;min-width:0;min-height:0;height:100%;padding:0!important;border:1px solid var(--border,#d4d7dd);border-radius:5px;background:var(--surface,#fff);color:var(--text,#172033);font:600 18px/1 system-ui,Arial,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 1px #0001;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.wak-dock button:focus-visible{outline:2px solid var(--primary-color,#8a38cb);outline-offset:-2px}
+.wak-dock button:active{background:color-mix(in srgb,var(--primary-color,#8a38cb) 18%,var(--surface,#fff))}
+.wak-dock .wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff));border-color:var(--primary-color,#8a38cb)}
+.wak-dock-toolbar button{flex:1 1 0;min-width:0;padding:0 2px!important;font-size:13px;box-shadow:none;background:transparent;border-color:transparent}
+.wak-dock-profiles button{border-color:var(--border,#d4d7dd);font-size:12px;font-weight:750}
+.wak-dock-toolbar .wak-dock-hide{font-size:20px;min-width:23px;color:var(--text,#172033)}
+.wak-dock-special button{font-size:19px;font-weight:600;line-height:1.3}
+.wak-dock[data-tone-modes="true"]{grid-template-rows:minmax(19px,.55fr) minmax(20px,.57fr) repeat(5,minmax(0,1fr));gap:3px}
+.wak-tone-modes{display:flex;min-width:0;min-height:0;gap:3px}
+.wak-tone-modes button{font-size:12px;font-weight:650;box-shadow:none;background:transparent}
+.wak-tone-modes button.wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 18%,var(--surface,#fff))}
+.wak-dock[data-profile="wak1"] .wak-dock-special button{font-size:clamp(15px,5.1vw,22px);font-weight:600}
+.wak-dock[data-profile="wak1"] .wak-dock-letters button{font-size:clamp(17px,5.7vw,24px)}
+.wak-dock[data-profile="wak1"] .wak-dock-letters-2{width:90%;justify-self:center}
+.wak-dock[data-short="true"] .wak-tone-modes button{font-size:10px}
+.wak-dock:not([data-profile="wak1"]) .wak-dock-letters button{font-size:clamp(16px,5.7vw,24px)}
+.wak-dock:not([data-profile="wak1"]) .wak-dock-letters-1{width:92%;justify-self:center}
+.wak-dock:not([data-profile="wak1"]) .wak-dock-letters-2{width:100%}
+.wak-dock[data-short="true"] .wak-dock-toolbar button{font-size:10px}
+.wak-dock[data-short="true"] .wak-dock-row button{font-size:13px}
+.wak-dock button:disabled{opacity:.45}.wak-dock .wak-layer{flex:1.5 1 0;font-size:12px}
+.wak-dock-letters-2 .wak-dock-modifier{flex:1.25 1 0}
+.wak-dock .wak-dock-modifier{background:color-mix(in srgb,var(--surface,#fff) 65%,var(--border,#bfc5ce));font-size:16px}
+.wak-dock .wak-dock-modifier.wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff))}
+.wak-dock-bottom .wak-dock-space{flex:4.5 1 0;font-size:15px;font-weight:600}.wak-dock-bottom .wak-dock-enter{flex:1.7 1 0}.wak-dock-bottom>button:first-child{flex:1.65 1 0}
+@media(max-width:340px){.wak-dock{gap:3px;padding-inline:2px}.wak-dock-row{gap:2px}.wak-dock-letters button{font-size:16px}.wak-dock-toolbar button{padding:0 1px!important;font-size:11px}.wak-dock .wak-layer{font-size:11px}.wak-dock .wak-dock-modifier{font-size:13px}}

@@ -4,9 +4,10 @@ import {RibbonSlot,AuthoringQuickSlot} from "./AuthoringRibbon";
 import React,{useEffect,useLayoutEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {ACCENTS,composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,wakLetter,wakDockGeometry,wakWorkspaceInsets,type WakAccent,type WakEdit,type WakKey} from "../../../lib/documents/wak1";
-import {WAK_PROFILES,WAK_PROFILE_IDS,isWakProfile,readWakProfile,rememberWakProfile,wakProfileStrip,wakTwiGaStrip,wakTwiGaDirectCharacters,WAK_TWI_GA_MODES,WAK_TWI_GA_MODE_LABELS,type WakTwiGaMode,type WakProfileId,type WakProfileKey} from "../../../lib/documents/wak-profiles";
+import {WAK_PROFILES,WAK_PROFILE_IDS,isWakProfile,readWakProfile,rememberWakProfile,wakTwiGaDirectCharacters,type WakTwiGaMode,type WakProfileId,type WakProfileKey} from "../../../lib/documents/wak-profiles";
 import {configuredWakPhysicalKey,defaultWakShortcuts,readWakShortcuts,saveWakShortcuts,wakShortcutEntries,wakShortcutStorage,type WakShortcutSettings} from "../../../lib/documents/wak-shortcuts";
 import WakShortcutSettingsPanel from "./WakShortcutSettingsPanel";
+import WakKeyboardDock from "./WakKeyboardDock";
 import {inlineText,inlineSelection,setInlineSelection,paintInlineRuns,paintInlineParagraphs} from "../../../lib/documents/rich-inline-dom";
 import type {RichRun,RichTextBlock} from "../../../lib/documents/rich-document";
 import type {ParagraphCommand,ParagraphRange} from "../../../lib/documents/rich-paragraph-edit";
@@ -35,7 +36,6 @@ type Props={title:string;body:string;bodyLabel:string;onTitleChange:(value:strin
 };
 const snapshot=(value:string):WakEdit=>({value,selection:{start:value.length,end:value.length}});
 const MAX_HISTORY=80;
-const symbols=[["1","2","3","4","5","6","7","8","9","0"],["@", "#", "₵", "$", "%", "&", "(", ")", "-", "+"],["!", "?", "'", '"', ",", ".", ":", ";", "/", "="]];
 export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,onBodyChange,bodyIdentity,bodyRows=12,bodyMaxLength=MAX_DOCUMENT_TEXT,onBodySelection,onBodyUndo,onBodyRedo,bodyInsert,bodySelect,onBodyFormat,wakEnabled,onWakToggle,paperTitleHost,hideTitle=false,paperBody=false,paperBodyStyle,richRuns,richParagraphs,paperListMarker,onBodyParagraphCommand,onBodyTab,onBodyTablePaste}:Props){
  const titleRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLTextAreaElement>(null),inlineRef=useRef<HTMLDivElement>(null),editorRef=useRef<HTMLDivElement>(null),dockRef=useRef<HTMLDivElement>(null);
  const [mobile,setMobile]=useState(false),[dockOpen,setDockOpen]=useState(false);
@@ -508,35 +508,12 @@ export default function WakDocumentEditor({title,body,bodyLabel,onTitleChange,on
    </div>}
   </section></AuthoringDialog>}
   {docked&&typeof document!=="undefined"&&createPortal(
-   <div ref={dockRef} className="wak-dock" data-profile={profileId} data-tone-modes={profileId==="wak1"&&!symbolsOpen?"true":undefined} data-short={Number(dockStyle.height)<190?"true":undefined} style={dockStyle} role="group" aria-label={"Daregine "+profile.name+" keyboard"} onPointerDown={e=>{if(e.target===e.currentTarget)e.preventDefault();}}>
-    <div className="wak-dock-toolbar">
-     <div className="wak-dock-profiles" role="group" aria-label="Keyboard layout">{WAK_PROFILE_IDS.map(id=>keyButton(WAK_PROFILES[id].shortName,()=>chooseProfile(id),WAK_PROFILES[id].name+" · "+WAK_PROFILES[id].description,id===profileId?"wak-selected":"",id===profileId))}</div>
-     <div className="wak-dock-utilities">
-      {keyButton("Caps",()=>setCaps(v=>!v),"Caps lock",caps?"wak-selected":"",caps)}
-      {keyButton("←",()=>apply({type:"left"}),"Move caret left")}
-      {keyButton("→",()=>apply({type:"right"}),"Move caret right")}
-      {keyButton("↶",()=>apply({type:"undo"}),"Undo")}
-      {keyButton("↷",()=>apply({type:"redo"}),"Redo")}
-      {keyButton("⌄",dismissDock,"Hide keyboard","wak-dock-hide")}
-     </div>
-     <span className="wak-sr-only" aria-live="polite">{accentDisplay.length?literalAccents(accentDisplay)+" + letter":""}</span>
-    </div>
-    {profileId==="wak1"&&!symbolsOpen&&<div className="wak-tone-modes" role="group" aria-label="Twi and Ga vowel marks">{WAK_TWI_GA_MODES.map(mode=>keyButton(WAK_TWI_GA_MODE_LABELS[mode],()=>setToneMode(mode),WAK_TWI_GA_MODE_LABELS[mode]+" vowel strip",toneMode===mode?"wak-selected":"",toneMode===mode))}</div>}
-    <div className="wak-dock-row wak-dock-special">{symbolsOpen?Array.from("1234567890").map(n=>keyButton(n,()=>apply({type:"text",text:n}))):(profileId==="wak1"?wakTwiGaStrip(toneMode):wakProfileStrip(profileId,alternate)).map(stripKey)}</div>
-    {(symbolsOpen?symbols.slice(1).concat([["[","]","{","}","_","*","/"]]):profile.rows).map((row,i)=><div key={i} className={"wak-dock-row wak-dock-letters wak-dock-letters-"+i}>
-     {i===2&&keyButton("⇧",()=>setShift(v=>!v),"Shift","wak-dock-modifier"+(shift?" wak-selected":""),shift,symbolsOpen)}
-     {row.map(letter=>symbolsOpen?keyButton(letter,()=>apply({type:"text",text:letter})):keyButton(wakLetter(letter,upper),()=>insertLetter(letter)))}
-     {i===2&&keyButton("⌫",()=>apply({type:"backspace"}),"Backspace","wak-dock-modifier")}
-    </div>)}
-    <div className="wak-dock-row wak-dock-bottom">
-     {keyButton(symbolsOpen?"ABC":"123",()=>setSymbols(v=>!v),"Numbers and symbols","wak-dock-modifier",symbolsOpen)}
-     {!symbolsOpen&&profile.alternate.length>0&&keyButton(alternate?"ABC":profileId==="wak2"&&accentDisplay.length?literalAccents(accentDisplay):profile.alternateLabel,()=>setAlternate(v=>!v),alternate?"Return to main language letters":profile.alternateLabel+" characters","wak-dock-modifier wak-layer",alternate)}
-     {keyButton(",",()=>apply({type:"text",text:","}),"Comma")}
-     {keyButton("Space",()=>apply({type:"text",text:" "}),"Space","wak-dock-space")}
-     {keyButton(".",()=>apply({type:"text",text:"."}),"Period")}
-     {active==="title"?keyButton("Next",advance,"Next field","wak-dock-modifier wak-dock-enter"):keyButton("↵",()=>{if(!runBodyParagraph("enter"))apply({type:"text",text:"\n"});},"New paragraph or line","wak-dock-modifier wak-dock-enter")}
-    </div>
-   </div>,document.body)}
+   <WakKeyboardDock dockRef={dockRef} dockStyle={dockStyle} short={Number(dockStyle.height)<190}
+    profileId={profileId} chooseProfile={chooseProfile} toneMode={toneMode} setToneMode={setToneMode}
+    alternate={alternate} setAlternate={setAlternate} symbolsOpen={symbolsOpen} setSymbols={setSymbols}
+    caps={caps} setCaps={setCaps} shift={shift} setShift={setShift} accentDisplay={accentDisplay}
+    apply={key=>apply(key)} dismissDock={dismissDock} active={active} advance={advance}
+    onEnter={()=>{if(!runBodyParagraph("enter"))apply({type:"text",text:"\n"});}}/>,document.body)}
  </div>;
 }
 const css=`
@@ -553,44 +530,11 @@ const css=`
 .wak-shortcut-list>div{display:flex;justify-content:space-between;gap:6px;padding:3px 0;border-bottom:1px solid var(--border,#d4dae3)}
 .wak-character-tools{margin-top:8px}.wak-character-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
 .wak-character-row button{min-width:32px;min-height:30px;padding:3px 8px;font-size:16px;border-radius:5px}
-/* Full-width mobile IME-style dock; never participates in document flow. */
-.wak-dock{position:fixed;z-index:2147483000;box-sizing:border-box;display:grid;grid-template-rows:minmax(20px,.58fr) repeat(5,minmax(0,1fr));gap:4px;padding:4px 3px max(4px,env(safe-area-inset-bottom,0px));background:var(--surface-2,var(--surface,#e5e7eb));color:var(--text,#172033);border-top:1px solid var(--border,#cbd5e1);box-shadow:0 -4px 16px #0001;user-select:none;-webkit-user-select:none;touch-action:manipulation;font:inherit;overflow:hidden}
-.wak-dock-toolbar,.wak-dock-row{display:flex;align-items:stretch;gap:3px;width:100%;min-width:0;min-height:0}
-.wak-dock-toolbar{align-items:stretch;justify-content:space-between;gap:4px}
-.wak-dock-profiles,.wak-dock-utilities{display:flex;min-width:0;gap:2px;align-items:stretch}.wak-dock-profiles{flex:3 1 0}.wak-dock-utilities{flex:6 1 0;justify-content:flex-end}
-.wak-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
-.wak-dock button{appearance:none;-webkit-appearance:none;flex:1 1 0;min-width:0;min-height:0;height:100%;padding:0!important;border:1px solid var(--border,#d4d7dd);border-radius:5px;background:var(--surface,#fff);color:var(--text,#172033);font:600 18px/1 system-ui,Arial,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 1px #0001;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.wak-dock button:focus-visible{outline:2px solid var(--primary-color,#8a38cb);outline-offset:-2px}
-.wak-dock button:active{background:color-mix(in srgb,var(--primary-color,#8a38cb) 18%,var(--surface,#fff))}
-.wak-dock .wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff));border-color:var(--primary-color,#8a38cb)}
-.wak-dock-toolbar button{flex:1 1 0;min-width:0;padding:0 2px!important;font-size:13px;box-shadow:none;background:transparent;border-color:transparent}
-.wak-dock-profiles button{border-color:var(--border,#d4d7dd);font-size:12px;font-weight:750}
-.wak-dock-toolbar .wak-dock-hide{font-size:20px;min-width:23px;color:var(--text,#172033)}
-.wak-dock-special button{font-size:19px;font-weight:600;line-height:1.3}
-.wak-dock[data-tone-modes="true"]{grid-template-rows:minmax(19px,.55fr) minmax(20px,.57fr) repeat(5,minmax(0,1fr));gap:3px}
-.wak-tone-modes{display:flex;min-width:0;min-height:0;gap:3px}
-.wak-tone-modes button{font-size:12px;font-weight:650;box-shadow:none;background:transparent}
-.wak-tone-modes button.wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 18%,var(--surface,#fff))}
-.wak-dock[data-profile="wak1"] .wak-dock-special button{font-size:clamp(15px,5.1vw,22px);font-weight:600}
-.wak-dock[data-profile="wak1"] .wak-dock-letters button{font-size:clamp(17px,5.7vw,24px)}
-.wak-dock[data-profile="wak1"] .wak-dock-letters-2{width:90%;justify-self:center}
-.wak-dock[data-short="true"] .wak-tone-modes button{font-size:10px}
-.wak-dock:not([data-profile="wak1"]) .wak-dock-letters button{font-size:clamp(16px,5.7vw,24px)}
-.wak-dock:not([data-profile="wak1"]) .wak-dock-letters-1{width:92%;justify-self:center}
-.wak-dock:not([data-profile="wak1"]) .wak-dock-letters-2{width:100%}
-.wak-dock[data-short="true"] .wak-dock-toolbar button{font-size:10px}
-.wak-dock[data-short="true"] .wak-dock-row button{font-size:13px}
-.wak-dock button:disabled{opacity:.45}.wak-dock .wak-layer{flex:1.5 1 0;font-size:12px}
-.wak-dock-letters-2 .wak-dock-modifier{flex:1.25 1 0}
-.wak-dock .wak-dock-modifier{background:color-mix(in srgb,var(--surface,#fff) 65%,var(--border,#bfc5ce));font-size:16px}
-.wak-dock .wak-dock-modifier.wak-selected{background:color-mix(in srgb,var(--primary-color,#8a38cb) 20%,var(--surface,#fff))}
-.wak-dock-bottom .wak-dock-space{flex:4.5 1 0;font-size:15px;font-weight:600}.wak-dock-bottom .wak-dock-enter{flex:1.7 1 0}.wak-dock-bottom>button:first-child{flex:1.65 1 0}
 .ba-modal-backdrop[data-wak-docked="true"]{top:var(--wak-visible-top,0px)!important;bottom:auto!important;height:var(--wak-visible-height)!important;max-height:var(--wak-visible-height)!important;box-sizing:border-box;place-items:start center!important;align-items:flex-start!important;padding:4px 6px!important}
 .docs-modal[data-wak-docked="true"]{max-height:var(--wak-modal-max)!important;overflow-y:auto!important;overscroll-behavior:contain;scroll-padding-block:8px}
 .docs-editor-page[data-wak-docked="true"] .wak-editor textarea:focus{max-height:max(80px,calc(var(--wak-page-available) - 78px))}
 .docs-editor-page[data-wak-docked="true"] .wak-editor :is(input,textarea):focus{scroll-margin-block-start:54px}
 @media(max-width:640px){.docs-editor-page[data-wak-docked="true"] .docs-editor-tools{width:auto;order:0}.docs-editor-page[data-wak-docked="true"] .docs-editor-tools button:not([type="submit"]){display:none}.docs-editor-page[data-wak-docked="true"] .docs-editor-status{display:none}}
 .docs-modal[data-wak-docked="true"] .wak-editor textarea:focus{max-height:max(92px,calc(var(--wak-modal-max) - 100px))}
-@media(max-width:340px){.wak-dock{gap:3px;padding-inline:2px}.wak-dock-row{gap:2px}.wak-dock-letters button{font-size:16px}.wak-dock-toolbar button{padding:0 1px!important;font-size:11px}.wak-dock .wak-layer{font-size:11px}.wak-dock .wak-dock-modifier{font-size:13px}}
 @media(max-width:480px){.wak-editor-bar{justify-content:flex-start}.wak-profile-select{flex:1 1 130px}.wak-editor .wak-toggle{flex:0 1 auto}}
 `;

@@ -46,8 +46,15 @@ import { useAccount } from "../context/account-context";
 import { useSettings } from "../context/settings-context";
 import { useActiveMembership } from "../context/active-membership-context";
 import { db, type School, type Branch, type Student, type Teacher, type Parent } from "../lib/db/db";
-import { createLocal, updateLocal, softDeleteLocal, listActiveLocal } from "../lib/sync/syncUtils";
+import { createLocal, updateLocal, softDeleteLocal, listActiveLocal, isSynced } from "../lib/sync/syncUtils";
 import { seedBranchFoundation, type SeedStore, type SetupTemplateCode } from "../lib/setup";
+import BranchAccessFields,{emptyBranchAccess,wantsBranchAccess,validateBranchAccess,branchAccessPayload,type BranchAccessDraft} from "./components/BranchAccessFields";
+import { apiRequest } from "../lib/platformApi";
+import { getSessionGeneration,isSessionGenerationCurrent } from "../lib/auth/sessionGeneration";
+import { getAccountId } from "../lib/sync/syncConfig";
+import { getStoredActiveMembership } from "../lib/auth/activeMembership";
+import { IS_INDEPENDENT_RUNTIME,isIndependentPwaRoute } from "../lib/independent/runtimeMode";
+import { runSync } from "../lib/sync/runSync";
 import {
   MediaOwners,
   MediaFieldKeys,
@@ -340,7 +347,7 @@ function Empty({ icon, title, text }: { icon: string; title: string; text: strin
 
 export default function OwnerBranchesPage() {
   const router = useRouter();
-  const { accountId, authenticated, loading: accountLoading } = useAccount();
+  const { accountId, user, refreshAccount, authenticated, loading: accountLoading } = useAccount();
   const { settings, loading: settingsLoading } = useSettings();
   const { activeMembership } = useActiveMembership() as any;
   const primary = settings?.primaryColor || "var(--primary-color, #2563eb)";
@@ -389,6 +396,15 @@ export default function OwnerBranchesPage() {
   const [selectedItem, setSelectedItem] = useState<BranchView | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [accessDraft,setAccessDraft]=useState<BranchAccessDraft>(emptyBranchAccess);
+  const [accessError,setAccessError]=useState("");
+  const [accessStage,setAccessStage]=useState("");
+  const [accessPendingBranch,setAccessPendingBranch]=useState<string|null>(null);
+  const savedCreationId=useRef<string|null>(null);
+  const savingRef=useRef(false);
+  const canAssignAccess=!IS_INDEPENDENT_RUNTIME&&!isIndependentPwaRoute()&&Boolean(user?.id&&user.accountId===selectedAccountId&&["owner","super_admin"].includes(String(activeMembership?.role||""))&&!activeMembership?.branchId&&!activeMembership?.schoolId);
+  const resetAccess=()=>{setAccessDraft(emptyBranchAccess());setAccessError("");setAccessStage("");setAccessPendingBranch(null);savedCreationId.current=null;};
+
   const [toast, setToast] = useState<{ tone: ToastTone; message: string } | null>(null);
 
   const mediaSessionKeyRef = useRef(createBranchMediaSessionKey());
@@ -815,7 +831,11 @@ export default function OwnerBranchesPage() {
   const countsBySchool = useMemo(() => groupedCounts(viewRows, (i) => i.schoolName || "No school"), [viewRows]);
   const countsByContact = useMemo(() => groupedCounts(viewRows, (i) => ((i.row as any).phone || (i.row as any).email ? "Contact ready" : "No contact")), [viewRows]);
 
-  const updateForm = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }));
+  const updateForm = (patch: Partial<FormState>) => {
+    if(savingRef.current)return;
+    if(patch.active===false){setAccessDraft(emptyBranchAccess());setAccessError("");}
+    setForm(current=>({...current,...patch}));
+  };
 
   const handleImageUpload = async (field: CameraField, file?: File) => {
     if (!file) return;
@@ -849,7 +869,8 @@ export default function OwnerBranchesPage() {
   };
 
   const openCreate = (defaults?: BranchCreateDefaults) => {
-    if (!requireAccount()) return;
+    if (!requireAccount()||savingRef.current) return;
+    resetAccess();
     mediaSessionKeyRef.current = createBranchMediaSessionKey();
     setSelectedItem(null);
 
@@ -916,6 +937,8 @@ export default function OwnerBranchesPage() {
   };
 
   const openEdit = (row: Branch) => {
+    if(savingRef.current)return;
+    resetAccess();
     const s: any = row;
     const id = idOf(s.id);
     mediaSessionKeyRef.current = createBranchMediaSessionKey();
@@ -987,7 +1010,7 @@ export default function OwnerBranchesPage() {
     }
 
     const duplicate = rows.find((row: any) => {
-      if (form.id && sameId(row.id, form.id)) return false;
+      if ((form.id||savedCreationId.current) && sameId(row.id, form.id||savedCreationId.current)) return false;
       return (
         sameId(row.schoolId, form.schoolId) &&
         cleanText(row.name).toLowerCase() === cleanText(form.name).toLowerCase() &&
@@ -1003,17 +1026,58 @@ export default function OwnerBranchesPage() {
   const save = async (event?: React.FormEvent) => {
     event?.preventDefault();
 
-    const error = validate();
-    if (error) {
-      showToast("error", error);
-      return;
+    if(savingRef.current)return;
+    setAccessError("");
+    const requested=canAssignAccess&&wantsBranchAccess(accessDraft);
+    if(requested){
+      const problem=validateBranchAccess(accessDraft,user?.id||"",user?.email||"");
+      if(problem||!form.active||!navigator.onLine){
+        setAccessError(problem||(!form.active?"Activate this branch before assigning access.":"Connect to the internet to grant portal access, or deselect access to save the branch offline."));
+        return;
+      }
     }
-
-    if (!authenticated || !selectedAccountId) return;
-
+    const error=accessPendingBranch?"":validate();
+    if(error){setAccessError(error);showToast("error",error);return;}
+    if(!authenticated||!selectedAccountId)return;
+    const generation=getSessionGeneration(),ownerMembershipId=getStoredActiveMembership()?.id;
+    const requireSameWorkspace=()=>{
+      if(!isSessionGenerationCurrent(generation)||getAccountId()!==selectedAccountId||getStoredActiveMembership()?.id!==ownerMembershipId)throw new Error("Workspace changed. Open the original owner workspace and retry.");
+    };
+    async function grantAccess(branchId:string){
+      requireSameWorkspace();
+      setAccessStage("Confirming branch on server…");
+      // Keep queued writes, entitlement checks and cross-tab locks in the normal coordinator.
+      // This is an explicit save, so it does not toggle the auto-sync preference.
+      const sync=await runSync({trigger:"manual",pushOnly:true,priority:"interactive",includePlatformCache:false});
+      requireSameWorkspace();
+      const stored=await tableSafe("branches")?.get?.(branchId);
+      if(!stored||stored.isDeleted||!isSynced(stored))throw new Error(sync.errors?.[0]||"The branch has not synchronized yet. Retry access when online.");
+      setAccessStage("Setting up portal access…");
+      const result=await apiRequest<{memberships:{id:string;userId:string;role:string;branchId:string;schoolId:string;active:boolean}[]}>(`/accounts/me/branches/${encodeURIComponent(branchId)}/access`,{method:"POST",body:JSON.stringify(branchAccessPayload(accessDraft,form.schoolId))});
+      requireSameWorkspace();
+      const expected=accessDraft.selfRoles.length+accessDraft.staff.reduce((n,s)=>n+s.roles.length,0);
+      if(!Array.isArray(result.memberships)||result.memberships.length!==expected||result.memberships.some(m=>m.branchId!==branchId||m.schoolId!==form.schoolId||!m.active||!m.id)||accessDraft.selfRoles.some(role=>!result.memberships.some(m=>m.userId===user?.id&&m.role===role)))throw new Error("Access could not be confirmed. Retry safely.");
+      if(accessDraft.selfRoles.length){
+        setAccessStage("Updating your workspace selector…");
+        await refreshAccount({background:true,reason:"membership-change"});
+        requireSameWorkspace();
+      }
+      return sync.ok?"":" Some records are still pending sync.";
+    }
     try {
+      savingRef.current=true;
       setSaving(true);
-      const existing = form.id ? rows.find((row: any) => sameId(row.id, form.id)) : undefined;
+      if(requested)requireSameWorkspace();
+      if(accessPendingBranch){
+        const extra=requested?await grantAccess(accessPendingBranch):"";
+        setModalOpen(false);resetAccess();await load();
+        showToast("success",requested?"Branch access saved."+(accessDraft.selfRoles.length?" Open your new workspace from the selector.":"")+extra:"Branch saved.");
+        return;
+      }
+      setAccessStage("Saving branch…");
+      const knownId=form.id||savedCreationId.current;
+      const existing=knownId?await tableSafe("branches")?.get?.(knownId):undefined;
+      if(knownId&&(!existing||existing.isDeleted))throw new Error("The saved branch is no longer available. Reopen the branch list.");
       const payload: Partial<Branch> = {
         accountId: selectedAccountId,
         name: form.name.trim(),
@@ -1049,11 +1113,12 @@ export default function OwnerBranchesPage() {
       } as Partial<Branch>;
 
       const savedBranch =
-        form.id && existing
-          ? await updateLocal("branches", form.id, payload)
+        knownId && existing
+          ? await updateLocal("branches", knownId, payload)
           : await createLocal("branches", payload as Branch);
 
-      const savedBranchId = idOf((savedBranch as any)?.id || form.id);
+      const savedBranchId = idOf((savedBranch as any)?.id || knownId);
+      if(!form.id&&savedBranchId)savedCreationId.current=savedBranchId;
 
       if (!savedBranchId) {
         throw new Error("The branch record was written without a valid permanent ID.");
@@ -1105,6 +1170,7 @@ export default function OwnerBranchesPage() {
 
       let setupMessage = "";
       if (!form.id && form.setupMode !== "none") {
+        setAccessStage("Preparing academic foundation…");
         const setupResult = await seedBranchFoundation({
           store: branchSetupStore,
           accountId: selectedAccountId,
@@ -1127,17 +1193,25 @@ export default function OwnerBranchesPage() {
         setupMessage = ` Academic foundation ready: ${createdCount} created${reusedCount ? `, ${reusedCount} reused` : ""}.`;
       }
 
+      let accessMessage="";
+      if(requested){
+        // Keep the permanent branch ID for a retry. Do not rerun the seed or create a second branch.
+        setAccessPendingBranch(savedBranchId);
+        const extra=await grantAccess(savedBranchId);
+        accessMessage=" Portal access saved."+ (accessDraft.selfRoles.length?" Open your new workspace from the selector.":"")+extra;
+      }
       mediaSessionKeyRef.current = createBranchMediaSessionKey();
       setModalOpen(false);
+      resetAccess();
       await load();
-      showToast(
-        "success",
-        form.id ? "Branch changes saved." : `Branch created and saved locally.${setupMessage}`,
-      );
+      showToast("success",(form.id?"Branch changes saved.":`Branch created and saved locally.${setupMessage}`)+accessMessage);
     } catch (error: any) {
       console.error("Failed to save branch:", error);
+      setAccessError(error?.message || "Failed to save branch.");
       showToast("error", error?.message || "Failed to save branch.");
     } finally {
+      savingRef.current=false;
+      setAccessStage("");
       setSaving(false);
     }
   };
@@ -1319,7 +1393,12 @@ export default function OwnerBranchesPage() {
           form={form}
           saving={saving}
           schools={schools}
-          setModalOpen={setModalOpen}
+          setModalOpen={open=>{if(savingRef.current)return;setModalOpen(open);if(!open){resetAccess();void load();}}}
+          accessFields={canAssignAccess?<BranchAccessFields key={selectedAccountId} draft={accessDraft} onChange={next=>{setAccessDraft(next);setAccessError("");}} ownerId={user?.id||""} ownerEmail={user?.email||""} accountId={selectedAccountId} disabled={saving} active={form.active} editing={Boolean(form.id)}/>:null}
+          accessOnly={Boolean(accessPendingBranch)}
+          accessError={accessError}
+          accessStage={accessStage}
+          accessRequested={canAssignAccess&&wantsBranchAccess(accessDraft)}
           updateForm={updateForm}
           handleImageUpload={handleImageUpload}
           openCameraForField={openCameraForField}
@@ -1659,6 +1738,7 @@ function BranchModal({
   handleImageUpload,
   openCameraForField,
   save,
+  accessFields,accessOnly,accessError,accessStage,accessRequested,
 }: {
   form: FormState;
   saving: boolean;
@@ -1668,19 +1748,24 @@ function BranchModal({
   handleImageUpload: (field: CameraField, file?: File) => void | Promise<void>;
   openCameraForField: (field: CameraField) => void;
   save: (event?: React.FormEvent) => void;
+  accessFields:React.ReactNode;
+  accessOnly:boolean;
+  accessError:string;
+  accessStage:string;
+  accessRequested:boolean;
 }) {
   return (
     <div className="ba-modal-backdrop">
-      <form className="ba-modal" onSubmit={save}>
+      <form className="ba-modal" onSubmit={save} aria-busy={saving}>
         <div className="ba-modal-head">
           <div>
-            <h2>{form.id ? "Edit Branch" : "Add Branch"}</h2>
-            <p>Branch is saved locally first and syncs through your normal sync pipeline.</p>
+            <h2>{accessOnly?"Branch access":form.id?"Edit Branch":"Add Branch"}</h2>
+            <p>{accessOnly?`${form.name} · Branch saved. Finish granting portal access.`:"Branch is saved locally first and syncs through your normal sync pipeline."}</p>
           </div>
-          <button type="button" onClick={() => setModalOpen(false)} aria-label="Close branch form">✕</button>
+          <button type="button" disabled={saving} onClick={() => setModalOpen(false)} aria-label="Close branch form">✕</button>
         </div>
 
-        <section className="ba-form-section">
+        {!accessOnly&&<><section className="ba-form-section">
           <h3>Branch Profile</h3>
           <div className="ba-form">
             <label className="wide">
@@ -1768,7 +1853,9 @@ function BranchModal({
           </section>
         )}
 
-        <section className="ba-form-section">
+        </>}
+        {accessFields}
+        {!accessOnly&&<><section className="ba-form-section">
           <h3>Branch Location</h3>
           <div className="ba-form">
             <label><span>Location Label</span><input value={form.locationLabel} onChange={(e) => updateForm({ locationLabel: e.target.value })} placeholder="Main campus building" /></label>
@@ -1807,9 +1894,12 @@ function BranchModal({
           </div>
         </section>
 
+        </>}
+        {accessError&&<p className="branch-access-feedback" role="alert">{accessError}</p>}
+        {saving&&accessStage&&<p className="ba-section-note" role="status">{accessStage}</p>}
         <div className="ba-modal-actions">
-          <button type="button" onClick={() => setModalOpen(false)}>Cancel</button>
-          <button type="submit" disabled={saving}>{saving ? (form.id ? "Saving..." : form.setupMode === "none" ? "Creating..." : "Creating & Setting Up...") : form.id ? "Save Changes" : form.setupMode === "none" ? "Add Branch" : "Create & Set Up Branch"}</button>
+          <button type="button" disabled={saving} onClick={() => setModalOpen(false)}>{accessOnly?"Finish later":"Cancel"}</button>
+          <button type="submit" disabled={saving}>{saving?(accessStage||"Saving…"):accessOnly?(accessRequested?"Retry access":"Done"):form.id?"Save Changes":form.setupMode==="none"?"Add Branch":"Create & Set Up Branch"}</button>
         </div>
       </form>
     </div>
@@ -2025,6 +2115,14 @@ const css = `
 .ba-setup-preview { padding: 12px; border: 1px dashed color-mix(in srgb, var(--ba-primary) 38%, var(--ba-border)); border-radius: 14px; background: color-mix(in srgb, var(--ba-primary) 6%, var(--ba-card)); display: grid; gap: 5px; }
 .ba-setup-preview strong { font-size: .82rem; color: var(--ba-text); }
 .ba-setup-preview span { color: var(--ba-muted); font-size: .76rem; line-height: 1.45; }
+.branch-access-section .ba-form{margin-top:8px}
+.branch-access-section .branch-access-self{gap:6px}
+.branch-access-section .branch-access-self .ba-check{display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:42px;border:1px solid var(--border,#d3dbe5);border-radius:10px;padding:8px 10px;cursor:pointer}
+.branch-access-section .branch-access-self .ba-check input[type=checkbox]{width:18px;height:18px;min-width:18px;min-height:18px;flex:0 0 18px;padding:0;margin:0;accent-color:var(--ba-primary)}
+.branch-access-section .branch-access-self .ba-check span{font-size:12px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--text,#172033)}
+.branch-access-section .branch-access-self+.ba-section-note{margin:8px 0 10px}
+@media(min-width:680px){.branch-access-section .branch-access-self{grid-template-columns:repeat(2,minmax(0,1fr))}.branch-access-section .branch-access-self .ba-check{grid-column:auto}}
+.branch-access-optional{font-weight:600;color:var(--muted,#64748b);font-size:11px;margin-left:6px}.branch-access-person{border:1px solid var(--border,#d3dbe5);border-radius:12px;padding:10px;margin:8px 0;min-width:0;background:color-mix(in srgb,var(--text,#172033) 3%,var(--surface,#fff))}.branch-access-person-header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}.branch-access-add,.branch-access-password{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.branch-access-add{margin-top:10px}.branch-access-password input{flex:1;min-width:100px}.branch-access-add button,.branch-access-person button{border:1px solid var(--border,#d3dbe5);border-radius:8px;background:var(--surface,#fff);color:var(--text,#172033);padding:8px 10px;font:inherit;font-size:12px;cursor:pointer;min-height:34px}.branch-access-note{display:block;color:var(--muted,#64748b);margin-top:8px;font-size:11px}.branch-access-feedback{border:1px solid color-mix(in srgb,#dc2626 35%,var(--border,#d3dbe5));background:color-mix(in srgb,#dc2626 8%,var(--surface,#fff));padding:10px;border-radius:8px;font-size:12px;overflow-wrap:anywhere}.ba-modal[aria-busy=true] .ba-form-section{pointer-events:none}
 .ba-form-section h3 { margin: 0 0 10px; color: var(--text,#111827); font-size: 14px; font-weight: 1000; letter-spacing: -.03em; }
 .ba-page textarea { min-height: 92px; padding: 12px; resize: vertical; line-height: 1.55; }
 .ba-media-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }

@@ -1,0 +1,7 @@
+PASS 1366x740: multi-person and self access, new identity, existing user filtering, retry without duplicate branch or reseed, refresh after confirmed grant, optional local-only creation.
+PASS 390x760: multi-person and self access, new identity, existing user filtering, retry without duplicate branch or reseed, refresh after confirmed grant, optional local-only creation.
+PASS 320x650: multi-person and self access, new identity, existing user filtering, retry without duplicate branch or reseed, refresh after confirmed grant, optional local-only creation.
+PASS: owner self-access + multiple staff + both roles, transaction rollback, no credential overwrite, safe replay, legacy reactivation, strict roles/owner/account/branch/school, no access for deleted branch.
+PASS: explicit push with auto off, no pull/cache/device/bootstrap, no empty network work, read-only/hybrid/offline policy, offline connection/cross-tab lock/Independent protection.
+PASS: frontend TypeScript check and targeted backend TypeScript check.
+PASS: previous profile regression on combined AccountsService.

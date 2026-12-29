@@ -5,10 +5,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAccount } from "../../context/account-context";
 import { apiRequest } from "../../lib/platformApi";
-import { db } from "../../lib/db/db";
-import { saveImageAsset, attachMediaAssetToOwner, getMediaObjectUrl } from "../../lib/media/mediaAssetUtils";
+import { useActiveMembership } from "../../context/active-membership-context";
+import { displayRoleLabel } from "../../lib/auth/roleDisplay";
+import { getSessionGeneration, isSessionGenerationCurrent } from "../../lib/auth/sessionGeneration";
 
-type User = { id?: string; accountId?: string; fullName?: string; email?: string; phone?: string | null; preferredLocale?: string | null; role?: string; passwordChangedAt?: string | null; photoMediaId?: string | null; photo?: string | null };
+type User = { id?: string; accountId?: string; fullName?: string; email?: string; phone?: string | null; preferredLocale?: string | null; role?: string; passwordChangedAt?: string | null; profilePhoto?: string | null; photo?: string | null };
 type ProfilePayload = { user?: User | null; account?: unknown };
 const str = (value: unknown) => String(value ?? "").trim();
 function cachedUser(): User | null {
@@ -19,6 +20,8 @@ function cachedUser(): User | null {
   return null;
 }
 function storeUser(user: User) {
+  // Cache display data only. Do not overwrite role/membership/session authorization.
+  const display = { fullName: user.fullName, email: user.email, phone: user.phone, preferredLocale: user.preferredLocale, profilePhoto: user.profilePhoto };
   if (typeof window === "undefined") return;
   for (const storage of [window.localStorage, window.sessionStorage]) {
     for (const key of ["eleeveon_auth_user", "eleeveon_account_user", "user"]) {
@@ -27,15 +30,42 @@ function storeUser(user: User) {
         if (!raw) continue;
         const old = JSON.parse(raw);
         if (str(old?.id) && str(user.id) && str(old.id) !== str(user.id)) continue;
-        storage.setItem(key, JSON.stringify({ ...old, ...user }));
+        storage.setItem(key, JSON.stringify({ ...old, ...display }));
       } catch {}
     }
   }
 }
 
+// Normalize to a small JPEG before sending. This avoids uploading the original
+// image to school sync/storage, and bounds the cost of authenticated profile loads.
+async function compressedProfilePhoto(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error("Invalid image.");
+    const canvas = document.createElement("canvas");
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    for (const size of [256, 192, 144, 112, 80, 64]) {
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Image processing is unavailable.");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(image, (image.naturalWidth-side)/2, (image.naturalHeight-side)/2, side, side, 0, 0, size, size);
+      for (const quality of [0.85,0.7,0.55,0.4]) {
+        const data = canvas.toDataURL("image/jpeg", quality);
+        if (data.startsWith("data:image/jpeg;base64,") && data.length <= 32791) return data;
+      }
+    }
+    throw new Error("The image could not be compressed. Choose a smaller photograph.");
+  } finally { URL.revokeObjectURL(url); }
+}
+
 export default function WorkspaceAppUserProfile() {
   const router = useRouter();
-  const { authenticated, loading: authLoading, user: contextUser } = useAccount() as any;
+  const { authenticated, loading: authLoading, user: contextUser, refreshAccount } = useAccount();
+  const { activeRole } = useActiveMembership();
   const [user, setUser] = useState<User | null>(null);
   const [form, setForm] = useState({ fullName: "", phone: "", preferredLocale: "en-GH" });
   const [email, setEmail] = useState({ newEmail: "", currentPassword: "" });
@@ -47,7 +77,7 @@ export default function WorkspaceAppUserProfile() {
   const [error, setError] = useState("");
   const requestId = useRef(0);
   const photoPicker = useRef<HTMLInputElement>(null);
-  const [photoUrl, setPhotoUrl] = useState("");
+  const photoUrl = str(user?.profilePhoto) || str(user?.photo);
   const [photoBusy, setPhotoBusy] = useState(false);
   const identity = str(contextUser?.id);
 
@@ -62,7 +92,7 @@ export default function WorkspaceAppUserProfile() {
       setEmail({ newEmail: str(local.email), currentPassword: "" });
       setLoading(false);
     }
-    apiRequest<ProfilePayload>("/accounts/me/profile")
+    apiRequest<ProfilePayload>("/accounts/me/profile", { cache: "no-store" })
       .then((response) => {
         if (id !== requestId.current) return;
         const next = response?.user;
@@ -77,53 +107,30 @@ export default function WorkspaceAppUserProfile() {
     return () => { requestId.current++; };
   }, [authenticated, authLoading, identity, router]);
 
-  useEffect(() => {
-    let cancelled = false;
-    let ownedObjectUrl = "";
-    async function resolvePhoto() {
-      const mediaId = str(user?.photoMediaId);
-      if (mediaId) {
-        try {
-          const url = await getMediaObjectUrl(mediaId);
-          if (cancelled) return;
-          if (url) { ownedObjectUrl = url; setPhotoUrl(url); return; }
-        } catch {}
-      }
-      if (!cancelled) setPhotoUrl(str(user?.photo));
-    }
-    void resolvePhoto();
-    return () => { cancelled = true; /* media helper manages cached URLs */ };
-  }, [user?.photoMediaId, user?.photo]);
-
   async function updatePhoto(file?: File) {
-    if (!file || !user?.id) return;
+    if (!file || !user?.id || photoBusy) return;
     setError(""); setNotice("");
     if (!file.type.startsWith("image/")) return setError("Choose an image file.");
     if (file.size > 15 * 1024 * 1024) return setError("Choose an image under 15 MB.");
+    const generation = getSessionGeneration(), userId = user.id;
     setPhotoBusy(true);
     try {
-      const accountId = str(user.accountId || (contextUser as any)?.accountId);
-      if (!accountId) throw new Error("The account identity is not ready.");
-      const result = await saveImageAsset(file, {
-        accountId, ownerTable: "appUsers", ownerCloudId: str(user.id),
-        fieldKey: "photo", variant: "avatar", replaceExisting: true,
-      } as any);
-      const assetId = str(result.assetId);
-      if (!assetId) throw new Error("The photo could not be saved locally.");
-      // The AppUser, not the Account, owns personal profile media.
+      const profilePhoto = await compressedProfilePhoto(file);
+      if (!isSessionGenerationCurrent(generation)) return;
       const response = await apiRequest<ProfilePayload>("/accounts/me/profile", {
-        method: "PATCH", body: JSON.stringify({ photoMediaId: assetId }),
-      } as any);
+        method: "PATCH", body: JSON.stringify({ profilePhoto }),
+      });
       const updated = response?.user;
-      if (!updated || str(updated.id) !== str(user.id)) throw new Error("The server did not confirm this AppUser photo update.");
-      await attachMediaAssetToOwner({ assetId, ownerTable: "appUsers", ownerId: str(user.id) } as any);
-      try { await (db as any).appUsers?.update?.(str(user.id), { photoMediaId: assetId }); } catch {}
-      setUser({ ...updated, photoMediaId: assetId });
-      storeUser({ ...updated, photoMediaId: assetId });
-      setPhotoUrl(result.previewUrl || "");
+      if (!isSessionGenerationCurrent(generation)) return;
+      if (!updated || str(updated.id) !== userId || updated.profilePhoto !== profilePhoto)
+        throw new Error("The server has not confirmed this photo. Your previous photo was kept.");
+      setUser(updated);
+      storeUser(updated);
       setNotice("Profile photo updated.");
+      // Refresh official session display data once, not every workspace render.
+      void refreshAccount({ background: true, reason: "manual" });
     } catch (err: any) {
-      setError(err?.message || "Unable to update profile photo. The server may need AppUser photo support.");
+      if (isSessionGenerationCurrent(generation)) setError(err?.message || "Unable to update profile photo.");
     } finally { setPhotoBusy(false); if (photoPicker.current) photoPicker.current.value = ""; }
   }
 
@@ -135,7 +142,7 @@ export default function WorkspaceAppUserProfile() {
       const result = await apiRequest<ProfilePayload>("/accounts/me/profile", { method: "PATCH", body: JSON.stringify({ fullName: form.fullName.trim(), phone: form.phone.trim(), preferredLocale: form.preferredLocale.trim() }) } as any);
       const updated = result?.user;
       if (!updated || (user?.id && str(updated.id) !== str(user.id))) throw new Error("Profile update could not be verified.");
-      setUser(updated); storeUser(updated); setNotice("Personal details updated.");
+      setUser(updated); storeUser(updated); setNotice("Personal details updated."); void refreshAccount({ background: true, reason: "manual" });
     } catch (err: any) { setError(err?.message || "Could not update your details."); }
     finally { setSaving(false); }
   }
@@ -150,7 +157,7 @@ export default function WorkspaceAppUserProfile() {
       const response = await apiRequest<ProfilePayload>("/accounts/me/email", { method: "PATCH", body: JSON.stringify({ newEmail: email.newEmail.trim().toLowerCase(), currentPassword: email.currentPassword }) } as any);
       const updated = response?.user;
       if (!updated || (user?.id && str(updated.id) !== str(user.id))) throw new Error("Email change could not be verified.");
-      setUser(updated); storeUser(updated); setEmail({ newEmail: str(updated.email), currentPassword: "" }); setNotice("Login email updated.");
+      setUser(updated); storeUser(updated); setEmail({ newEmail: str(updated.email), currentPassword: "" }); setNotice("Login email updated."); void refreshAccount({ background: true, reason: "manual" });
     } catch (err: any) { setError(err?.message || "Could not change login email."); }
     finally { setSaving(false); }
   }
@@ -170,8 +177,8 @@ export default function WorkspaceAppUserProfile() {
   return <main className="wp-page">
     <style>{css}</style>
     <div className="wp-container">
-      <header className="wp-header"><button type="button" onClick={() => router.back()} aria-label="Return to workspace">← Back</button><div><h1>My profile</h1><p>Manage your personal AppUser details and sign-in security.</p></div></header>
-      <section className="wp-identity"><span className="wp-avatar">{photoUrl ? <img src={photoUrl} alt="My profile photo" /> : (str(user?.fullName).slice(0,1).toUpperCase() || "U")}</span><div className="wp-identity-copy"><strong>{str(user?.fullName) || "Your profile"}</strong><small>{str(user?.email)} · {str(user?.role).replaceAll("_"," ")}</small><button type="button" className="wp-photo-action" disabled={photoBusy || !user?.id} onClick={() => photoPicker.current?.click()}>{photoBusy ? "Saving photo…" : "Change photo"}</button><input ref={photoPicker} className="wp-photo-picker" type="file" accept="image/*" aria-label="Choose profile photo" onChange={(event) => { void updatePhoto(event.target.files?.[0]); }} /></div></section>
+      <header className="wp-header"><button type="button" onClick={() => router.back()} aria-label="Return to workspace">← Back</button><div><h1>My profile</h1><p>Manage your personal details and sign-in security.</p></div></header>
+      <section className="wp-identity"><span className="wp-avatar">{photoUrl ? <img src={photoUrl} alt="My profile photo" /> : (str(user?.fullName).slice(0,1).toUpperCase() || "U")}</span><div className="wp-identity-copy"><strong>{str(user?.fullName) || "Your profile"}</strong><small>{str(user?.email)} · {displayRoleLabel(activeRole || user?.role || "")}</small><button type="button" className="wp-photo-action" disabled={photoBusy || saving || !user?.id} onClick={() => photoPicker.current?.click()}>{photoBusy ? "Saving photo…" : "Change photo"}</button><input ref={photoPicker} className="wp-photo-picker" type="file" accept="image/*" aria-label="Choose profile photo" onChange={(event) => { void updatePhoto(event.target.files?.[0]); }} /></div></section>
       {loading && !user ? <section className="wp-card" aria-live="polite">Opening your profile…</section> : <>
         <nav className="wp-tabs" aria-label="Profile sections">
           <button type="button" aria-current={tab === "details" ? "page" : undefined} onClick={() => {setTab("details");setError("");setNotice("");}}>Personal details</button>
@@ -180,9 +187,9 @@ export default function WorkspaceAppUserProfile() {
         </nav>
         {notice && <p className="wp-notice" role="status">{notice}</p>}
         {error && <p className="wp-error" role="alert">{error}</p>}
-        {tab === "details" && <form className="wp-card" onSubmit={submitDetails}><label>Full name<input required value={form.fullName} onChange={e=>setForm(v=>({...v,fullName:e.target.value}))}/></label><label>Phone<input type="tel" value={form.phone} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label><label>Preferred locale<input value={form.preferredLocale} onChange={e=>setForm(v=>({...v,preferredLocale:e.target.value}))}/></label><button disabled={saving || loading}>Save details</button></form>}
-        {tab === "email" && <form className="wp-card" onSubmit={submitEmail}><label>Login email<input type="email" autoComplete="email" required value={email.newEmail} onChange={e=>setEmail(v=>({...v,newEmail:e.target.value}))}/></label><label>Current password<input type="password" autoComplete="current-password" required value={email.currentPassword} onChange={e=>setEmail(v=>({...v,currentPassword:e.target.value}))}/></label><button disabled={saving || loading}>Change email</button></form>}
-        {tab === "password" && <form className="wp-card" onSubmit={submitPassword}><label>Current password<input type="password" autoComplete="current-password" required value={password.currentPassword} onChange={e=>setPassword(v=>({...v,currentPassword:e.target.value}))}/></label><label>New password<input type="password" autoComplete="new-password" required value={password.newPassword} onChange={e=>setPassword(v=>({...v,newPassword:e.target.value}))}/></label><label>Confirm password<input type="password" autoComplete="new-password" required value={password.confirmPassword} onChange={e=>setPassword(v=>({...v,confirmPassword:e.target.value}))}/></label><button disabled={saving || loading}>Change password</button></form>}
+        {tab === "details" && <form className="wp-card" onSubmit={submitDetails}><label>Full name<input required value={form.fullName} onChange={e=>setForm(v=>({...v,fullName:e.target.value}))}/></label><label>Phone<input type="tel" value={form.phone} onChange={e=>setForm(v=>({...v,phone:e.target.value}))}/></label><label>Preferred locale<input value={form.preferredLocale} onChange={e=>setForm(v=>({...v,preferredLocale:e.target.value}))}/></label><button disabled={saving || photoBusy || loading}>Save details</button></form>}
+        {tab === "email" && <form className="wp-card" onSubmit={submitEmail}><label>Login email<input type="email" autoComplete="email" required value={email.newEmail} onChange={e=>setEmail(v=>({...v,newEmail:e.target.value}))}/></label><label>Current password<input type="password" autoComplete="current-password" required value={email.currentPassword} onChange={e=>setEmail(v=>({...v,currentPassword:e.target.value}))}/></label><button disabled={saving || photoBusy || loading}>Change email</button></form>}
+        {tab === "password" && <form className="wp-card" onSubmit={submitPassword}><label>Current password<input type="password" autoComplete="current-password" required value={password.currentPassword} onChange={e=>setPassword(v=>({...v,currentPassword:e.target.value}))}/></label><label>New password<input type="password" autoComplete="new-password" required value={password.newPassword} onChange={e=>setPassword(v=>({...v,newPassword:e.target.value}))}/></label><label>Confirm password<input type="password" autoComplete="new-password" required value={password.confirmPassword} onChange={e=>setPassword(v=>({...v,confirmPassword:e.target.value}))}/></label><button disabled={saving || photoBusy || loading}>Change password</button></form>}
       </>}
     </div>
   </main>;

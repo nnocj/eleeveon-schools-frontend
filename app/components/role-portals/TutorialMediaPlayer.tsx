@@ -3,7 +3,7 @@ import React,{useEffect,useRef,useState} from "react";
 import {supportApi,type HelpTutorial,type TutorialEdition} from "../../lib/support/supportApi";
 import {getOfflineResource,saveOfflineTutorial} from "../../lib/support/tutorial-offline";
 import {getSessionGeneration,isSessionGenerationCurrent} from "../../lib/auth/sessionGeneration";
-import {deviceLabel,editionsOf,preferredNarration,primaryEdition,voicePreference} from "../../lib/support/tutorial-media";
+import {deviceLabel,playableEditions,preferredNarration,primaryEdition,voicePreference,tutorialCover} from "../../lib/support/tutorial-media";
 
 const VOICE_PREF="eleeveon.help.narration";
 const prefer=()=>{try{return localStorage.getItem(VOICE_PREF)||"";}catch{return "";}};
@@ -11,7 +11,7 @@ const formatTime=(n:number)=>{n=Math.max(0,Math.floor(n||0));return Math.floor(n
 type Props={item:HelpTutorial;offline:boolean;savedIds:string[];getScope:()=>string;onSaved:()=>Promise<unknown>;manage?:boolean};
 export default function TutorialMediaPlayer(props:Props){
  const {item,offline,savedIds,manage}=props;
- const available=editionsOf(item).filter(e=>item.resources?.some(r=>r.id===e.videoId&&r.status==="ready"));
+ const available=playableEditions(item);
  // Downloaded mode prioritizes a locally available video, not a missing preferred device.
  const viewable=offline?available.filter(e=>savedIds.includes(e.videoId)):available;
  if(!available.length)return null;
@@ -21,7 +21,7 @@ export default function TutorialMediaPlayer(props:Props){
 
 function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editions}:Props&{editions:TutorialEdition[]}){
  const pick=()=>primaryEdition(editions,typeof window!=="undefined"&&window.matchMedia("(max-width: 700px), (pointer: coarse)").matches)!;
- const [device,setDevice]=useState(()=>pick().device),[opened,setOpened]=useState(false);
+ const [device,setDevice]=useState(()=>pick().device),[retry,setRetry]=useState(0);
  const edition=editions.find(e=>e.device===device)||pick();
  const playableAudio=edition.narrations.filter(t=>!offline||savedIds.includes(t.resourceId));
  const playableCaptions=edition.captions.filter(t=>!offline||savedIds.includes(t.resourceId));
@@ -74,9 +74,8 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
   if(url.startsWith("blob:"))blobs.current.add(url);
   urls.current.set(key,url);return url;
  }
- // The URLs are fetched only after Watch is selected. Changing a narration does not reload the visual video.
+ // Resolve playback only inside the opened tutorial, never from library cards.
  useEffect(()=>{
-  if(!opened)return;
   const controller=new AbortController(),request=++sequence.current;
   const current=()=>allowed()&&!controller.signal.aborted&&request===sequence.current;
   stop();setLoading(true);setError("");setNotice("");
@@ -93,7 +92,7 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
   };
   void load();
   return()=>{controller.abort();};
- },[opened,edition.device,edition.videoId,audioTrack?.resourceId,captionTrack?.resourceId,offline]);
+ },[retry,edition.device,edition.videoId,audioTrack?.resourceId,captionTrack?.resourceId,offline]);
  useEffect(()=>{
   if(video.current){video.current.muted=muted||!!audioTrack;video.current.playbackRate=rate;}
   if(audio.current){audio.current.muted=muted;audio.current.playbackRate=rate;}
@@ -137,11 +136,22 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
   // Do not let video and narration advance independently during a network stall.
   stop();setNotice("Playback paused while buffering. Press Play to resume.");
  }
+ async function downloadVideo(){
+  if(!allowed()||saving)return;
+  setError("");
+  try{
+   const resource=readyResource(edition.videoId);
+   const url=offline?videoUrl:(await supportApi.tutorialResourceUrl(item.id,resource.id,true)).url;
+   if(!url||!allowed())return;
+   const link=document.createElement("a");link.href=url;link.download=resource.name;link.rel="noopener noreferrer";link.target="_blank";document.body.appendChild(link);link.click();link.remove();
+  }catch(e){if(allowed())setError(e instanceof Error?e.message:String(e));}
+ }
  async function saveVersion(){
   if(manage||offline||saving||!scope.current||!allowed())return;
   const controller=new AbortController();saveAbort.current=controller;
   const valid=()=>allowed()&&!controller.signal.aborted;
-  const ids=[edition.videoId,...(audioTrack?[audioTrack.resourceId]:[]),...(captionTrack?[captionTrack.resourceId]:[])];
+  const cover=tutorialCover(item);
+  const ids=[edition.videoId,...(audioTrack?[audioTrack.resourceId]:[]),...(captionTrack?[captionTrack.resourceId]:[]),...(cover?[cover.id]:[])];
   setError("");setNotice("");setSaving(true);stop();
   try{
    for(let i=0;i<ids.length;i++){
@@ -154,7 +164,7 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
     await saveOfflineTutorial(scope.current,item,r,blob);if(!valid())return;
     await onSaved();
    }
-   if(valid())setNotice("Selected video version, narration and captions saved on this device.");
+   if(valid())setNotice("Selected tutorial version saved on this device.");
   }catch(e){if(valid())setError(e instanceof Error?e.message:String(e));}
   finally{if(saveAbort.current===controller){saveAbort.current=null;if(live.current){setSaving(false);setSavedProgress("");}}}
  }
@@ -162,13 +172,12 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
  const versionSaved=checkedIds.every(id=>savedList.current.includes(id));
  const failed=(message:string)=>{stop();setError(message);};
  const allReady=!!videoUrl&&(!audioTrack||!!audioUrl)&&!loading;
- return <div className="help-media-player" ref={surface}>
+ return <div className="help-media-player" data-device={edition.device} ref={surface}>
   <div className="help-media-selectors">
    {editions.length>1&&<label>Device version<select value={edition.device} disabled={saving} onChange={e=>{const next=editions.find(t=>t.device===e.target.value);if(next)chooseDevice(next);}}>{editions.map(e=><option value={e.device} key={e.device}>{deviceLabel[e.device]}</option>)}</select></label>}
    {!!playableAudio.length&&<label>Narration<select value={audioTrack?.resourceId||""} disabled={saving} onChange={e=>chooseVoice(e.target.value)}><option value="">Original video audio</option>{playableAudio.map(t=><option key={t.resourceId} value={t.resourceId}>{t.label}</option>)}</select></label>}
    {!!playableCaptions.length&&<label>Captions<select value={captionTrack?.resourceId||""} disabled={saving} onChange={e=>{stop();setCaptionUrl("");setCaptionId(e.target.value);}}><option value="">Off</option>{playableCaptions.map(t=><option key={t.resourceId} value={t.resourceId}>{t.label}</option>)}</select></label>}
   </div>
-  {!opened?<div className="help-actions"><button className="primary" onClick={()=>setOpened(true)}>▶ Watch {deviceLabel[edition.device]==="All devices"?"tutorial":deviceLabel[edition.device].toLowerCase()+" tutorial"}</button></div>:<>
    <video ref={video} src={videoUrl||undefined} playsInline preload="metadata" muted={muted||!!audioTrack} onLoadedMetadata={e=>{const v=e.currentTarget;setDuration(Number.isFinite(v.duration)?v.duration:0);v.playbackRate=rate;}} onTimeUpdate={()=>align()} onSeeking={()=>{seeking.current=true;align(true);}} onSeeked={()=>{seeking.current=false;align(true);}} onWaiting={buffer} onEnded={stop} onError={()=>failed("Unable to play video. Check the connection or refresh the tutorial.")}>
     {captionUrl&&captionTrack&&<track key={captionUrl} kind="captions" src={captionUrl} srcLang={captionTrack.language} label={captionTrack.label} default onLoad={e=>{e.currentTarget.track.mode="showing";}}/>}
    </video>
@@ -180,12 +189,10 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
     <button aria-label={muted?"Unmute":"Mute"} onClick={()=>setMuted(m=>!m)}>{muted?"Unmute":"Mute"}</button>
     <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.target.value))}>{[.75,1,1.25,1.5,2].map(n=><option key={n} value={n}>{n}×</option>)}</select>
     {typeof document!=="undefined"&&document.fullscreenEnabled&&<button onClick={()=>{const action=full?document.exitFullscreen():surface.current?.requestFullscreen();action?.catch(()=>setNotice("Fullscreen is not available on this device."));}}>{full?"Exit fullscreen":"Fullscreen"}</button>}
-    <button onClick={()=>{stop();setOpened(false);setVideoUrl("");setAudioUrl("");setCaptionUrl("");setTime(0);setDuration(0);revokeAll();}}>Close player</button>
    </div>
    {loading&&<small role="status">Preparing playback…</small>}
-  </>}
-  {!manage&&!offline&&scope.current&&<div className="help-actions"><button disabled={saving||versionSaved} onClick={()=>void saveVersion()}>{versionSaved?"Selected version saved":"Save selected version offline"}</button>{saving&&<><small role="status">{savedProgress}</small><button onClick={()=>saveAbort.current?.abort()}>Cancel</button></>}</div>}
+  <div className="help-actions"><button disabled={saving||!videoUrl} onClick={()=>void downloadVideo()}>Download video</button>{!manage&&!offline&&scope.current&&<><button disabled={saving||versionSaved} onClick={()=>void saveVersion()}>{versionSaved?"Selected version saved":"Save selected version offline"}</button>{saving&&<><small role="status">{savedProgress}</small><button onClick={()=>saveAbort.current?.abort()}>Cancel</button></>}</>}</div>
   {offline&&edition.narrations.length>playableAudio.length&&<small>Only downloaded narrations are available offline.</small>}
-  {error&&<div role="alert" className="help-alert">{error}{opened&&<button disabled={saving} onClick={()=>{stop();setOpened(false);setVideoUrl("");setAudioUrl("");setCaptionUrl("");revokeAll();}}>Reload player</button>}</div>}{notice&&<small role="status">{notice}</small>}
+  {error&&<div role="alert" className="help-alert">{error}<button disabled={saving} onClick={()=>{stop();setVideoUrl("");setAudioUrl("");setCaptionUrl("");setDuration(0);setTime(0);revokeAll();setRetry(n=>n+1);}}>Reload player</button></div>}{notice&&<small role="status">{notice}</small>}
  </div>;
 }

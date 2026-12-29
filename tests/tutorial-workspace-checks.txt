@@ -1,0 +1,6 @@
+PASS 1366x702: thumbnail-only list requests, full-app legacy player, no autoplay, instructions, back/search restore, editions/voice, text-only guide
+PASS 390x760: thumbnail-only list requests, full-app legacy player, no autoplay, instructions, back/search restore, editions/voice, text-only guide
+PASS 320x650: thumbnail-only list requests, full-app legacy player, no autoplay, instructions, back/search restore, editions/voice, text-only guide
+
+Full frontend TypeScript check: PASS (tsc --noEmit).
+Desktop fixture also verified downloaded cover and video retrieval from IndexedDB without server requests.

@@ -76,6 +76,8 @@ export type RunSyncOptions = {
   /** A safe local-first table subset; has its OWN pull cursor. */
   pullTableNames?: string[];
   trigger?: SyncTrigger;
+  /** Deliberate manual save requiring server confirmation; upload pending records without pulling. */
+  pushOnly?: boolean;
   priority?: SyncPriority;
   refreshPolicy?: boolean;
   /** Repairs legacy pending record metadata before an account-wide push. */
@@ -178,7 +180,8 @@ function workKey(accountId: string, options: RunSyncOptions): string {
   return JSON.stringify({
     accountId, generation: getSessionGeneration(),
     tables: options.pullTableNames || [],
-    pushOnly: options.trigger === "local-write" && !options.pullTableNames?.length,
+    pushOnly: !options.pullTableNames?.length && (options.trigger === "local-write" || (options.trigger === "manual" && options.pushOnly === true)),
+    explicitPush: options.trigger === "manual" && options.pushOnly === true,
     probe: needsChangeCheck(options),
     cache: options.includePlatformCache === true ? platformCacheTrigger(options.trigger) : false,
     cacheOnly: options.platformCacheOnly === true,
@@ -346,10 +349,10 @@ async function executeSync(job: SyncJob): Promise<RunOutcome> {
   }
   assertAccountId();
 
-  const pushOnly = options.trigger === "local-write" && !filtered;
+  const pushOnly = !filtered && (options.trigger === "local-write" || (options.trigger === "manual" && options.pushOnly === true));
   // Editors can schedule work before commit, twice, or after another tab
   // finished it. Check Dexie before even resolving a stale network policy.
-  if (pushOnly && (getStorageItem("eleeveon-auto-sync") === "false" || !(await hasPendingWrites(accountId)))) {
+  if (pushOnly && ((options.trigger === "local-write" && getStorageItem("eleeveon-auto-sync") === "false") || !(await hasPendingWrites(accountId)))) {
     return { value: report({ ok: true, startedAt }), yielded: false };
   }
   assertAccountUnchanged(accountId, "after local queue check", job.generation);

@@ -231,6 +231,7 @@ export function useWorkspaceDisplayNames(
           idOf(fallbackUser?.updatedAt),
           personMediaId(fallbackUser),
           directPersonImage(fallbackUser) ?? "",
+          idOf(fallbackUser?.profilePhoto),
           String(dataRevision),
         ].join("|"),
       ].join("::"),
@@ -365,7 +366,12 @@ export function useWorkspaceDisplayNames(
           };
         }
 
-        const profileImage = await resolvePersonImage(
+        // The authenticated person's own photo is shared across their portals.
+        // A linked teacher/student/parent image remains an official school record.
+        const personalPhoto = appUserId === fallbackUserId && typeof fallbackUser?.profilePhoto === "string" &&
+          /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(fallbackUser.profilePhoto)
+          ? fallbackUser.profilePhoto : null;
+        const profileImage = personalPhoto || await resolvePersonImage(
           profile,
           generatedUrls,
         );

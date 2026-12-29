@@ -43,8 +43,8 @@ export const supportApi={
  tutorials:(admin=false)=>request<{tutorials:HelpTutorial[];maxBytes?:number}>(`/support/tutorials${admin?"?admin=true":""}`),
  deleteTutorial:(id:string)=>request<{ok:boolean;pendingCleanup?:boolean}>(`/support/tutorials/${enc(id)}`,{method:"DELETE"}),
  saveTutorial:(data:HelpTutorial)=>request<{id:string}>("/support/tutorials",{method:"POST",body:JSON.stringify(data)}),
- reserveTutorialResource:(id:string,file:{name:string;mimeType:string;sizeBytes:number})=>request<{resource:HelpResource;signedUrl:string}>(`/support/tutorials/${enc(id)}/resources`,{method:"POST",body:JSON.stringify(file)}),
- confirmTutorialResource:(id:string,rid:string)=>request<{ok:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/confirm`,{method:"POST"}),
+ reserveTutorialResource:(id:string,file:{name:string;mimeType:string;sizeBytes:number},signal?:AbortSignal)=>request<{resource:HelpResource;signedUrl:string}>(`/support/tutorials/${enc(id)}/resources`,{method:"POST",body:JSON.stringify(file),signal}),
+ confirmTutorialResource:(id:string,rid:string,signal?:AbortSignal)=>request<{ok:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/confirm`,{method:"POST",signal}),
  tutorialResourceUrl:(id:string,rid:string,download=false)=>request<{url:string}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/url?download=${download}`),
  deleteTutorialResource:(id:string,rid:string)=>request<{removed:boolean;pendingCleanup?:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}`,{method:"DELETE"}),
 

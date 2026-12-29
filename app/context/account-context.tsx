@@ -153,6 +153,7 @@ async function verifiedIndependentOfflineUser(user: AccountUser | null, accountI
     };
     return {
       id: user.id, accountId, email: user.email, fullName: user.fullName, name: user.name,
+      profilePhoto: typeof user.profilePhoto === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(user.profilePhoto) ? user.profilePhoto : null,
       role: authorizedMembership.role, offlineGrantEdition: "independent",
       offlineGrantLicenseId: grant.licenseId,
       offlineGrantExpiresAt: grant.expiresAt ? Date.parse(grant.expiresAt) : undefined,
@@ -166,6 +167,7 @@ async function verifiedOfflineUser(user: AccountUser | null, accountId: string |
   const cloud = await restoreCloudOfflineSession(user);
   if (cloud) return {
     id: user.id, accountId, email: user.email, fullName: user.fullName, name: user.name,
+      profilePhoto: typeof user.profilePhoto === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(user.profilePhoto) ? user.profilePhoto : null,
     role: (cloud.memberships.find(m => m.id === getStoredActiveMembership()?.id) || cloud.memberships[0]).role,
     memberships: cloud.memberships,
     offlineGrantEdition: "cloud", offlineGrantExpiresAt: cloud.expiresAt,

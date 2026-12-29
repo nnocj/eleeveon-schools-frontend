@@ -237,7 +237,9 @@ export function selectedMemberName(args: {
       {};
 
   return String(
-    (workspace as any).memberName ||
+    args.user?.fullName ||
+      args.user?.name ||
+      (workspace as any).memberName ||
       (workspace as any).fullName ||
       (workspace as any).userName ||
       (workspace as any).name ||

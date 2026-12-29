@@ -1363,14 +1363,15 @@ function RolePortalShellContent({
     );
 
     const userImage = String(
-      (user as any)?.photo ??
       (user as any)?.profilePhoto ??
+      (user as any)?.photo ??
       (user as any)?.avatar ??
       (user as any)?.image ??
       "",
     ).trim();
 
     return (
+      (user as any)?.profilePhoto ||
       workspaceImage ||
       userImage ||
       null

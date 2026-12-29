@@ -37,6 +37,7 @@ import {
   useWorkspaceDisplayNames,
   workspaceScopeLabel,
   workspaceDetailLabel,
+  workspaceProfileImage,
 } from "../lib/workspaces/useWorkspaceDisplayNames";
 import {
   collectUserMemberships,
@@ -56,6 +57,7 @@ type RoleView = {
   scope: string;
   detail: string;
   tone: RoleTone;
+  image?: string | null;
 };
 
 const MEMBERSHIP_BACKUP_KEY = "eleeveon_user_memberships";
@@ -114,6 +116,12 @@ function roleIcon(role: string) {
   if (role === "parent") return "👨‍👩‍👧";
 
   return "👤";
+}
+
+function RoleAvatar({image,icon,tone}:{image?:string|null;icon:string;tone:RoleTone}) {
+  const [failed,setFailed] = useState(false);
+  useEffect(()=>setFailed(false),[image]);
+  return <span className={`sr-role-avatar ${tone}`}>{image&&!failed?<img src={image} alt="" onError={()=>setFailed(true)} />:icon}</span>;
 }
 
 function roleTone(role: string): RoleTone {
@@ -434,7 +442,7 @@ function CloudSelectRolePage() {
   }, [account, user, authenticated, offline]);
 
   const workspaceNames =
-    useWorkspaceDisplayNames(memberships);
+    useWorkspaceDisplayNames(memberships, user);
 
   const roleRows = useMemo<RoleView[]>(
     () =>
@@ -445,6 +453,7 @@ function CloudSelectRolePage() {
         role: membership.role,
         label: roleLabel(membership.role),
         icon: roleIcon(membership.role),
+        image: (typeof user?.profilePhoto === "string" ? user.profilePhoto : null) || workspaceProfileImage(membership, workspaceNames),
         scope: workspaceScopeLabel(
           membership,
           workspaceNames
@@ -455,7 +464,7 @@ function CloudSelectRolePage() {
         ),
         tone: roleTone(membership.role),
       })),
-    [memberships, workspaceNames]
+    [memberships, workspaceNames, user?.profilePhoto]
   );
 
   useEffect(() => {
@@ -766,11 +775,7 @@ function CloudSelectRolePage() {
                 disabled={Boolean(selectingId)}
                 aria-busy={selecting}
               >
-                <span
-                  className={`sr-role-avatar ${row.tone}`}
-                >
-                  {row.icon}
-                </span>
+                <RoleAvatar image={row.image} icon={row.icon} tone={row.tone} />
 
                 <span className="student-main">
                   <strong>
@@ -1155,6 +1160,7 @@ const css = `
     0 12px 24px rgba(15,23,42,.10);
 }
 
+.sr-role-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .sr-role-avatar.green {
   background: rgba(34,197,94,.12);
 }

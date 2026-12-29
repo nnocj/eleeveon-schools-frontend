@@ -46,6 +46,7 @@ import { renewBrowserSession } from "../lib/auth/renewAccessToken";
 import { performAtomicLogout, subscribeToAtomicLogout } from "../lib/auth/logout";
 import { getSessionGeneration, isSessionGenerationCurrent, registerSessionAbortController } from "../lib/auth/sessionGeneration";
 import { forgetCloudOfflineSession, refreshCloudOfflineSession, restoreCloudOfflineSession } from "../lib/auth/cloudOfflineSession";
+import { canUseProvisionalOfflineProfile } from "../lib/auth/startupOfflineMembership";
 import { trustedOfflineGrantKeys } from "../lib/auth/trustedOfflineGrantKeys";
 import { restoreIndependentStartupAuthorization } from "../lib/auth/restoreIndependentStartupAuthorization";
 import { AccountSubscriptionDTO } from "../lib/billing/subscriptionAccess";
@@ -458,7 +459,18 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       if ((options.reason === "startup" && !explicitLoginIntent) || knownOffline) {
         const authorized = await verifiedOfflineUser(readStoredUserWithFallback(storedAccountId), storedAccountId);
         if (!current()) return;
-        if (authorized) {
+        // A valid offline lease may only contain Owner, Branch Admin or Teacher.
+        // On a connected navigation, do not temporarily replace an explicitly
+        // selected Accountant (or other online-only role) with that smaller
+        // list: the destination guard would reject it before /auth/me returns.
+        // Actual offline operation and signed grants remain unchanged.
+        const useProvisional = authorized && (knownOffline || canUseProvisionalOfflineProfile({
+          pathname: typeof window !== "undefined" ? window.location.pathname : "/",
+          accountId: authorized.accountId,
+          selected: getStoredActiveMembership(),
+          signedMemberships: authorized.memberships ?? [],
+        }));
+        if (authorized && useProvisional) {
           setUser(authorized);
           setAccount(offlineAccountInfo(authorized.accountId));
           setFallbackAccountId(authorized.accountId);

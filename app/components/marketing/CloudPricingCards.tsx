@@ -1,5 +1,6 @@
 "use client";
 
+import {usePublicLanguage} from "./PublicLanguage";
 import {useEffect,useMemo,useState} from "react";
 import RegionalPrice from "./RegionalPrice";
 import {DEFAULT_COUNTRY,type RegionCountry} from "../../lib/region/west-africa";
@@ -15,25 +16,33 @@ export function validStudentCount(value:string):number|null {
  const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=1000000?n:null;
 }
 export function BranchAllowance({maxBranches}:{maxBranches:number|null|undefined}){
- return <div className="ps-price-allowance"><span>Campuses &amp; branches</span><strong>{maxBranches==null?"No plan branch limit":maxBranches===1?"1 branch":`Up to ${maxBranches.toLocaleString()} branches`}</strong></div>;
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
+ return <div className="ps-price-allowance"><span>{t("Campuses & branches")}</span><strong>{tr(maxBranches==null?"No plan branch limit":maxBranches===1?"1 branch":`Up to ${maxBranches.toLocaleString()} branches`)}</strong></div>;
 }
 export function StudentAllowance({label="Student allowance",value}:{label?:string;value:string}){
- return <div className="ps-price-allowance"><span>{label}</span><strong>{value}</strong></div>;
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
+ return <div className="ps-price-allowance"><span>{tr(label)}</span><strong>{tr(value)}</strong></div>;
 }
 export function StudentCountField({value,onChange,invalid,label="Student places"}:{value:string;onChange:(value:string)=>void;invalid?:boolean;label?:string}){
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
  const n=validStudentCount(value);
- return <label className="ps-price-field"><span>{label}</span><div className="ps-price-stepper">
-   <button type="button" aria-label="Remove 10 student places" onClick={()=>onChange(String(Math.max(1,(n??10)-10)))}>−</button>
-   <input type="number" inputMode="numeric" min={1} max={1000000} step={1} value={value} aria-label={label} aria-invalid={invalid||undefined} onChange={e=>onChange(e.target.value)}/>
-   <button type="button" aria-label="Add 10 student places" onClick={()=>onChange(String(Math.min(1000000,(n??0)+10)))}>+</button>
+ return <label className="ps-price-field"><span>{tr(label)}</span><div className="ps-price-stepper">
+   <button type="button" aria-label={t("Remove 10 student places")} onClick={()=>onChange(String(Math.max(1,(n??10)-10)))}>−</button>
+   <input type="number" inputMode="numeric" min={1} max={1000000} step={1} value={value} aria-label={tr(label)} aria-invalid={invalid||undefined} onChange={e=>onChange(e.target.value)}/>
+   <button type="button" aria-label={t("Add 10 student places")} onClick={()=>onChange(String(Math.min(1000000,(n??0)+10)))}>+</button>
  </div></label>;
 }
 export function PackageFeatures({flags,labels}:{flags?:Record<string,boolean>|null;labels?:string[]}){
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
  const included=labels??publicFeatureKeys().filter(k=>flags?.[k]===true).map(k=>publicFeatureLabel(k)!);
  const unavailable=labels?[]:publicFeatureKeys().filter(k=>flags?.[k]===false).map(k=>publicFeatureLabel(k)!);
- return <details className="ps-package-details"><summary>Package features</summary>
-  {included.length?<ul>{included.map(feature=><li key={feature} className="ps-feature-yes">{feature}</li>)}</ul>:<p>Confirm included features with support before purchase.</p>}
-  {unavailable.length>0&&<p>Not included: {unavailable.join(", ")}.</p>}
+ return <details className="ps-package-details"><summary>{t("Package features")}</summary>
+  {tr(included.length?<ul>{tr(included.map(feature=><li key={feature} className="ps-feature-yes">{tr(feature)}</li>))}</ul>:<p>{t("Confirm included features with support before purchase.")}</p>)}
+  {tr(unavailable.length>0&&<p>{t("Not included: ")}{tr(unavailable.join(", "))}.</p>)}
  </details>;
 }
 
@@ -49,6 +58,8 @@ async function json<T>(res:Response):Promise<T>{
 }
 
 function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,saved,onSave,country}:{country:RegionCountry;plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;countRevision:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void}){
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
  const trial=acquisition==="trial";
  const options=useMemo(()=>plan.options.filter(o=>o.acquisition===acquisition),[plan,acquisition]);
  const periods=useMemo(()=>Array.from(new Map(options.filter(o=>o.period!=="none").map(o=>[optionKey(o),o])).values()),[options]);
@@ -96,30 +107,32 @@ function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,
  const ranges=selected.flatMap(o=>o.capacity.kind==="limited"?[`${o.capacity.min.toLocaleString()}–${o.capacity.max.toLocaleString()}`]:[]);
  const quotedCount=quote?quote.students:request?.students;
  const allowance=quotedCount===null?"Unlimited students":quotedCount!==undefined?`${quotedCount.toLocaleString()} student places`:"Select valid capacity";
- return <article className="ps-plan-panel ps-price-card" aria-label={title}>
-  <div className="ps-price-card-head"><h3>{title}</h3><span>{trial?"Free trial":"Cloud subscription"}</span></div>
+ return <article className="ps-plan-panel ps-price-card" aria-label={tr(title)}>
+  <div className="ps-price-card-head"><h3>{tr(title)}</h3><span>{tr(trial?"Free trial":"Cloud subscription")}</span></div>
   <div className="ps-price-fields">
-   {!trial&&<label className="ps-price-field"><span>Billing period</span><select value={periodKey} onChange={e=>{setResult(null);setPeriodKey(e.target.value);setMode("limited");}}>{periods.map(o=><option key={optionKey(o)} value={optionKey(o)}>{termLabel(o)}</option>)}</select></label>}
-   {hasLimited&&hasUnlimited&&<label className="ps-price-field"><span>Capacity type</span><select value={mode} onChange={e=>{setResult(null);setMode(e.target.value as typeof mode);}}><option value="limited">Choose student places</option><option value="unlimited">Unlimited students</option></select></label>}
-   {capacity==="limited"?<StudentCountField value={students} onChange={value=>{if(validStudentCount(value)!==n)setResult(null);setStudents(value);}} invalid={!matching}/>:<div className="ps-price-unlimited">Unlimited student places</div>}
+   {tr(!trial&&<label className="ps-price-field"><span>{t("Billing period")}</span><select value={periodKey} onChange={e=>{setResult(null);setPeriodKey(e.target.value);setMode("limited");}}>{tr(periods.map(o=><option key={optionKey(o)} value={optionKey(o)}>{tr(termLabel(o))}</option>))}</select></label>)}
+   {tr(hasLimited&&hasUnlimited&&<label className="ps-price-field"><span>{t("Capacity type")}</span><select value={mode} onChange={e=>{setResult(null);setMode(e.target.value as typeof mode);}}><option value="limited">{t("Choose student places")}</option><option value="unlimited">{t("Unlimited students")}</option></select></label>)}
+   {tr(capacity==="limited"?<StudentCountField value={students} onChange={value=>{if(validStudentCount(value)!==n)setResult(null);setStudents(value);}} invalid={!matching}/>:<div className="ps-price-unlimited">{t("Unlimited student places")}</div>)}
   </div>
   <div className="ps-price-total" aria-live="polite">
-   {quote?<RegionalPrice amount={quote.amount} currency={quote.currency} country={country} original={formatPrice(quote.amount,quote.currency)}/>:<strong>{!request?"—":shown?.error?"Unavailable":"Calculating…"}</strong>}
-   <span>{quote?pricePeriod(quote):!request?"Choose a valid student allowance":shown?.error?"Could not confirm the quote":"Confirming published price"}</span>
+   {tr(quote?<RegionalPrice amount={quote.amount} currency={quote.currency} country={country} original={formatPrice(quote.amount,quote.currency)}/>:<strong>{tr(!request?"—":shown?.error?"Unavailable":"Calculating…")}</strong>)}
+   <span>{tr(quote?pricePeriod(quote):!request?"Choose a valid student allowance":shown?.error?"Could not confirm the quote":"Confirming published price")}</span>
   </div>
-  {!request&&<p className="ps-price-note" role="status">{n===null?"Enter a whole number from 1 to 1,000,000.":`Available student places: ${ranges.join(", ")||"None for this period"}.`}</p>}
-  {shown?.error&&<button className="ps-price-text-button" type="button" onClick={()=>{setResult(null);setRetry(v=>v+1);}}>Retry quotation</button>}
+  {tr(!request&&<p className="ps-price-note" role="status">{tr(n===null?"Enter a whole number from 1 to 1,000,000.":`Available student places: ${ranges.join(", ")||"None for this period"}.`)}</p>)}
+  {tr(shown?.error&&<button className="ps-price-text-button" type="button" onClick={()=>{setResult(null);setRetry(v=>v+1);}}>{t("Retry quotation")}</button>)}
   <div className="ps-price-allowances"><StudentAllowance value={allowance}/><BranchAllowance maxBranches={plan.maxBranches}/></div>
   <PackageFeatures flags={quote?.featureFlags??plan.featureFlags}/>
-  {quote&&request&&!quote.wholeGhs&&<p className="ps-price-note">This price is not supported by the current payment system.</p>}
+  {tr(quote&&request&&!quote.wholeGhs&&<p className="ps-price-note">{t("This price is not supported by the current payment system.")}</p>)}
   <div className="ps-price-card-actions">
-   {trialPath?<a className="ps-primary" href={trialPath}>Start free trial <span aria-hidden="true">↗</span></a>:checkout?<a className="ps-primary" href={checkout}>Choose plan <span aria-hidden="true">↗</span></a>:<button className="ps-primary" type="button" disabled>{quote?trial?"Trial registration unavailable":quote.period==="custom"?"Quotation only":"Checkout unavailable":"Choose plan"}</button>}
-   {quote&&request&&<button className="ps-price-text-button" type="button" disabled={saved.length>=3||saved.some(s=>JSON.stringify(s.request)===key)} onClick={()=>onSave({name:title,quote,request})}>Save to compare</button>}
+   {tr(trialPath?<a className="ps-primary" href={trialPath}>{t("Start free trial ")}<span aria-hidden="true">↗</span></a>:checkout?<a className="ps-primary" href={checkout}>{t("Choose plan ")}<span aria-hidden="true">↗</span></a>:<button className="ps-primary" type="button" disabled>{tr(quote?trial?"Trial registration unavailable":quote.period==="custom"?"Quotation only":"Checkout unavailable":"Choose plan")}</button>)}
+   {tr(quote&&request&&<button className="ps-price-text-button" type="button" disabled={saved.length>=3||saved.some(s=>JSON.stringify(s.request)===key)} onClick={()=>onSave({name:title,quote,request})}>{t("Save to compare")}</button>)}
   </div>
  </article>;
 }
 
 export default function CloudPricingCards({apiBase,initialStudents,countRevision=0,country=DEFAULT_COUNTRY}:{apiBase:string;initialStudents:number;countRevision?:number;country?:RegionCountry}){
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
  const [plans,setPlans]=useState<CatalogueEntry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[reload,setReload]=useState(0),[saved,setSaved]=useState<SavedQuote[]>([]);
  useEffect(()=>{
   const abort=new AbortController();setLoading(true);setError(false);setPlans([]);setSaved([]);
@@ -130,12 +143,12 @@ export default function CloudPricingCards({apiBase,initialStudents,countRevision
   }).catch(()=>{if(!abort.signal.aborted)setError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
   return()=>abort.abort();
  },[apiBase,reload]);
- if(loading)return <p className="ps-price-note" role="status">Loading Cloud plans…</p>;
- if(error)return <div className="ps-plan-panel" role="alert"><p>Cloud configurations could not be loaded.</p><button type="button" className="ps-price-text-button" onClick={()=>setReload(n=>n+1)}>Retry</button></div>;
+ if(loading)return <p className="ps-price-note" role="status">{t("Loading Cloud plans…")}</p>;
+ if(error)return <div className="ps-plan-panel" role="alert"><p>{t("Cloud configurations could not be loaded.")}</p><button type="button" className="ps-price-text-button" onClick={()=>setReload(n=>n+1)}>{t("Retry")}</button></div>;
  if(!plans.length)return null;
  const entries=plans.flatMap(plan=>Array.from(new Set(plan.options.map(o=>o.acquisition))).map(acquisition=>({plan,acquisition}))).sort((a,b)=>Number(a.acquisition==="trial")-Number(b.acquisition==="trial"));
  return <>
-  <div className="ps-pricing-grid" aria-label="Configured Cloud packages">{entries.map(({plan,acquisition})=><ConfiguredCard key={`${plan.planId}:${plan.version}:${acquisition}`} plan={plan} acquisition={acquisition} apiBase={apiBase} initialStudents={initialStudents} countRevision={countRevision} country={country} saved={saved} onSave={item=>setSaved(s=>s.length>=3||s.some(q=>JSON.stringify(q.request)===JSON.stringify(item.request))?s:[...s,item])}/>)}</div>
-  {saved.length>0&&<section className="ps-price-comparison" aria-label="Saved quotations"><div className="ps-price-card-head"><h3>Compare quotations</h3><button type="button" className="ps-price-text-button" onClick={()=>setSaved([])}>Clear all</button></div><div className="ps-pricing-grid">{saved.map(s=><article className="ps-plan-panel" key={JSON.stringify(s.request)}><h4>{s.name}</h4><RegionalPrice className="ps-price-comparison-amount" amount={s.quote.amount} currency={s.quote.currency} country={country} original={formatPrice(s.quote.amount,s.quote.currency)}/><p>{s.quote.students===null?"Unlimited students":`${s.quote.students.toLocaleString()} student places`} · {pricePeriod(s.quote)}</p><button className="ps-price-text-button" onClick={()=>setSaved(v=>v.filter(x=>x!==s))}>Remove</button></article>)}</div><p className="ps-price-note">Compare equivalent student capacities and billing periods. Reopen a card for a current quotation.</p></section>}
+  <div className="ps-pricing-grid" aria-label={t("Configured Cloud packages")}>{tr(entries.map(({plan,acquisition})=><ConfiguredCard key={`${plan.planId}:${plan.version}:${acquisition}`} plan={plan} acquisition={acquisition} apiBase={apiBase} initialStudents={initialStudents} countRevision={countRevision} country={country} saved={saved} onSave={item=>setSaved(s=>s.length>=3||s.some(q=>JSON.stringify(q.request)===JSON.stringify(item.request))?s:[...s,item])}/>))}</div>
+  {tr(saved.length>0&&<section className="ps-price-comparison" aria-label={t("Saved quotations")}><div className="ps-price-card-head"><h3>{t("Compare quotations")}</h3><button type="button" className="ps-price-text-button" onClick={()=>setSaved([])}>{t("Clear all")}</button></div><div className="ps-pricing-grid">{tr(saved.map(s=><article className="ps-plan-panel" key={JSON.stringify(s.request)}><h4>{tr(s.name)}</h4><RegionalPrice className="ps-price-comparison-amount" amount={s.quote.amount} currency={s.quote.currency} country={country} original={formatPrice(s.quote.amount,s.quote.currency)}/><p>{tr(s.quote.students===null?"Unlimited students":`${s.quote.students.toLocaleString()} student places`)} · {tr(pricePeriod(s.quote))}</p><button className="ps-price-text-button" onClick={()=>setSaved(v=>v.filter(x=>x!==s))}>{t("Remove")}</button></article>))}</div><p className="ps-price-note">{t("Compare equivalent student capacities and billing periods. Reopen a card for a current quotation.")}</p></section>)}
  </>;
 }

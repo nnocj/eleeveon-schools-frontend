@@ -1,4 +1,5 @@
 "use client";
+import {usePublicLanguage} from "./PublicLanguage";
 import {useEffect,useState} from "react";
 import {DEFAULT_COUNTRY,WEST_AFRICA,type RegionCountry} from "../../lib/region/west-africa";
 import {formatRegionalMoney,isFreshRateTimestamp,rateDate,validCurrencyEstimate,type CurrencyEstimate,type CurrencyEstimateRequest} from "../../lib/region/currency-estimate";
@@ -41,19 +42,24 @@ export function useCurrencyEstimate(from:string,to:string,amounts:readonly numbe
  return {result:key&&shown?.result&&isFreshRateTimestamp(shown.result.updatedAt)?shown.result:null,loading:!!key&&!shown,failed:!!key&&!!shown?.failed};
 }
 export function RatesCredit(){
- return <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a>;
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
+ return <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">{t("Rates By Exchange Rate API")}</a>;
 }
 /** Regional equivalent is the prominent figure; the unmodified commercial
  * price remains below. A failed provider never replaces the actual amount. */
 export default function RegionalPrice({amount,currency,country=DEFAULT_COUNTRY,original,className}:{amount:number;currency:string;country?:RegionCountry;original:string;className?:string}){
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
  const target=WEST_AFRICA[country].currency,source=currency.toUpperCase();
  const converted=source!==target;
  const {result,loading}=useCurrencyEstimate(source,target,[amount],converted&&amount>0);
- const displayed=result?formatRegionalMoney(result.converted[0],country):converted&&amount===0?formatRegionalMoney(0,country):!converted&&country!==DEFAULT_COUNTRY?formatRegionalMoney(amount,country):original;
+ const formatted=(n:number)=>locale==="en"?formatRegionalMoney(n,country):new Intl.NumberFormat(locale,{style:"currency",currency:target,maximumFractionDigits:WEST_AFRICA[country].minorDigits}).format(n);
+ const displayed=result?formatted(result.converted[0]):converted&&amount===0?formatted(0):!converted?(locale==="en"&&country===DEFAULT_COUNTRY?original:formatted(amount)):original;
  return <>
-  <strong className={className}>{displayed}</strong>
-  {converted&&amount>0&&<small className="ps-regional-price-note">
-   {result?<>Approx. · Billed {original} · Rates {rateDate(result.updatedAt)}{country===DEFAULT_COUNTRY&&<> · <RatesCredit/></>}</>:loading?<>Billed {original} · Converting to {target}…</>:<>Billed {original} · {target} estimate unavailable</>}
-  </small>}
+  <strong className={className}>{tr(displayed)}</strong>
+  {tr(converted&&amount>0&&<small className="ps-regional-price-note">
+   {tr(result?<>{t("Approx. · Billed ")}{tr(original)}{t(" · Rates ")}{tr(localizedDate(result.updatedAt))}{tr(country===DEFAULT_COUNTRY&&<> · <RatesCredit/></>)}</>:loading?<>{t("Billed ")}{tr(original)}{t(" · Converting to ")}{tr(target)}…</>:<>{t("Billed ")}{tr(original)} · {tr(target)}{t(" estimate unavailable")}</>)}
+  </small>)}
  </>;
 }

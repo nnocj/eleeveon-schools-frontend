@@ -640,3 +640,26 @@
 .ps-fx-example-note p{margin:0}
 .ps-fx-example-note .ps-country-context{margin-bottom:4px}
 .ps-fx-example-note a,.ps-price-note a{color:var(--ps-brand);text-decoration:underline;text-underline-offset:2px}
+
+.ps-notice-preparing{aspect-ratio:620/877;display:grid;place-items:center;color:#526174;font-size:13px}.ps-finance-currency-note{display:block;margin:7px 0;line-height:1.4}.ps-audit-caption small{min-width:0;flex-shrink:1;text-align:right}.ps-audit-caption small a,.ps-finance-currency-note a{color:inherit;text-decoration:underline}@media(max-width:760px){.ps-audit-caption small{text-align:left}}
+
+/* Public localisation only. Operational portals retain their existing styles. */
+.ps-language-selector{border:1px solid var(--ps-line,#cbd5e1);border-radius:8px;padding:7px 5px;background:var(--ps-card,#fff);color:inherit;font:inherit;font-size:12px;max-width:105px;min-width:0}
+[data-eleeveon-public-theme=dark] .ps-language-selector{background:#172233;border-color:#405066;color:#f5f7fb}
+.ps-language-interest{padding-block:12px}
+.ps-interest-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border:1px solid var(--ps-line,#a7b3c5);border-radius:10px}
+.ps-interest-heading p{margin:0;font-size:13px}
+.ps-interest-heading button{white-space:nowrap}
+.ps-interest-form{display:grid;gap:12px;margin-block:12px;padding:16px;border:1px solid var(--ps-line,#a7b3c5);border-radius:10px;max-width:700px}
+.ps-interest-form h2{font-size:18px;margin:0}
+.ps-interest-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ps-interest-form label{display:grid;gap:5px;font-size:13px;min-width:0}
+.ps-interest-form input:not([type=checkbox]),.ps-interest-form textarea{background:transparent;border:1px solid var(--ps-line,#a7b3c5);border-radius:7px;padding:8px;color:inherit;min-width:0;width:100%;font:inherit}
+.ps-interest-form label.ps-interest-consent{display:flex;align-items:start;gap:7px}
+.ps-interest-actions{display:flex;flex-wrap:wrap;gap:8px}
+.ps-site[dir=rtl] .ps-hero-copy,.ps-site[dir=rtl] .ps-section-copy,.ps-site[dir=rtl] .ps-pricing-inclusion,.ps-site[dir=rtl] .ps-faq{text-align:start}
+.ps-site[dir=rtl] .ps-wak-demo,.ps-site[dir=rtl] .ps-wak-demo textarea,.ps-site[dir=rtl] .ps-phone-stage,.ps-site[dir=rtl] .ps-protected-document{direction:ltr}
+.ps-site[dir=rtl] input[type=number],.ps-site[dir=rtl] input[type=email],.ps-site[dir=rtl] input[type=tel]{direction:ltr;text-align:start}
+@media(max-width:640px){.ps-interest-fields{grid-template-columns:1fr}.ps-language-selector{font-size:11px;max-width:78px}.ps-header-actions{gap:5px!important}.ps-header-brand strong{font-size:12px!important}.ps-interest-heading{align-items:flex-start}.ps-interest-heading button{padding:7px 9px!important}}
+/* Localised document format names may be longer than the English options. */
+.ps-report-navigation select{min-width:0;max-width:100%;flex:1 1 130px}

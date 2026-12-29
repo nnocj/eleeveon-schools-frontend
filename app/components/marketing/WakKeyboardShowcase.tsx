@@ -1,5 +1,6 @@
 "use client";
 
+import {usePublicLanguage} from "./PublicLanguage";
 import {useLayoutEffect,useRef,useState} from "react";
 import WakKeyboardDock from "../role-portals/documents/WakKeyboardDock";
 import {composeWakText,deleteWakGrapheme,literalAccents,moveWakCaret,queueWakAccent,replaceWakSelection,type WakAccent,type WakEdit,type WakKey} from "../../lib/documents/wak1";
@@ -14,6 +15,8 @@ const empty=():WakEdit=>({value:"",selection:{start:0,end:0}});
 /** Public practice host for the same actual Daregine keyboard as Documents.
  * No school data, authoring session, network calls or persisted preferences. */
 export default function WakKeyboardShowcase({country=DEFAULT_COUNTRY}:{country?:RegionCountry}){
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
  const [profileId,setProfileId]=useState<WakProfileId>(()=>defaultWakProfile(country));
  const [toneMode,setToneMode]=useState<WakTwiGaMode>("nasal");
  const [alternate,setAlternate]=useState(false),[symbolsOpen,setSymbols]=useState(false);
@@ -89,13 +92,13 @@ export default function WakKeyboardShowcase({country=DEFAULT_COUNTRY}:{country?:
  const shortcuts=defaultWakShortcuts(profileId);
  return <div className="ps-wak-demo">
   <div className="ps-wak-demo-heading">
-   <div><strong>Daregine <span>{profile.name}</span></strong><small>{profile.description}</small></div>
-   <button type="button" onClick={()=>{setPending([]);commit(empty());}} disabled={!edit.value&&!accentDisplay.length}>Clear</button>
+   <div><strong>{t("Daregine ")}<span>{tr(profile.name)}</span></strong><small>{tr(profile.description)}</small></div>
+   <button type="button" onClick={()=>{setPending([]);commit(empty());}} disabled={!edit.value&&!accentDisplay.length}>{t("Clear")}</button>
   </div>
   <div className="ps-wak-input-area">
-   <label htmlFor="ps-wak-practice">Try typing here</label>
+   <label htmlFor="ps-wak-practice">{t("Try typing here")}</label>
    <textarea id="ps-wak-practice" ref={input} value={edit.value} maxLength={MAX_TEXT}
-    rows={3} inputMode={open?"none":undefined} spellCheck={false} placeholder="Tap the keyboard or type your own text…"
+    rows={3} inputMode={open?"none":undefined} spellCheck={false} placeholder={t("Tap the keyboard or type your own text…")}
     onSelect={()=>read()} onFocus={()=>read()}
     onChange={e=>{
      const previous=current.current,el=e.currentTarget;
@@ -109,12 +112,12 @@ export default function WakKeyboardShowcase({country=DEFAULT_COUNTRY}:{country?:
      const key=configuredWakPhysicalKey(profileId,{key:e.key,code:e.code,altKey:e.altKey,ctrlKey:e.ctrlKey,metaKey:e.metaKey,shiftKey:e.shiftKey,capsLock:e.getModifierState("CapsLock"),altGraph:e.getModifierState("AltGraph"),isComposing:e.nativeEvent.isComposing},pending.current,shortcuts);
      if(key){e.preventDefault();e.stopPropagation();apply(key);}
     }}/>
-   {accentDisplay.length>0&&<small className="ps-wak-pending" aria-live="polite">Next letter: {literalAccents(accentDisplay)} + character</small>}
+   {tr(accentDisplay.length>0&&<small className="ps-wak-pending" aria-live="polite">{t("Next letter: ")}{tr(literalAccents(accentDisplay))}{t(" + character")}</small>)}
   </div>
-  {open?<WakKeyboardDock inline country={country} currencySymbol={WEST_AFRICA[country].symbol} profileId={profileId} chooseProfile={chooseProfile}
+  {tr(open?<WakKeyboardDock inline country={country} currencySymbol={WEST_AFRICA[country].symbol} profileId={profileId} chooseProfile={chooseProfile}
    toneMode={toneMode} setToneMode={setToneMode} alternate={alternate} setAlternate={setAlternate}
    symbolsOpen={symbolsOpen} setSymbols={setSymbols} caps={caps} setCaps={setCaps} shift={shift} setShift={setShift}
    accentDisplay={accentDisplay} apply={apply} dismissDock={dismiss} onEnter={()=>apply({type:"text",text:"\n"})}/>
-   :<div className="ps-wak-reopen"><button type="button" onClick={()=>setOpen(true)}>Show Daregine keyboard</button><span>You can use your device keyboard in the text area.</span></div>}
+   :<div className="ps-wak-reopen"><button type="button" onClick={()=>setOpen(true)}>{t("Show Daregine keyboard")}</button><span>{t("You can use your device keyboard in the text area.")}</span></div>)}
  </div>;
 }

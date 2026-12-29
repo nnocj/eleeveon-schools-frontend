@@ -20,7 +20,7 @@ import {isIndependentPwaRoute} from "../../../lib/independent/runtimeMode";
 import TermNoticePrintTemplate from "./TermNoticePrintTemplate";
 import StudentTrackingPrintTemplate, { type TrackingPrintRow } from "./StudentTrackingPrintTemplate";
 import BranchReportPreview, { BranchReportZoomControls, BranchReportZoomProvider } from "../../../components/role-portals/shell/BranchReportPreview";
-import { FINANCE_CURRENCIES, formatFinanceMoney } from "./financeCurrency";
+import { FINANCE_CURRENCIES, formatFinanceMoney, preferredFinanceCurrency } from "./financeCurrency";
 import { useSettings } from "../../../context/settings-context";
 import { useActiveBranch } from "../../../context/active-branch-context";
 import { useBranchWorkspaceScope } from "../../../hooks/useBranchWorkspaceScope";
@@ -99,7 +99,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   const { activeSchool, activeBranch } = useActiveBranch() as any;
   const { accountId, schoolId, branchId, authenticated, ready, restoring, branchLoading } = workspace;
   const scope = useMemo<Scope | null>(() => accountId && schoolId && branchId ? { accountId: id(accountId), schoolId: id(schoolId), branchId: id(branchId) } : null, [accountId, schoolId, branchId]);
-  const revision = useBranchTableRevision(["feeStructures", "studentFeeInvoices", "studentFeeInvoiceItems", "studentFeePayments", "students", "studentEnrollments", "classes", "organizations", "academicStructures", "academicPeriods", "schoolBranchSettings", "mediaAssets", "mediaBlobs"]);
+  const revision = useBranchTableRevision(["feeStructures", "studentFeeInvoices", "studentFeeInvoiceItems", "studentFeePayments", "students", "studentEnrollments", "classes", "organizations", "academicStructures", "academicPeriods", "schoolBranchSettings", "schoolCurrencySettings", "mediaAssets", "mediaBlobs"]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   // An issuance writes many local-first records. Revision events from those writes
@@ -176,7 +176,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   const [previewSelectedScope, setPreviewSelectedScope] = useState("");
   const [canPortal, setCanPortal] = useState(false);
   const [currencyCode, setCurrencyCode] = useState("GHS");
-  const [currencySettings, setCurrencySettings] = useState<Array<{currencyCode?: string;defaultForFees?: boolean;active?: boolean}>>([]);
+  const [currencySettings, setCurrencySettings] = useState<Array<{currencyCode?: string;defaultForFees?: boolean;active?: boolean;updatedAt?:number}>>([]);
   const [payPickerOpen, setPayPickerOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [payPickerStudentId, setPayPickerStudentId] = useState("");
@@ -441,7 +441,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
   })();
   const previewableStudents=targetStudents.filter(student=>canPreviewNotice(classId,student.id));
   const noticeMetadata = (notice?.items || []).find(item => isNoticeMeta(item) && item.name === NOTICE_MARKER);
-  const preferredCurrency = id(currencySettings.find(row => row.defaultForFees)?.currencyCode || currencySettings[0]?.currencyCode) || "GHS";
+  const preferredCurrency = preferredFinanceCurrency(currencySettings,"fees");
   // Stored in the metadata item's description because feeStructures.items is already
   // a synchronized JSON array; no backend schema changes are required.
   const noticeCurrency = id(noticeMetadata?.description) || preferredCurrency;
@@ -1417,7 +1417,7 @@ export default function TermFeesRequirements({ mode = "notices" }: { mode?: Sect
           {field("Academic Structure", <select value={structureId} onChange={e => chooseEditorStructure(e.target.value)}><option value="">Select structure</option>{structures.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>)}
           {field("Academic Period", <select value={periodId} onChange={e => chooseEditorPeriod(e.target.value)}><option value="">Select period</option>{visiblePeriods.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>)}
           {field("Class", <select value={classId} onChange={e => chooseEditorClass(e.target.value)}><option value="">Select class</option>{classes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>)}
-          {field("Currency", <select value={currencyCode} onChange={e => setCurrencyCode(e.target.value)}>{FINANCE_CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}</select>)}
+          {field("Currency", <select value={currencyCode} onChange={e => setCurrencyCode(e.target.value)}>{FINANCE_CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}{!FINANCE_CURRENCIES.some(c=>c.code===currencyCode)&&<option value={currencyCode}>{currencyCode}</option>}</select>)}
         </div>
         <fieldset className="ef-target-scope"><legend>Apply Notice To</legend>
           <div className="ef-batch-choices">

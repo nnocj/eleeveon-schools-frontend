@@ -1,5 +1,7 @@
 "use client";
-import React,{useState} from "react";
+import {usePublicLanguage} from "./PublicLanguage";
+import React,{useMemo,useState} from "react";
+import {financeExampleNumber,type FinanceExampleCurrency} from "./FinanceExampleCurrency";
 import {auditWorkspaceStyles} from "../../lib/audit/auditWorkspaceStyles";
 import {financeReconciliation,safeFinanceCsv,type AuditRow} from "../../lib/finance/financeAuditCore";
 import {AUDIT_TABLE_LABELS,auditEventTimes,auditRecordName,devicePendingEvent,type AuditArea,type EventRow} from "../../lib/audit/recordAudit";
@@ -34,19 +36,28 @@ const events:Record<AuditArea,EventRow[]>={
 };
 const show=(s:unknown)=>s==null?"—":String(s);
 const date=(s:unknown)=>typeof s==="string"&&s?new Date(s).toLocaleString("en-GB",{timeZone:"UTC",dateStyle:"medium",timeStyle:"short"})+" UTC":"—";
-const amount=(v:number)=>v.toFixed(2);
+const moneyFields=new Set(["amount","subtotal","total","amountPaid","balance","discount","tax"]);
+function projectExampleRow(row:AuditRow,fx:FinanceExampleCurrency):AuditRow{
+ if(fx.currency==="GHS")return row;
+ return Object.fromEntries(Object.entries(row).map(([key,value])=>[key,key==="currencyCode"?fx.currency:moneyFields.has(key)&&typeof value==="number"?fx.convert(value):value]));
+}
+function projectExampleRows(rows:Record<string,AuditRow[]>,fx:FinanceExampleCurrency){
+ return Object.fromEntries(Object.entries(rows).map(([table,records])=>[table,records.map(row=>projectExampleRow(row,fx))]));
+}
 type DemoRow={key:string;table:string;action:string;when:string;cells:React.ReactNode[];values:unknown[]};
 function DemoTable({columns,rows}:{columns:string[];rows:DemoRow[]}){
- if(!rows.length)return <div className="fa-state">No matching sample records.</div>;
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
+ if(!rows.length)return <div className="fa-state">{t("No matching sample records.")}</div>;
  const eventMode=columns[0]==="Device saved (reported)",recordMode=columns[0]==="Record",findingsMode=columns[0]==="Level";
- if(eventMode||recordMode)return <div className="ps-audit-record-list">{rows.map(r=><article className="ps-audit-record" key={r.key}>
-  <div className="ps-audit-record-main"><div className="ps-audit-record-title">{r.cells[eventMode?3:0]}</div><div className="ps-audit-record-state">{r.cells[eventMode?2:1]}</div></div>
-  {eventMode&&<div className="ps-audit-actor"><span>Submitted by</span>{r.cells[4]}</div>}
-  <div className="ps-audit-times">{(eventMode?[0,1]:[2,3,4]).map(i=><div key={i}><span>{columns[i]}</span>{r.cells[i]}</div>)}</div>
-  <div className="ps-audit-record-details">{r.cells[5]}</div>
- </article>)}</div>;
- if(findingsMode)return <div className="ps-audit-record-list">{rows.map(r=><article className="ps-audit-finding" key={r.key}><div>{r.cells[1]}</div><div>{r.cells[0]}</div><p>{r.cells[2]}</p></article>)}</div>;
- return <div className="fa-records ps-audit-table"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.key}>{r.cells.map((v,i)=><td key={i} data-label={columns[i]}>{v}</td>)}</tr>)}</tbody></table></div>;
+ if(eventMode||recordMode)return <div className="ps-audit-record-list">{tr(rows.map(r=><article className="ps-audit-record" key={r.key}>
+  <div className="ps-audit-record-main"><div className="ps-audit-record-title">{tr(r.cells[eventMode?3:0])}</div><div className="ps-audit-record-state">{tr(r.cells[eventMode?2:1])}</div></div>
+  {tr(eventMode&&<div className="ps-audit-actor"><span>{t("Submitted by")}</span>{tr(r.cells[4])}</div>)}
+  <div className="ps-audit-times">{tr((eventMode?[0,1]:[2,3,4]).map(i=><div key={i}><span>{tr(columns[i])}</span>{tr(r.cells[i])}</div>))}</div>
+  <div className="ps-audit-record-details">{tr(r.cells[5])}</div>
+ </article>))}</div>;
+ if(findingsMode)return <div className="ps-audit-record-list">{tr(rows.map(r=><article className="ps-audit-finding" key={r.key}><div>{tr(r.cells[1])}</div><div>{tr(r.cells[0])}</div><p>{tr(r.cells[2])}</p></article>))}</div>;
+ return <div className="fa-records ps-audit-table"><table><thead><tr>{tr(columns.map(c=><th key={c}>{tr(c)}</th>))}</tr></thead><tbody>{tr(rows.map(r=><tr key={r.key}>{tr(r.cells.map((v,i)=><td key={i} data-label={t(columns[i])}>{tr(v)}</td>))}</tr>))}</tbody></table></div>;
 }
 
 function save(name:string,content:string,type:string){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -59,7 +70,13 @@ function printSample(title:string,columns:string[],rows:DemoRow[]){
  const table=doc.createElement("table");for(const cells of [columns,...rows.map(r=>r.values)]){const tr=doc.createElement("tr");for(const v of cells){const td=doc.createElement("td");td.textContent=show(v);tr.append(td);}table.append(tr);}doc.body.append(table);
  win.focus();win.print();return true;
 }
-export default function AccountabilityDemo({view}:{view:AuditDemoView}){
+export default function AccountabilityDemo({view,fx}:{view:AuditDemoView;fx:FinanceExampleCurrency}){
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
+ const amount=(v:number)=>financeExampleNumber(v,fx);
+ const eventValue=(key:string,value:unknown)=>moneyFields.has(key)&&typeof value==="number"?fx.currency+" "+amount(value):show(value);
+ const sampleRows=useMemo(()=>projectExampleRows(sample,fx),[fx]);
+ const deviceRows=useMemo(()=>projectExampleRows(device,fx),[fx]);
  const area:AuditArea=view==="students"||view==="teachers"?view:"finance";
  const people=area!=="finance",history=people||view==="history";
  const [peopleTab,setPeopleTab]=useState<"register"|"audit">("audit"),[source,setSource]=useState<"device"|"cloud">("device"),[mode,setMode]=useState<"local-records"|"server-records"|"events"|"pending">("events");
@@ -67,33 +84,33 @@ export default function AccountabilityDemo({view}:{view:AuditDemoView}){
  const [filter,setFilter]=useState(false),[more,setMore]=useState(false),[query,setQuery]=useState(""),[table,setTable]=useState(""),[action,setAction]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[feedback,setFeedback]=useState("");
 
  const register=people&&peopleTab==="register",recordMode=mode==="local-records"||mode==="server-records";
- const report=financeReconciliation(source==="device"?device:sample);
+ const report=financeReconciliation(source==="device"?deviceRows:sampleRows);
  const names=AUDIT_TABLE_LABELS[area];const label=(k:string)=>names[k]||k;
  let columns:string[]=[],rows:DemoRow[]=[];
  const add=(key:string,table:string,action:string,when:string,values:unknown[],cells?:React.ReactNode[])=>rows.push({key,table,action,when,values,cells:cells||values.map(show)});
  if(register){
   columns=["Name",area==="students"?"Admission number":"Role","Class / status"];
-  for(const r of sample[area]||[]){add(String(r.id),area,"",String(r.updatedAt),[r.fullName,area==="students"?r.admissionNumber:r.role,area==="students"?r.currentClassId:r.active===true?"Active":"Inactive"]);}
+  for(const r of sampleRows[area]||[]){add(String(r.id),area,"",String(r.updatedAt),[r.fullName,area==="students"?r.admissionNumber:r.role,area==="students"?r.currentClassId:r.active===true?"Active":"Inactive"]);}
  }else if(history&&recordMode){
   columns=["Record","State / revision","Created (reported)","Last modified (reported)","First stored on server","Details"];
-  const data=mode==="local-records"?device:sample;
+  const data=mode==="local-records"?deviceRows:sampleRows;
   for(const type of Object.keys(names))for(const raw of data[type]||[]){
    const r=recordHistoryProjection(type,String(raw.id),raw,mode==="server-records"?{id:"SERVER-"+raw.id,createdAt:new Date("2026-10-03T08:00:00Z"),updatedAt:Number(raw.updatedAt),version:Number(raw.version),isDeleted:raw.isDeleted===true,deviceId:String(raw.deviceId)}:undefined);
    const vals=[label(type)+" · "+r.name,r.state+" / "+show(r.revision),date(r.reportedCreatedAt)+" · "+show(r.createdByDeviceId),date(r.reportedUpdatedAt)+" · "+show(r.updatedByDeviceId),date(r.serverFirstStoredAt),r.recordId+" · "+show(r.recordDeviceId)];
-   add(r.key,type,r.state,(mode==="server-records"?r.serverFirstStoredAt:r.reportedUpdatedAt)?.slice(0,10)||"",vals,[<><b>{r.name}</b><small>{label(type)}{r.reference?" · "+r.reference:""}</small></>,<><span className="fa-badge">{r.state}</span><small>Revision {r.revision}{r.syncStatus?" · "+r.syncStatus:""}</small></>,<>{date(r.reportedCreatedAt)}<small>Device: {show(r.createdByDeviceId)}</small></>,<>{date(r.reportedUpdatedAt)}<small>Device: {show(r.updatedByDeviceId)}</small></>,date(r.serverFirstStoredAt),<details className="fa-details"><summary>Details</summary><small>Record: {r.recordId}</small><small>Stored device: {show(r.recordDeviceId)}</small><small>Past author not confirmed by metadata.</small></details>]);
+   add(r.key,type,r.state,(mode==="server-records"?r.serverFirstStoredAt:r.reportedUpdatedAt)?.slice(0,10)||"",vals,[<><b>{tr(r.name)}</b><small>{tr(label(type))}{tr(r.reference?" · "+r.reference:"")}</small></>,<><span className="fa-badge">{tr(r.state)}</span><small>{t("Revision ")}{tr(r.revision)}{tr(r.syncStatus?" · "+r.syncStatus:"")}</small></>,<>{tr(date(r.reportedCreatedAt))}<small>{t("Device: ")}{tr(show(r.createdByDeviceId))}</small></>,<>{tr(date(r.reportedUpdatedAt))}<small>{t("Device: ")}{tr(show(r.updatedByDeviceId))}</small></>,date(r.serverFirstStoredAt),<details className="fa-details"><summary>{t("Details")}</summary><small>{t("Record: ")}{tr(r.recordId)}</small><small>{t("Stored device: ")}{tr(show(r.recordDeviceId))}</small><small>{t("Past author not confirmed by metadata.")}</small></details>]);
   }
  }else if(history){
   columns=["Device saved (reported)","Server event","Action","Record","Submitted by","Details"];
-  const list=mode==="pending"?Object.keys(names).flatMap(type=>(device[type]||[]).map(r=>devicePendingEvent(type,r)).filter((e):e is EventRow=>Boolean(e))):events[area];
-  for(const e of list){const times=auditEventTimes(e);const changed=[...new Set([...Object.keys(e.before||{}),...Object.keys(e.after||{})])].filter(k=>e.before?.[k]!==e.after?.[k]);const diff=changed.map(k=>k+": "+show(e.before?.[k])+" → "+show(e.after?.[k])).join("; ");const vals=[date(times.deviceTime),date(times.serverTime)+" · "+times.outcome,e.action,label(e.entityType)+" · "+auditRecordName(e),e.actorEmail||"Not confirmed",diff];
-   add(e.id,e.entityType,e.action,(times.serverTime||times.deviceTime)?.slice(0,10)||"",vals,[vals[0],<>{date(times.serverTime)}<small>{times.outcome}</small></>,<span className="fa-badge">{e.action}</span>,<><b>{label(e.entityType)}</b><small>{auditRecordName(e)}</small></>,<>{e.actorEmail||"Not confirmed"}<small>{e.actorRole||"—"}</small></>,<details className="fa-details"><summary>Details</summary><div className="fa-detail-grid"><div><b>Field</b><span>Before</span><span>After</span></div>{changed.map(k=><div key={k}><b>{k}</b><span>{show(e.before?.[k])}</span><span>{show(e.after?.[k])}</span></div>)}</div><small>Device: {e.deviceId||"—"}</small></details>]);
+  const list=mode==="pending"?Object.keys(names).flatMap(type=>(deviceRows[type]||[]).map(r=>devicePendingEvent(type,r)).filter((e):e is EventRow=>Boolean(e))):events[area].map(e=>area==="finance"?{...e,before:e.before?projectExampleRow(e.before,fx):undefined,after:e.after?projectExampleRow(e.after,fx):undefined}:e);
+  for(const e of list){const times=auditEventTimes(e);const changed=[...new Set([...Object.keys(e.before||{}),...Object.keys(e.after||{})])].filter(k=>e.before?.[k]!==e.after?.[k]);const diff=changed.map(k=>k+": "+eventValue(k,e.before?.[k])+" → "+eventValue(k,e.after?.[k])).join("; ");const vals=[date(times.deviceTime),date(times.serverTime)+" · "+times.outcome,e.action,label(e.entityType)+" · "+auditRecordName(e),e.actorEmail||"Not confirmed",diff];
+   add(e.id,e.entityType,e.action,(times.serverTime||times.deviceTime)?.slice(0,10)||"",vals,[vals[0],<>{tr(date(times.serverTime))}<small>{tr(times.outcome)}</small></>,<span className="fa-badge">{tr(e.action)}</span>,<><b>{tr(label(e.entityType))}</b><small>{tr(auditRecordName(e))}</small></>,<>{tr(e.actorEmail||"Not confirmed")}<small>{tr(e.actorRole||"—")}</small></>,<details className="fa-details"><summary>{t("Details")}</summary><div className="fa-detail-grid"><div><b>{t("Field")}</b><span>{t("Before")}</span><span>{t("After")}</span></div>{tr(changed.map(k=><div key={k}><b>{tr(k)}</b><span>{tr(eventValue(k,e.before?.[k]))}</span><span>{tr(eventValue(k,e.after?.[k]))}</span></div>))}</div><small>{t("Device: ")}{tr(e.deviceId||"—")}</small></details>]);
   }
  }else if(view==="cashbook"){
   columns=["Date","Currency","Method","Fee receipts","Other income","Expenses"];
   for(const r of report.cashbook)add(r.date+r.currency+r.method,"","",r.date,[r.date,r.currency,r.method,amount(r.fees),amount(r.income),amount(r.expense)]);
  }else{
   columns=["Level","Record","Finding"];
-  for(const r of report.issues)add(r.recordId+r.code,r.table,r.severity,"",[r.severity,label(r.table)+" · "+r.reference,r.message],[<span className={"fa-badge "+r.severity}>{r.severity}</span>,<><b>{label(r.table)}</b><small>{r.reference}</small></>,r.message]);
+  for(const r of report.issues){const message=r.code==="receipt_mismatch"?r.message.replace(/\d+\.\d{2}/g,value=>fx.currency+" "+amount(Number(value))):r.message;add(r.recordId+r.code,r.table,r.severity,"",[r.severity,label(r.table)+" · "+r.reference,message],[<span className={"fa-badge "+r.severity}>{tr(r.severity)}</span>,<><b>{tr(label(r.table))}</b><small>{tr(r.reference)}</small></>,message]);}
  }
  rows=rows.filter(r=>(!table||r.table===table)&&(!action||r.action===action)&&(!from||r.when&&r.when>=from)&&(!to||r.when&&r.when<=to)&&(!query||r.values.some(v=>show(v).toLowerCase().includes(query.toLowerCase()))));
  const reset=()=>{setShowAll(false);setTable("");setAction("");setFrom("");setTo("");setQuery("");setFeedback("");};
@@ -103,20 +120,20 @@ export default function AccountabilityDemo({view}:{view:AuditDemoView}){
  const canExpand=rows.length>compactLimit&&!query&&!table&&!action&&!from&&!to;
  const visibleRows=canExpand&&!showAll?rows.slice(0,compactLimit):rows;
  const title=(people?area==="students"?"Student":"Teacher":"Finance")+" "+(register?"register":view==="cashbook"?"cashbook":view==="reconciliation"?"reconciliation":recordMode?"record history":"audit events");
- return <div className="ps-audit-demo fa-workspace"><style>{auditWorkspaceStyles}</style>
+ return <div className="ps-audit-demo fa-workspace"><style>{tr(auditWorkspaceStyles)}</style>
   <div className="ps-audit-toolbar">
-   {history?<label className="ps-audit-mode"><span>View</span><select aria-label="Audit history view" value={register?"register":mode} onChange={e=>{const value=e.target.value;if(value==="register"){setPeopleTab("register");reset();}else{setPeopleTab("audit");changeMode(value as typeof mode);}}}>
-    <option value="events">Audit events</option><option value="pending">Device changes</option><option value="local-records">Device records</option><option value="server-records">Server records</option>{people&&<option value="register">Register</option>}
-   </select></label>:<div className="ps-audit-source" role="group" aria-label="Check records"><button aria-pressed={source==="device"} className={source==="device"?"active":""} onClick={()=>changeSource("device")}>Check device</button><button aria-pressed={source==="cloud"} className={source==="cloud"?"active":""} onClick={()=>changeSource("cloud")}>Check cloud</button></div>}
-   <div className="ps-audit-tool-actions"><button onClick={()=>{setFilter(s=>!s);setMore(false);}} aria-expanded={filter}>Filter</button><button onClick={()=>{setMore(s=>!s);setFilter(false);}} aria-expanded={more}>More ···</button></div>
+   {tr(history?<label className="ps-audit-mode"><span>{t("View")}</span><select aria-label={t("Audit history view")} value={register?"register":mode} onChange={e=>{const value=e.target.value;if(value==="register"){setPeopleTab("register");reset();}else{setPeopleTab("audit");changeMode(value as typeof mode);}}}>
+    <option value="events">{t("Audit events")}</option><option value="pending">{t("Device changes")}</option><option value="local-records">{t("Device records")}</option><option value="server-records">{t("Server records")}</option>{tr(people&&<option value="register">{t("Register")}</option>)}
+   </select></label>:<div className="ps-audit-source" role="group" aria-label={t("Check records")}><button aria-pressed={source==="device"} className={source==="device"?"active":""} onClick={()=>changeSource("device")}>{t("Check device")}</button><button aria-pressed={source==="cloud"} className={source==="cloud"?"active":""} onClick={()=>changeSource("cloud")}>{t("Check cloud")}</button></div>)}
+   <div className="ps-audit-tool-actions"><button onClick={()=>{setFilter(s=>!s);setMore(false);}} aria-expanded={filter}>{t("Filter")}</button><button onClick={()=>{setMore(s=>!s);setFilter(false);}} aria-expanded={more}>{t("More ···")}</button></div>
   </div>
-  {filter&&<div className="fa-panel fa-filters"><label>Search<input value={query} onChange={e=>setQuery(e.target.value)}/></label>{!register&&view!=="cashbook"&&<label>Record type<select value={table} onChange={e=>setTable(e.target.value)}><option value="">All records</option>{Object.entries(names).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>}{!register&&history&&!recordMode&&<label>Action<select value={action} onChange={e=>setAction(e.target.value)}><option value="">All actions</option>{["create","update","delete","restore","conflict","change"].map(k=><option key={k}>{k}</option>)}</select></label>}{!register&&(history||view==="cashbook")&&<><label>From<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></>}<button onClick={()=>setFilter(false)}>Apply filters</button><button onClick={reset}>Clear filters</button></div>}
-  {more&&<div className="fa-bar fa-panel"><button onClick={()=>{save("eleeveon-demo-audit.csv","\uFEFF"+safeFinanceCsv([["Fictional demonstration only"],columns,...rows.map(r=>r.values)]),"text/csv;charset=utf-8");setFeedback("Sample CSV prepared.");}}>Export CSV</button><button onClick={()=>{save("eleeveon-demo-audit.json",JSON.stringify({demonstration:true,title,source:history?mode:source,columns,rows:rows.map(r=>r.values)},null,2),"application/json");setFeedback("Sample evidence prepared.");}}>Export evidence (JSON)</button><button onClick={()=>setFeedback(printSample(title,columns,rows)?"Sample print opened.":"Allow pop-ups to print the sample.")}>Print</button></div>}
-  {history&&!register&&<div className="ps-audit-context" aria-live="polite">{recordMode?"Retained record dates, not verified historical authors.":mode==="pending"?"Saved on a device, not yet confirmed by the server.":"Compare device save and server event times."}</div>}
-  {view==="reconciliation"&&<><div className="ps-audit-metrics">{report.totals.map(r=><div className="ps-audit-metric" key={r.currency}><div><span>Recorded paid ({r.currency})</span><strong>{amount(r.recordedPaid)}</strong></div><div><span>Fee receipts ({r.currency})</span><strong>{amount(r.receipts)}</strong></div></div>)}<div className="ps-audit-metric ps-audit-finding-count"><span>Findings to review</span><strong aria-live="polite">{report.issueCount}</strong><small>No balances changed.</small></div></div>
-   <details className="ps-audit-ledger-details"><summary>Full ledger totals</summary><div className="fa-totals">{report.totals.map(r=><article key={r.currency}><strong>{r.currency}</strong><dl><dt>Billed</dt><dd>{amount(r.billed)}</dd><dt>Recorded paid</dt><dd>{amount(r.recordedPaid)}</dd><dt>Fee receipts</dt><dd>{amount(r.receipts)}</dd><dt>Outstanding</dt><dd>{amount(r.outstanding)}</dd><dt>Other income</dt><dd>{amount(r.income)}</dd><dt>Expenses</dt><dd>{amount(r.expense)}</dd></dl></article>)}</div></details></>}
-  {feedback&&<div className="fa-note" role="status">{feedback}</div>}
+  {tr(filter&&<div className="fa-panel fa-filters"><label>{t("Search")}<input value={query} onChange={e=>setQuery(e.target.value)}/></label>{tr(!register&&view!=="cashbook"&&<label>{t("Record type")}<select value={table} onChange={e=>setTable(e.target.value)}><option value="">{t("All records")}</option>{tr(Object.entries(names).map(([k,v])=><option key={k} value={k}>{tr(v)}</option>))}</select></label>)}{tr(!register&&history&&!recordMode&&<label>{t("Action")}<select value={action} onChange={e=>setAction(e.target.value)}><option value="">{t("All actions")}</option>{tr(["create","update","delete","restore","conflict","change"].map(k=><option key={k} value={k}>{tr(k)}</option>))}</select></label>)}{tr(!register&&(history||view==="cashbook")&&<><label>{t("From")}<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{t("To")}<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></>)}<button onClick={()=>setFilter(false)}>{t("Apply filters")}</button><button onClick={reset}>{t("Clear filters")}</button></div>)}
+  {tr(more&&<div className="fa-bar fa-panel"><button onClick={()=>{save("eleeveon-demo-audit.csv","\uFEFF"+safeFinanceCsv([["Fictional demonstration only"],columns,...rows.map(r=>r.values)]),"text/csv;charset=utf-8");setFeedback("Sample CSV prepared.");}}>{t("Export CSV")}</button><button onClick={()=>{save("eleeveon-demo-audit.json",JSON.stringify({demonstration:true,title,source:history?mode:source,columns,rows:rows.map(r=>r.values)},null,2),"application/json");setFeedback("Sample evidence prepared.");}}>{t("Export evidence (JSON)")}</button><button onClick={()=>setFeedback(printSample(title,columns,rows)?"Sample print opened.":"Allow pop-ups to print the sample.")}>{t("Print")}</button></div>)}
+  {tr(history&&!register&&<div className="ps-audit-context" aria-live="polite">{tr(recordMode?"Retained record dates, not verified historical authors.":mode==="pending"?"Saved on a device, not yet confirmed by the server.":"Compare device save and server event times.")}</div>)}
+  {tr(view==="reconciliation"&&<><div className="ps-audit-metrics">{tr(report.totals.map(r=><div className="ps-audit-metric" key={r.currency}><div><span>{t("Recorded paid (")}{tr(r.currency)})</span><strong>{tr(amount(r.recordedPaid))}</strong></div><div><span>{t("Fee receipts (")}{tr(r.currency)})</span><strong>{tr(amount(r.receipts))}</strong></div></div>))}<div className="ps-audit-metric ps-audit-finding-count"><span>{t("Findings to review")}</span><strong aria-live="polite">{tr(report.issueCount)}</strong><small>{t("No balances changed.")}</small></div></div>
+   <details className="ps-audit-ledger-details"><summary>{t("Full ledger totals")}</summary><div className="fa-totals">{tr(report.totals.map(r=><article key={r.currency}><strong>{tr(r.currency)}</strong><dl><dt>{t("Billed")}</dt><dd>{tr(amount(r.billed))}</dd><dt>{t("Recorded paid")}</dt><dd>{tr(amount(r.recordedPaid))}</dd><dt>{t("Fee receipts")}</dt><dd>{tr(amount(r.receipts))}</dd><dt>{t("Outstanding")}</dt><dd>{tr(amount(r.outstanding))}</dd><dt>{t("Other income")}</dt><dd>{tr(amount(r.income))}</dd><dt>{t("Expenses")}</dt><dd>{tr(amount(r.expense))}</dd></dl></article>))}</div></details></>)}
+  {tr(feedback&&<div className="fa-note" role="status">{tr(feedback)}</div>)}
   <div id="ps-audit-results"><DemoTable columns={columns} rows={visibleRows}/></div>
-  {canExpand&&<button className="ps-audit-expand" type="button" aria-expanded={showAll} aria-controls="ps-audit-results" onClick={()=>setShowAll(s=>!s)}>{showAll?"Show less":`Show all ${rows.length} ${view==="reconciliation"?"findings":"records"}`} <span aria-hidden="true">{showAll?"−":"+"}</span></button>}
+  {tr(canExpand&&<button className="ps-audit-expand" type="button" aria-expanded={showAll} aria-controls="ps-audit-results" onClick={()=>setShowAll(s=>!s)}>{tr(showAll?"Show less":`Show all ${rows.length} ${view==="reconciliation"?"findings":"records"}`)} <span aria-hidden="true">{tr(showAll?"−":"+")}</span></button>)}
  </div>;
 }

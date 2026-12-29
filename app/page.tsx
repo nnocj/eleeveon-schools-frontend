@@ -1,5 +1,8 @@
 "use client";
 
+import {usePublicLanguage} from "./components/marketing/PublicLanguage";
+import {PublicLanguageProvider,PublicLanguageSelector} from "./components/marketing/PublicLanguage";
+import RegionalInterest from "./components/marketing/RegionalInterest";
 import SchoolsBrandMark from "./components/branding/SchoolsBrandMark";
 import SchoolsGoogleButton from "./components/auth/SchoolsGoogleButton";
 import { beginAuthenticatedSession } from "./lib/auth/sessionGeneration";
@@ -204,6 +207,8 @@ function formatMoney(amount: number, currency = "GHS"): string {
 }
 
 function LegacyPlanCard({plan,initialStudents,countRevision=0,onSelect,country}:{country:RegionCountry;plan:Plan;initialStudents:number;countRevision?:number;onSelect:(plan:Plan,count:number,cycle:BillingCycle)=>void}){
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
   const trial=plan.licenseModel==="trial";
   const studentPriced=!!plan.metadata?.pricing&&plan.metadata.pricing.mode!=="fixed";
   const fixedPeriods=(["termly","monthly","yearly"] as BillingCycle[]).filter(c=>planPrice(plan,c)>0);
@@ -217,21 +222,23 @@ function LegacyPlanCard({plan,initialStudents,countRevision=0,onSelect,country}:
   const payable=priceValid&&(!studentPriced||trial||Number.isSafeInteger(amount));
   const title=publicDisplayName(plan.name,trial);
   const studentAllowance=studentPriced&&!trial?(n!==null&&!overLimit?`${n.toLocaleString()} student places`:"Select valid capacity"):plan.maxStudents==null?"No plan student limit":`Up to ${plan.maxStudents.toLocaleString()} students`;
-  return <article className="ps-plan-panel ps-price-card" aria-label={title}>
-    <div className="ps-price-card-head"><h3>{title}</h3><span>{trial?"Free trial":"Cloud subscription"}</span></div>
+  return <article className="ps-plan-panel ps-price-card" aria-label={tr(title)}>
+    <div className="ps-price-card-head"><h3>{tr(title)}</h3><span>{tr(trial?"Free trial":"Cloud subscription")}</span></div>
     <div className="ps-price-fields">
-      {!trial&&(studentPriced?<div className="ps-price-field"><span>Billing period</span><strong className="ps-price-unlimited">{cycle==="termly"?"Termly · 4 months":cycle==="yearly"?"Yearly":"Monthly"}</strong></div>:<label className="ps-price-field"><span>Billing period</span><select value={cycle} disabled={!fixedPeriods.length} onChange={e=>setCycle(e.target.value as BillingCycle)}>{fixedPeriods.length?fixedPeriods.map(c=><option key={c} value={c}>{c==="termly"?"Termly · 4 months":c==="yearly"?"Yearly":"Monthly"}</option>):<option value={cycle}>No published price</option>}</select></label>)}
-      <StudentCountField label={studentPriced&&!trial?"Student places":"Planned student count"} value={count} onChange={setCount} invalid={n===null||overLimit}/>
+      {tr(!trial&&(studentPriced?<div className="ps-price-field"><span>{t("Billing period")}</span><strong className="ps-price-unlimited">{tr(cycle==="termly"?"Termly · 4 months":cycle==="yearly"?"Yearly":"Monthly")}</strong></div>:<label className="ps-price-field"><span>{t("Billing period")}</span><select value={cycle} disabled={!fixedPeriods.length} onChange={e=>setCycle(e.target.value as BillingCycle)}>{tr(fixedPeriods.length?fixedPeriods.map(c=><option key={c} value={c}>{tr(c==="termly"?"Termly · 4 months":c==="yearly"?"Yearly":"Monthly")}</option>):<option value={cycle}>{t("No published price")}</option>)}</select></label>))}
+      <StudentCountField label={tr(studentPriced&&!trial?"Student places":"Planned student count")} value={count} onChange={setCount} invalid={n===null||overLimit}/>
     </div>
-    <div className="ps-price-total" aria-live="polite">{n!==null&&!overLimit&&priceValid?<RegionalPrice amount={amount!} currency={plan.currency||"GHS"} country={country} original={formatMoney(amount!,plan.currency||"GHS")}/>:<strong>{n===null||overLimit?"—":"Unavailable"}</strong>}<span>{trial?"Trial access":`per ${billingCycleLabel(cycle)}`}</span></div>
-    {overLimit?<p className="ps-price-note" role="status">This package supports up to {plan.maxStudents?.toLocaleString()} students.</p>:n===null?<p className="ps-price-note" role="status">Enter a valid whole student count.</p>:studentPriced&&!trial&&priceValid&&!payable?<p className="ps-price-note">This price is not supported by the current payment system.</p>:null}
+    <div className="ps-price-total" aria-live="polite">{tr(n!==null&&!overLimit&&priceValid?<RegionalPrice amount={amount!} currency={plan.currency||"GHS"} country={country} original={formatMoney(amount!,plan.currency||"GHS")}/>:<strong>{tr(n===null||overLimit?"—":"Unavailable")}</strong>)}<span>{tr(trial?"Trial access":`per ${billingCycleLabel(cycle)}`)}</span></div>
+    {tr(overLimit?<p className="ps-price-note" role="status">{t("This package supports up to ")}{tr(plan.maxStudents?.toLocaleString())}{t(" students.")}</p>:n===null?<p className="ps-price-note" role="status">{t("Enter a valid whole student count.")}</p>:studentPriced&&!trial&&priceValid&&!payable?<p className="ps-price-note">{t("This price is not supported by the current payment system.")}</p>:null)}
     <div className="ps-price-allowances"><StudentAllowance value={studentAllowance}/><BranchAllowance maxBranches={plan.maxBranches}/></div>
     <PackageFeatures labels={planFeatureLabels(plan)}/>
-    <div className="ps-price-card-actions"><button type="button" className="ps-primary" disabled={n===null||overLimit||!payable} onClick={()=>n!==null&&onSelect(plan,n,cycle)}>{trial?"Start free trial":"Choose plan"} <ArrowIcon/></button></div>
+    <div className="ps-price-card-actions"><button type="button" className="ps-primary" disabled={n===null||overLimit||!payable} onClick={()=>n!==null&&onSelect(plan,n,cycle)}>{tr(trial?"Start free trial":"Choose plan")} <ArrowIcon/></button></div>
   </article>;
 }
 
 function ArrowIcon() {
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
   return (
     <svg
       aria-hidden="true"
@@ -251,6 +258,8 @@ function ArrowIcon() {
 }
 
 function GridMark() {
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
   return (
     <span
       aria-hidden="true"
@@ -265,6 +274,8 @@ function GridMark() {
 type ThemeMode = "light" | "dark";
 
 export default function Home() {
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
   const session = useAccount();
   // The public website stays public in an ordinary online browser tab.
   // Installed app launches still resume an authorized saved workspace; keep
@@ -278,13 +289,15 @@ export default function Home() {
     return installed && !window.location.search && Boolean(getStoredActiveMembership());
   });
   if (resume && (session.restoring || session.authenticated || session.offline)) return <LaunchPage />;
-  return <PublicHome />;
+  return <PublicLanguageProvider><PublicHome /></PublicLanguageProvider>;
 }
 function PublicHome() {
+ const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+
   const [showcaseColor,setShowcaseColor]=useState("#245b9b");
   const [country,setCountry]=useState<RegionCountry>(DEFAULT_COUNTRY);
   useEffect(()=>{setCountry(readRegionalCountry());},[]);
-  const chooseCountry=(next:RegionCountry)=>{setCountry(next);saveRegionalCountry(next);};
+  const chooseCountry=(next:RegionCountry)=>{setCountry(next);saveRegionalCountry(next);suggest(next);};
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [themeReady, setThemeReady] = useState(false);
@@ -605,58 +618,58 @@ function PublicHome() {
 
   const hasLegacyPlans=plans.length>0;
   return (
-    <main data-eleeveon-public-theme={themeReady ? theme : undefined} style={themeReady ? {colorScheme:theme} : undefined} className="ps-site min-h-screen selection:bg-emerald-900 selection:text-white">
+    <main lang={locale} dir={locale==="ar"?"rtl":"ltr"} data-eleeveon-public-theme={themeReady ? theme : undefined} style={themeReady ? {colorScheme:theme} : undefined} className="ps-site min-h-screen selection:bg-emerald-900 selection:text-white">
       <header className="ps-header">
         <div className="ps-wrap ps-header-inner">
           <div className="ps-header-brand">
-            <button type="button" className="ps-brand-theme" onClick={toggleTheme} aria-label="Toggle light and dark mode" aria-pressed={theme==="dark"} title={theme==="dark"?"Switch to light mode":"Switch to dark mode"}><GridMark/></button>
-            <Link href="/"><strong>Eleeveon Schools</strong><small>Cloud</small></Link>
+            <button type="button" className="ps-brand-theme" onClick={toggleTheme} aria-label={t("Toggle light and dark mode")} aria-pressed={theme==="dark"} title={tr(theme==="dark"?"Switch to light mode":"Switch to dark mode")}><GridMark/></button>
+            <Link href="/"><strong>{t("Eleeveon Schools")}</strong><small>{t("Cloud")}</small></Link>
           </div>
-          <nav aria-label="Main navigation" className="ps-nav">
-            <a href="#growth">Why Eleeveon</a><a href="#capabilities">Academics</a><a href="#finance">Finance</a><a href="#documents">Documents</a><a href="#workspaces">Experience</a><a href="#pricing">Pricing</a><a href="#confidence">Support</a>
+          <nav aria-label={t("Main navigation")} className="ps-nav">
+            <a href="#growth">{t("Why Eleeveon")}</a><a href="#capabilities">{t("Academics")}</a><a href="#finance">{t("Finance")}</a><a href="#documents">{t("Documents")}</a><a href="#workspaces">{t("Experience")}</a><a href="#pricing">{t("Pricing")}</a><a href="#confidence">{t("Support")}</a>
           </nav>
           <div className="ps-header-actions">
-            <CountrySelector country={country} onChange={chooseCountry}/>
-            <Link href="/login" className="ps-signin">Sign in <ArrowIcon/></Link>
+            <CountrySelector country={country} onChange={chooseCountry}/><PublicLanguageSelector/>
+            <Link href="/login" className="ps-signin">{t("Sign in ")}<ArrowIcon/></Link>
           </div>
         </div>
       </header>
 
-      <PremiumHero color={showcaseColor}/>
+      <RegionalInterest country={country}/><PremiumHero color={showcaseColor}/>
       <PremiumSchoolsShowcase color={showcaseColor} setColor={setShowcaseColor} country={country}/>
 
       <section id="pricing" className="ps-section ps-pricing">
         <div className="ps-wrap">
           <div className="ps-section-intro">
-            <h2 className="ps-display">One package. Grow at your own pace.</h2>
-            <p>Choose the number of students you plan to manage across your campuses, and see your Cloud price.</p>
+            <h2 className="ps-display">{t("Cloud pricing and student capacity")}</h2>
+            <p>{t("Choose the number of students you plan to manage across your campuses, and see your Cloud price.")}</p>
           </div>
           <div className="ps-pricing-inclusion">
-            <div><strong>Four staff portals</strong><div className="ps-portal-tags"><span>Owner</span><span>Branch Admin</span><span>Accountant</span><span>Teacher</span></div><p>Student and parent access is not part of the current public offering. Schools share reports, notices and other documents directly with families.</p></div>
-            <div><strong>Main campus + annexes</strong><p>Manage branches under one school account and share the package’s student allowance across them. Each branch has its own workspace and records, within the published package limits.</p></div>
+            <div><strong>{t("Four staff portals")}</strong><div className="ps-portal-tags"><span>{t("Owner")}</span><span>{t("Branch Admin")}</span><span>{t("Accountant")}</span><span>{t("Teacher")}</span></div><p>{t("Student and parent access is not part of the current public offering. Schools share reports, notices and other documents directly with families.")}</p></div>
+            <div><strong>{t("Main campus + annexes")}</strong><p>{t("Manage branches under one school account and share the package’s student allowance across them. Each branch has its own workspace and records, within the published package limits.")}</p></div>
             <div className="ps-phased-adoption">
-              <div><strong>Set up the whole school. Start with one section.</strong><p>Configure your full academic structure, including classes and subjects. If your budget is limited, enrol only the students you plan to manage first — for example, one primary or JHS section. Add more students later as you increase your purchased allowance.</p></div>
-              <div className="ps-phased-examples"><span>Example: a school with 300 students</span><div role="group" aria-label="Try a student allowance">{[60,100,300].map(count=><button key={count} type="button" onClick={()=>{setInitialStudentCount(count);setPricingCountRevision(revision=>revision+1);}}>{count} places</button>)}</div><small>Try a starting size to update the quotations below.</small></div>
+              <div><strong>{t("Set up the whole school, start with one section")}</strong><p>{t("Configure your full academic structure, including classes and subjects. If your budget is limited, enrol only the students you plan to manage first — for example, one primary or JHS section. Add more students later as you increase your purchased allowance.")}</p></div>
+              <div className="ps-phased-examples"><span>{t("Example: a school with 300 students")}</span><div role="group" aria-label={t("Try a student allowance")}>{tr([60,100,300].map(count=><button key={count} type="button" onClick={()=>{setInitialStudentCount(count);setPricingCountRevision(revision=>revision+1);}}>{tr(count)}{t(" places")}</button>))}</div><small>{t("Try a starting size to update the quotations below.")}</small></div>
             </div>
           </div>
-          {country!==DEFAULT_COUNTRY&&<p className="ps-price-note">Prices in {WEST_AFRICA[country].currency} are indicative conversions. Checkout uses the published billed currency. <RatesCredit/></p>}
+          {tr(country!==DEFAULT_COUNTRY&&<p className="ps-price-note">{t("Prices in ")}{tr(WEST_AFRICA[country].currency)}{t(" are indicative conversions. Checkout uses the published billed currency. ")}<RatesCredit/></p>)}
           <CloudPricingCards apiBase={API_BASE_URL} initialStudents={initialStudentCount} countRevision={pricingCountRevision} country={country}/>
-          {plansLoading&&<p role="status" className="ps-price-note">Loading published packages…</p>}
-          {plansError&&<div role="alert" className="ps-plan-panel"><p>Published packages could not be loaded. Refresh this page to retry.</p></div>}
-          {hasLegacyPlans&&<div className="ps-pricing-grid" id="published-packages" aria-label="Published Cloud packages">{plans.map(plan=><LegacyPlanCard key={plan.id} plan={plan} initialStudents={initialStudentCount} countRevision={pricingCountRevision} country={country} onSelect={openPublicSignup}/>)}</div>}
-          {!plansLoading&&!plansError&&!hasPublishedConfigurations&&!hasLegacyPlans&&<p className="ps-price-note">No additional Cloud packages are currently published.</p>}
-          <p className="ps-price-note ps-pricing-disclaimer">Prices use published package terms and are confirmed at checkout. Paid student places activate after verified payment. <a href="#confidence">Questions about pricing, setup or support?</a></p>
+          {tr(plansLoading&&<p role="status" className="ps-price-note">{t("Loading published packages…")}</p>)}
+          {tr(plansError&&<div role="alert" className="ps-plan-panel"><p>{t("Published packages could not be loaded. Refresh this page to retry.")}</p></div>)}
+          {tr(hasLegacyPlans&&<div className="ps-pricing-grid" id="published-packages" aria-label={t("Published Cloud packages")}>{tr(plans.map(plan=><LegacyPlanCard key={plan.id} plan={plan} initialStudents={initialStudentCount} countRevision={pricingCountRevision} country={country} onSelect={openPublicSignup}/>))}</div>)}
+          {tr(!plansLoading&&!plansError&&!hasPublishedConfigurations&&!hasLegacyPlans&&<p className="ps-price-note">{t("No additional Cloud packages are currently published.")}</p>)}
+          <p className="ps-price-note ps-pricing-disclaimer">{t("Prices use published package terms and are confirmed at checkout. Paid student places activate after verified payment. ")}<a href="#confidence">{t("Questions about pricing, setup or support?")}</a></p>
         </div>
       </section>
 
       <footer className="ps-footer">
         <div className="ps-wrap flex flex-col gap-6 py-9 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-3"><GridMark/><div><strong className="text-sm">Eleeveon Schools</strong><p className="text-xs">A product of Eleeveon Systems</p></div></div>
-          <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm"><a href="#growth">For school owners</a><a href="#capabilities">Reports</a><a href="#confidence">Help &amp; support</a><a href="mailto:schools@eleeveon.com">schools@eleeveon.com</a><a href="#pricing">Cloud pricing</a><Link href="/login">Sign in</Link><a href="https://eleeveon.com/about">About Eleeveon</a>{themeReady&&<button type="button" className="ps-footer-appearance" onClick={toggleTheme}>Appearance: {theme==="dark"?"Dark":"Light"}</button>}<span>© {currentYear} Eleeveon Systems</span></nav>
+          <div className="flex items-center gap-3"><GridMark/><div><strong className="text-sm">{t("Eleeveon Schools")}</strong><p className="text-xs">{t("A product of Eleeveon Systems")}</p></div></div>
+          <nav aria-label={t("Footer navigation")} className="flex flex-wrap gap-5 text-sm"><a href="#growth">{t("For school owners")}</a><a href="#capabilities">{t("Reports")}</a><a href="#confidence">{t("Help & support")}</a><a href="mailto:schools@eleeveon.com">{t("schools@eleeveon.com")}</a><a href="#pricing">{t("Cloud pricing")}</a><Link href="/login">{t("Sign in")}</Link><a href="https://eleeveon.com/about">{t("About Eleeveon")}</a>{tr(themeReady&&<button type="button" className="ps-footer-appearance" onClick={toggleTheme}>{t("Appearance: ")}{tr(theme==="dark"?"Dark":"Light")}</button>)}<span>© {tr(currentYear)}{t(" Eleeveon Systems")}</span></nav>
         </div>
       </footer>
 
-      {signupPlan ? (
+      {tr(signupPlan ? (
         <div
           className="fixed inset-0 z-100 flex items-end justify-center bg-zinc-950/55 p-0 backdrop-blur-sm sm:items-center sm:p-5"
           role="dialog"
@@ -669,18 +682,13 @@ function PublicHome() {
           <section className="max-h-[94dvh] w-full overflow-auto rounded-t-[30px] border border-zinc-200 bg-white p-5 shadow-2xl sm:max-w-xl sm:rounded-[30px] sm:p-7 dark:border-white/10 dark:bg-zinc-900">
             <div className="flex items-start justify-between gap-5">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2f6fed]">
-                  Create your Eleeveon owner account
-                </p>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2f6fed]">{t("Create your Eleeveon owner account")}</p>
                 <h2
                   id="public-signup-title"
                   className="mt-2 text-2xl font-semibold tracking-tight"
-                >
-                  Start with {publicDisplayName(signupPlan.name,signupPlan.licenseModel==="trial")}
+                >{t("Start with ")}{tr(publicDisplayName(signupPlan.name,signupPlan.licenseModel==="trial"))}
                 </h2>
-                <p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-                  Your selected Cloud package will be kept when creating your Owner account. Paid subscriptions require confirmed payment. You do not need to start a trial first.
-                </p>
+                <p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">{t("Your selected Cloud package will be kept when creating your Owner account. Paid subscriptions require confirmed payment. You do not need to start a trial first.")}</p>
               </div>
 
               <button
@@ -688,7 +696,7 @@ function PublicHome() {
                 onClick={closePublicSignup}
                 disabled={signupLoading}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-zinc-200 text-lg dark:border-white/10"
-                aria-label="Close account form"
+                aria-label={t("Close account form")}
               >
                 ×
               </button>
@@ -696,40 +704,32 @@ function PublicHome() {
 
             <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-zinc-50 p-3 dark:bg-white/5">
               <div>
-                <span className="block text-[10px] uppercase tracking-wide text-zinc-400">
-                  Package
-                </span>
-                <strong className="mt-1 block text-sm">{publicDisplayName(signupPlan.name,signupPlan.licenseModel==="trial")}</strong>
+                <span className="block text-[10px] uppercase tracking-wide text-zinc-400">{t("Package")}</span>
+                <strong className="mt-1 block text-sm">{tr(publicDisplayName(signupPlan.name,signupPlan.licenseModel==="trial"))}</strong>
               </div>
               <div>
-                <span className="block text-[10px] uppercase tracking-wide text-zinc-400">
-                  Billing
-                </span>
+                <span className="block text-[10px] uppercase tracking-wide text-zinc-400">{t("Billing")}</span>
                 <strong className="mt-1 block text-sm capitalize">
-                  {signupPlan.licenseModel==="trial"?"Trial":billingCycle}
+                  {tr(signupPlan.licenseModel==="trial"?"Trial":billingCycle)}
                 </strong>
               </div>
               <div>
-                <span className="block text-[10px] uppercase tracking-wide text-zinc-400">
-                  Amount
-                </span>
+                <span className="block text-[10px] uppercase tracking-wide text-zinc-400">{t("Amount")}</span>
                 <RegionalPrice className="mt-1 block text-sm" amount={publicAmount(signupPlan,billingCycle,studentCount)} currency={signupPlan.currency||"GHS"} country={country} original={formatMoney(publicAmount(signupPlan,billingCycle,studentCount),signupPlan.currency||"GHS")}/>
               </div>
             </div>
 
-            {signupPlan.licenseModel!=="trial" && signupPlan.metadata?.pricing && signupPlan.metadata.pricing.mode !== "fixed" ? (
+            {tr(signupPlan.licenseModel!=="trial" && signupPlan.metadata?.pricing && signupPlan.metadata.pricing.mode !== "fixed" ? (
               <div className="mt-4 rounded-2xl border border-[#2f6fed]/20 bg-[#2f6fed]/5 p-4 dark:bg-[#2f6fed]/10">
-                <p className="text-xs font-semibold text-[#2f6fed]">Prepaid student allowance</p>
-                <p className="mt-1 text-2xl font-semibold">{studentCount.toLocaleString()} places</p>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">This is an estimate. The Owner checkout creates the payable server quotation. Registration alone does not activate paid access.</p>
+                <p className="text-xs font-semibold text-[#2f6fed]">{t("Prepaid student allowance")}</p>
+                <p className="mt-1 text-2xl font-semibold">{tr(studentCount.toLocaleString())}{t(" places")}</p>
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t("This is an estimate. The Owner checkout creates the payable server quotation. Registration alone does not activate paid access.")}</p>
               </div>
-            ) : null}
+            ) : null)}
 
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1.5">
-                <span className="text-xs font-semibold text-zinc-500">
-                  Your full name
-                </span>
+                <span className="text-xs font-semibold text-zinc-500">{t("Your full name")}</span>
                 <input
                   value={signupForm.fullName}
                   onChange={(event) =>
@@ -744,9 +744,7 @@ function PublicHome() {
               </label>
 
               <label className="grid gap-1.5">
-                <span className="text-xs font-semibold text-zinc-500">
-                  School or account name
-                </span>
+                <span className="text-xs font-semibold text-zinc-500">{t("School or account name")}</span>
                 <input
                   value={signupForm.accountName}
                   onChange={(event) =>
@@ -761,9 +759,7 @@ function PublicHome() {
               </label>
 
               <label className="grid gap-1.5">
-                <span className="text-xs font-semibold text-zinc-500">
-                  Email address
-                </span>
+                <span className="text-xs font-semibold text-zinc-500">{t("Email address")}</span>
                 <input
                   type="email"
                   value={signupForm.email}
@@ -779,9 +775,7 @@ function PublicHome() {
               </label>
 
               <label className="grid gap-1.5">
-                <span className="text-xs font-semibold text-zinc-500">
-                  Phone number
-                </span>
+                <span className="text-xs font-semibold text-zinc-500">{t("Phone number")}</span>
                 <input
                   value={signupForm.phone}
                   onChange={(event) =>
@@ -791,15 +785,13 @@ function PublicHome() {
                     }))
                   }
                   autoComplete="tel"
-                  placeholder="Optional"
+                  placeholder={t("Optional")}
                   className="h-12 rounded-2xl border border-zinc-200 bg-white px-4 outline-none focus:border-[#2f6fed] dark:border-white/10 dark:bg-zinc-950"
                 />
               </label>
 
               <label className="grid gap-1.5 sm:col-span-2">
-                <span className="text-xs font-semibold text-zinc-500">
-                  Create password
-                </span>
+                <span className="text-xs font-semibold text-zinc-500">{t("Create password")}</span>
                 <div className="relative">
                   <input
                     type={showSignupPassword ? "text" : "password"}
@@ -820,17 +812,17 @@ function PublicHome() {
                     }
                     className="absolute right-1.5 top-1.5 h-9 rounded-xl px-3 text-xs font-semibold text-zinc-500"
                   >
-                    {showSignupPassword ? "Hide" : "Show"}
+                    {tr(showSignupPassword ? "Hide" : "Show")}
                   </button>
                 </div>
               </label>
             </div>
 
-            {signupError ? (
+            {tr(signupError ? (
               <p className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-200">
-                {signupError}
+                {tr(signupError)}
               </p>
-            ) : null}
+            ) : null)}
 
             <button
               type="button"
@@ -838,26 +830,21 @@ function PublicHome() {
               disabled={signupLoading}
               className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2f6fed] px-5 text-sm font-semibold text-white transition hover:bg-[#245ed0] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {signupLoading
+              {tr(signupLoading
                 ? "Creating your account..."
                 : Number(publicAmount(signupPlan, billingCycle, studentCount)) > 0
                   ? "Create Owner account and continue to checkout"
-                  : "Create Owner account and continue"}
-              {!signupLoading ? <ArrowIcon /> : null}
+                  : "Create Owner account and continue")}
+              {tr(!signupLoading ? <ArrowIcon /> : null)}
             </button>
 
             <SchoolsGoogleButton purpose="register" disabled={signupLoading || signupForm.accountName.trim().length < 2} onCredential={submitPublicSignup} />
 
-            <p className="mt-3 text-center text-xs leading-5 text-zinc-400">
-              Already registered?{" "}
-              <Link href="/login" className="font-semibold text-[#2f6fed]">
-                Sign in
-              </Link>{" "}
-              and choose the package from your owner workspace.
-            </p>
+            <p className="mt-3 text-center text-xs leading-5 text-zinc-400">{t("Already registered?")}{tr(" ")}
+              <Link href="/login" className="font-semibold text-[#2f6fed]">{t("Sign in")}</Link>{tr(" ")}{t("and choose the package from your owner workspace.")}</p>
           </section>
         </div>
-      ) : null}
+      ) : null)}
 
     </main>
   );

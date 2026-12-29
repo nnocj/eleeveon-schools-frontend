@@ -18,7 +18,7 @@ import { useDataRevision } from "../../hooks/useDataRevision";
 import { useRegisterBranchWorkspaceToolbar } from "../../components/role-portals/shell/BranchWorkspaceToolbar";
 import { printBranchTable } from "../../components/role-portals/shell/BranchTablePrint";
 import { createLocal, listActiveLocal, softDeleteLocal, updateLocal } from "../../lib/sync/syncUtils";
-import { FINANCE_CURRENCIES, getFinanceCurrency, formatFinanceMoney } from "./finance/financeCurrency";
+import { FINANCE_CURRENCIES, getFinanceCurrency, formatFinanceMoney, preferredFinanceCurrency } from "./finance/financeCurrency";
 import { AcademicFinancePeriodBar, useFinanceAcademicPeriod } from "./finance/useFinanceAcademicPeriod";
 
 type AnyRow = Record<string, any>;
@@ -129,7 +129,7 @@ function FinanceLedgerModule({kind}: {kind: Kind}) {
   const [sourceFilter, setSourceFilter] = useState("all");
   const [methodFilter, setMethodFilter] = useState("all");
   const [organizationFilter, setOrganizationFilter] = useState("all");
-  const [currencyFilter, setCurrencyFilter] = useState("GHS");
+  const [selectedCurrencyFilter, setCurrencyFilter] = useState<string|null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [excelOpen, setExcelOpen] = useState(false);
@@ -172,11 +172,9 @@ function FinanceLedgerModule({kind}: {kind: Kind}) {
   useEffect(() => { if (!accountLoading && !settingsLoading) void load(); },
     [load, revision, accountLoading, settingsLoading, activeMembership?.role]);
   const preferredCurrency = useMemo(() => {
-    const row = currencySettings.find(row => row.defaultForIncomeExpense) ||
-      currencySettings.find(row => row.active !== false) || currencySettings[0];
-    return str(row?.currencyCode || records[0]?.currencyCode) || "GHS";
+    return preferredFinanceCurrency(currencySettings,"incomeExpense",str(records[0]?.currencyCode)||"GHS");
   }, [currencySettings,records]);
-  useEffect(() => { setCurrencyFilter(v => v === "GHS" ? preferredCurrency : v); }, [preferredCurrency]);
+  const currencyFilter=selectedCurrencyFilter??preferredCurrency;
   const organizationMap = useMemo(() => new Map(organizations.map(row => [idOf(row),pickName(row)])), [organizations]);
   const displayed = useMemo(() => {
     const q = query.toLocaleLowerCase().trim();
@@ -340,7 +338,7 @@ function FinanceLedgerModule({kind}: {kind: Kind}) {
         {sourceFilter!=="all"&&<button onClick={()=>setSourceFilter("all")}>{sourceLabel(sourceFilter)} ×</button>}
         {methodFilter!=="all"&&<button onClick={()=>setMethodFilter("all")}>{methodFilter} ×</button>}
         {organizationFilter!=="all"&&<button onClick={()=>setOrganizationFilter("all")}>{organizationMap.get(organizationFilter)||"Organization"} ×</button>}
-        {currencyFilter!==preferredCurrency&&<button onClick={()=>setCurrencyFilter(preferredCurrency)}>{currencyFilter} ×</button>}
+        {currencyFilter!==preferredCurrency&&<button onClick={()=>setCurrencyFilter(null)}>{currencyFilter} ×</button>}
         {query&&<button onClick={()=>setQuery("")}>Search ×</button>}
       </div>}
     {view==="analytics" && <section className="fl-analytics" aria-label={`${plural} analytics`}>
@@ -398,7 +396,7 @@ function FinanceLedgerModule({kind}: {kind: Kind}) {
               {field("Organization",<select value={organizationFilter} onChange={e=>setOrganizationFilter(e.target.value)}>
                 <option value="all">All organizations</option>{organizations.map(row=><option key={idOf(row)} value={idOf(row)}>{pickName(row)}</option>)}</select>,true)}
             </div>
-            <div className="fl-footer"><button onClick={()=>{academicScope.reset();setSourceFilter("all");setMethodFilter("all");setOrganizationFilter("all");setCurrencyFilter(preferredCurrency);}}>Reset</button>
+            <div className="fl-footer"><button onClick={()=>{academicScope.reset();setSourceFilter("all");setMethodFilter("all");setOrganizationFilter("all");setCurrencyFilter(null);}}>Reset</button>
               <button className="primary" onClick={()=>setFilterOpen(false)}>Apply</button></div>
           </section></div>}
         {moreOpen&&<div className="fl-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setMoreOpen(false)}}>

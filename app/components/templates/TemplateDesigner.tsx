@@ -110,7 +110,7 @@ function Designer({storageKey,scope,onBack,mode,accountId}:{storageKey:string;ac
   const motif=motifById(decoration.motif);
   let elements=design.elements.filter(e=>!(replaceFrames&&certificate&&["outer-frame","inner-frame"].includes(e.id)));
   elements=old?elements.map(e=>e.id===old.id?ornament:e):[ornament,...elements];
-  if(meaning&&motif?.collection==="Adinkra")elements.push({...element(),text:motif.name+" — "+motif.meaning,x:12,y:83,w:76,h:8,size:10,bold:false,align:"center",font:"Georgia"});
+  if(meaning&&motif&&(motif.collection==="Adinkra"||motif.origin))elements.push({...element(),text:motif.name+" — "+motif.meaning,x:12,y:83,w:76,h:8,size:10,bold:false,align:"center",font:"Georgia"});
   update({elements});setSelected(ornament.id);setPreview(false);setArtOpen(null);setProperties(true);
  }
  function start(kind:string){open(isAcademicKind(kind)?{...academicPreset(kind),id:uid()}:kind==="Certificate"?fresh():kind===EXAM_DESIGN_KIND?{...examPreset("school_cover"),id:uid()}:blank(kind));}

@@ -1,0 +1,3232 @@
+{
+ "Select valid capacity": [
+  "Choisir un effectif valide",
+  "Escolha uma capacidade válida",
+  "اختر سعة صالحة"
+ ],
+ "No plan student limit": [
+  "Aucune limite d’élèves",
+  "Sem limite de alunos",
+  "لا حد لعدد الطلاب"
+ ],
+ "Free trial": [
+  "Essai gratuit",
+  "Teste gratuito",
+  "تجربة مجانية"
+ ],
+ "Cloud subscription": [
+  "Abonnement Cloud",
+  "Subscrição Cloud",
+  "اشتراك سحابي"
+ ],
+ "Billing period": [
+  "Période de facturation",
+  "Período de faturação",
+  "فترة الفوترة"
+ ],
+ "Termly · 4 months": [
+  "Trimestriel · 4 mois",
+  "Por período · 4 meses",
+  "فصل دراسي · ٤ أشهر"
+ ],
+ "Yearly": [
+  "Annuel",
+  "Anual",
+  "سنوي"
+ ],
+ "Monthly": [
+  "Mensuel",
+  "Mensal",
+  "شهري"
+ ],
+ "No published price": [
+  "Aucun prix publié",
+  "Sem preço publicado",
+  "لا يوجد سعر منشور"
+ ],
+ "Student places": [
+  "Places élèves",
+  "Vagas de alunos",
+  "مقاعد الطلاب"
+ ],
+ "Planned student count": [
+  "Effectif prévu",
+  "Número previsto de alunos",
+  "عدد الطلاب المتوقع"
+ ],
+ "Unavailable": [
+  "Indisponible",
+  "Indisponível",
+  "غير متاح"
+ ],
+ "Trial access": [
+  "Accès d’essai",
+  "Acesso de teste",
+  "وصول تجريبي"
+ ],
+ "This package supports up to": [
+  "Cette offre permet jusqu’à",
+  "Este plano admite até",
+  "تتيح هذه الباقة حتى"
+ ],
+ "students.": [
+  "élèves.",
+  "alunos.",
+  "طالبًا."
+ ],
+ "Enter a valid whole student count.": [
+  "Saisissez un effectif entier valide.",
+  "Introduza um número inteiro válido.",
+  "أدخل عددًا صحيحًا صالحًا."
+ ],
+ "This price is not supported by the current payment system.": [
+  "Ce prix n’est pas pris en charge par le système de paiement actuel.",
+  "Este preço não é suportado pelo sistema de pagamento atual.",
+  "نظام الدفع الحالي لا يدعم هذا السعر."
+ ],
+ "Start free trial": [
+  "Commencer l’essai gratuit",
+  "Iniciar teste gratuito",
+  "ابدأ التجربة المجانية"
+ ],
+ "Choose plan": [
+  "Choisir l’offre",
+  "Escolher plano",
+  "اختر الباقة"
+ ],
+ "Unable to load subscription plans.": [
+  "Impossible de charger les abonnements.",
+  "Não foi possível carregar os planos.",
+  "تعذر تحميل الاشتراكات."
+ ],
+ "This package cannot be selected through public registration.": [
+  "Cette offre ne peut pas être choisie par inscription publique.",
+  "Este plano não está disponível no registo público.",
+  "لا يمكن اختيار هذه الباقة بالتسجيل العام."
+ ],
+ "Enter your full name.": [
+  "Saisissez votre nom complet.",
+  "Introduza o seu nome completo.",
+  "أدخل اسمك الكامل."
+ ],
+ "Enter the school or account name.": [
+  "Saisissez le nom de l’établissement.",
+  "Introduza o nome da escola.",
+  "أدخل اسم المدرسة."
+ ],
+ "Enter your email address.": [
+  "Saisissez votre adresse e-mail.",
+  "Introduza o seu e-mail.",
+  "أدخل بريدك الإلكتروني."
+ ],
+ "Password must be at least 6 characters.": [
+  "Le mot de passe doit comporter au moins 6 caractères.",
+  "A palavra-passe deve ter pelo menos 6 caracteres.",
+  "يجب ألا تقل كلمة المرور عن ٦ أحرف."
+ ],
+ "Unable to create your account.": [
+  "Impossible de créer votre compte.",
+  "Não foi possível criar a conta.",
+  "تعذر إنشاء الحساب."
+ ],
+ "Toggle light and dark mode": [
+  "Basculer entre les thèmes clair et sombre",
+  "Alternar tema claro e escuro",
+  "تبديل المظهر الفاتح والداكن"
+ ],
+ "Switch to light mode": [
+  "Passer au thème clair",
+  "Mudar para tema claro",
+  "الانتقال إلى المظهر الفاتح"
+ ],
+ "Switch to dark mode": [
+  "Passer au thème sombre",
+  "Mudar para tema escuro",
+  "الانتقال إلى المظهر الداكن"
+ ],
+ "Main navigation": [
+  "Navigation principale",
+  "Navegação principal",
+  "التنقل الرئيسي"
+ ],
+ "Why Eleeveon": [
+  "Pourquoi Eleeveon",
+  "Porquê Eleeveon",
+  "لماذا Eleeveon"
+ ],
+ "Academics": [
+  "Pédagogie",
+  "Área académica",
+  "الشؤون الأكاديمية"
+ ],
+ "Finance": [
+  "Finances",
+  "Finanças",
+  "المالية"
+ ],
+ "Documents": [
+  "Documents",
+  "Documentos",
+  "المستندات"
+ ],
+ "Experience": [
+  "Utilisation",
+  "Experiência",
+  "تجربة الاستخدام"
+ ],
+ "Pricing": [
+  "Tarifs",
+  "Preços",
+  "الأسعار"
+ ],
+ "Support": [
+  "Assistance",
+  "Apoio",
+  "الدعم"
+ ],
+ "Sign in": [
+  "Se connecter",
+  "Iniciar sessão",
+  "تسجيل الدخول"
+ ],
+ "One package. Grow at your own pace.": [
+  "Abonnement et effectifs",
+  "Subscrição e capacidade",
+  "الاشتراك والسعة"
+ ],
+ "Choose the number of students you plan to manage across your campuses, and see your Cloud price.": [
+  "Choisissez le nombre d’élèves à gérer sur vos campus pour consulter votre tarif Cloud.",
+  "Escolha quantos alunos pretende gerir nos seus campus e consulte o preço Cloud.",
+  "اختر عدد الطلاب الذين ستديرهم عبر فروعك لمعرفة سعر الاشتراك."
+ ],
+ "Four staff portals": [
+  "Quatre espaces professionnels",
+  "Quatro portais de funcionários",
+  "أربع بوابات للموظفين"
+ ],
+ "Owner": [
+  "Propriétaire",
+  "Proprietário",
+  "المالك"
+ ],
+ "Branch Admin": [
+  "Administrateur de site",
+  "Administrador de filial",
+  "مدير الفرع"
+ ],
+ "Accountant": [
+  "Comptable",
+  "Contabilista",
+  "المحاسب"
+ ],
+ "Teacher": [
+  "Enseignant",
+  "Professor",
+  "المعلم"
+ ],
+ "Student and parent access is not part of the current public offering. Schools share reports, notices and other documents directly with families.": [
+  "L’offre actuelle n’inclut pas d’espace élèves ou parents. L’école transmet directement les bulletins, avis et documents aux familles.",
+  "A oferta atual não inclui portais de alunos ou pais. A escola partilha boletins, avisos e documentos diretamente com as famílias.",
+  "العرض الحالي لا يشمل بوابات الطلاب أو أولياء الأمور. ترسل المدرسة التقارير والإشعارات والوثائق إلى الأسر مباشرةً."
+ ],
+ "Main campus + annexes": [
+  "Campus principal et annexes",
+  "Campus principal e anexos",
+  "الحرم الرئيسي والفروع"
+ ],
+ "Manage branches under one school account and share the package’s student allowance across them. Each branch has its own workspace and records, within the published package limits.": [
+  "Gérez plusieurs sites sous un seul compte et partagez la capacité d’élèves. Chaque site conserve son espace et ses données, dans les limites de l’offre.",
+  "Gira filiais numa única conta e partilhe as vagas do plano. Cada filial tem o seu espaço e registos, dentro dos limites publicados.",
+  "أدر الفروع ضمن حساب واحد وشارك سعة الطلاب. لكل فرع مساحة وسجلات خاصة ضمن حدود الباقة المنشورة."
+ ],
+ "Set up the whole school. Start with one section.": [
+  "Configurez toute l’école, commencez par une section",
+  "Configure toda a escola, comece por uma secção",
+  "أعد هيكل المدرسة وابدأ بقسم واحد"
+ ],
+ "Configure your full academic structure, including classes and subjects. If your budget is limited, enrol only the students you plan to manage first — for example, one primary or JHS section. Add more students later as you increase your purchased allowance.": [
+  "Configurez classes et matières de tout l’établissement. Avec un budget limité, inscrivez d’abord les élèves d’une section, puis augmentez votre capacité au besoin.",
+  "Configure toda a estrutura, turmas e disciplinas. Se o orçamento for limitado, inscreva primeiro os alunos de uma secção e aumente a capacidade depois.",
+  "اضبط الصفوف والمواد لجميع أقسام المدرسة. إذا كانت الميزانية محدودة، سجّل طلاب قسم واحد أولاً ثم زد السعة عند الحاجة."
+ ],
+ "Example: a school with 300 students": [
+  "Exemple : école de 300 élèves",
+  "Exemplo: escola com 300 alunos",
+  "مثال: مدرسة تضم ٣٠٠ طالب"
+ ],
+ "Try a student allowance": [
+  "Tester un effectif",
+  "Testar capacidade",
+  "جرّب سعة الطلاب"
+ ],
+ "places": [
+  "places",
+  "vagas",
+  "مقاعد"
+ ],
+ "Try a starting size to update the quotations below.": [
+  "Choisissez un effectif initial pour actualiser les devis.",
+  "Escolha a capacidade inicial para atualizar os preços.",
+  "اختر عددًا أوليًا لتحديث عروض الأسعار."
+ ],
+ "Prices in": [
+  "Les prix en",
+  "Os preços em",
+  "الأسعار بعملة"
+ ],
+ "are indicative conversions. Checkout uses the published billed currency.": [
+  "sont des conversions indicatives. Le paiement utilise la devise facturée publiée.",
+  "são conversões indicativas. O pagamento usa a moeda de faturação publicada.",
+  "تحويلات تقديرية. يتم الدفع بعملة الفوترة المنشورة."
+ ],
+ "Loading published packages…": [
+  "Chargement des offres…",
+  "A carregar planos…",
+  "جارٍ تحميل الباقات…"
+ ],
+ "Published packages could not be loaded. Refresh this page to retry.": [
+  "Impossible de charger les offres. Actualisez la page.",
+  "Não foi possível carregar os planos. Atualize a página.",
+  "تعذر تحميل الباقات. حدّث الصفحة."
+ ],
+ "Published Cloud packages": [
+  "Offres Cloud publiées",
+  "Planos Cloud publicados",
+  "الباقات السحابية المنشورة"
+ ],
+ "No additional Cloud packages are currently published.": [
+  "Aucune offre Cloud supplémentaire n’est publiée.",
+  "Não há outros planos Cloud publicados.",
+  "لا توجد باقات سحابية إضافية منشورة."
+ ],
+ "Prices use published package terms and are confirmed at checkout. Paid student places activate after verified payment.": [
+  "Les prix suivent les conditions publiées et sont confirmés au paiement. Les places payantes s’activent après vérification du paiement.",
+  "Os preços seguem as condições publicadas e são confirmados no pagamento. As vagas pagas só são ativadas após confirmação.",
+  "تُؤكّد الأسعار عند الدفع وفق الشروط المنشورة. تُفعّل المقاعد المدفوعة بعد التحقق من الدفع."
+ ],
+ "Questions about pricing, setup or support?": [
+  "Questions sur les tarifs, la configuration ou l’assistance ?",
+  "Dúvidas sobre preços, configuração ou apoio?",
+  "أسئلة عن الأسعار أو الإعداد أو الدعم؟"
+ ],
+ "A product of Eleeveon Systems": [
+  "Un produit d’Eleeveon Systems",
+  "Um produto da Eleeveon Systems",
+  "منتج من Eleeveon Systems"
+ ],
+ "Footer navigation": [
+  "Navigation de pied de page",
+  "Navegação do rodapé",
+  "تنقل التذييل"
+ ],
+ "For school owners": [
+  "Pour les responsables d’écoles",
+  "Para responsáveis de escolas",
+  "لمسؤولي المدارس"
+ ],
+ "Reports": [
+  "Bulletins",
+  "Boletins",
+  "التقارير"
+ ],
+ "Help & support": [
+  "Aide et assistance",
+  "Ajuda e apoio",
+  "المساعدة والدعم"
+ ],
+ "Cloud pricing": [
+  "Tarifs Cloud",
+  "Preços Cloud",
+  "أسعار السحابة"
+ ],
+ "About Eleeveon": [
+  "À propos d’Eleeveon",
+  "Sobre a Eleeveon",
+  "حول Eleeveon"
+ ],
+ "Appearance:": [
+  "Apparence :",
+  "Aparência:",
+  "المظهر:"
+ ],
+ "Dark": [
+  "Sombre",
+  "Escuro",
+  "داكن"
+ ],
+ "Light": [
+  "Clair",
+  "Claro",
+  "فاتح"
+ ],
+ "Create your Eleeveon owner account": [
+  "Créer votre compte propriétaire Eleeveon",
+  "Criar conta de proprietário Eleeveon",
+  "إنشاء حساب مالك Eleeveon"
+ ],
+ "Start with": [
+  "Commencer avec",
+  "Começar com",
+  "ابدأ مع"
+ ],
+ "Your selected Cloud package will be kept when creating your Owner account. Paid subscriptions require confirmed payment. You do not need to start a trial first.": [
+  "Votre offre choisie sera conservée à la création du compte. L’accès payant nécessite un paiement confirmé, sans obligation d’essai préalable.",
+  "O plano escolhido é mantido na criação da conta. A subscrição paga exige pagamento confirmado; não é obrigatório iniciar um teste.",
+  "تُحفظ الباقة المختارة عند إنشاء الحساب. يتطلب الاشتراك المدفوع تأكيد الدفع ولا يشترط بدء تجربة."
+ ],
+ "Close account form": [
+  "Fermer le formulaire",
+  "Fechar formulário",
+  "إغلاق النموذج"
+ ],
+ "Package": [
+  "Offre",
+  "Plano",
+  "الباقة"
+ ],
+ "Billing": [
+  "Facturation",
+  "Faturação",
+  "الفوترة"
+ ],
+ "Trial": [
+  "Essai",
+  "Teste",
+  "تجربة"
+ ],
+ "Amount": [
+  "Montant",
+  "Valor",
+  "المبلغ"
+ ],
+ "Prepaid student allowance": [
+  "Places élèves prépayées",
+  "Vagas de alunos pré-pagas",
+  "مقاعد الطلاب مسبقة الدفع"
+ ],
+ "This is an estimate. The Owner checkout creates the payable server quotation. Registration alone does not activate paid access.": [
+  "Estimation uniquement. Le devis payable est créé au paiement par le propriétaire. L’inscription seule n’active pas l’accès payant.",
+  "Apenas uma estimativa. O pagamento do proprietário cria a cotação no servidor. O registo não ativa acesso pago.",
+  "هذا تقدير فقط. يُنشئ الدفع عرض السعر المستحق عبر الخادم. التسجيل وحده لا يفعّل الوصول المدفوع."
+ ],
+ "Your full name": [
+  "Votre nom complet",
+  "O seu nome completo",
+  "اسمك الكامل"
+ ],
+ "School or account name": [
+  "Nom de l’école ou du compte",
+  "Nome da escola ou conta",
+  "اسم المدرسة أو الحساب"
+ ],
+ "Email address": [
+  "Adresse e-mail",
+  "Endereço de e-mail",
+  "البريد الإلكتروني"
+ ],
+ "Phone number": [
+  "Numéro de téléphone",
+  "Número de telefone",
+  "رقم الهاتف"
+ ],
+ "Optional": [
+  "Facultatif",
+  "Opcional",
+  "اختياري"
+ ],
+ "Create password": [
+  "Créer un mot de passe",
+  "Criar palavra-passe",
+  "إنشاء كلمة مرور"
+ ],
+ "Hide": [
+  "Masquer",
+  "Ocultar",
+  "إخفاء"
+ ],
+ "Show": [
+  "Afficher",
+  "Mostrar",
+  "إظهار"
+ ],
+ "Creating your account...": [
+  "Création du compte…",
+  "A criar conta…",
+  "جارٍ إنشاء الحساب…"
+ ],
+ "Create Owner account and continue to checkout": [
+  "Créer le compte et passer au paiement",
+  "Criar conta e avançar para pagamento",
+  "إنشاء الحساب والمتابعة إلى الدفع"
+ ],
+ "Create Owner account and continue": [
+  "Créer le compte et continuer",
+  "Criar conta e continuar",
+  "إنشاء الحساب والمتابعة"
+ ],
+ "Already registered?": [
+  "Déjà inscrit ?",
+  "Já está registado?",
+  "مسجل بالفعل؟"
+ ],
+ "and choose the package from your owner workspace.": [
+  "puis choisissez une offre dans votre espace propriétaire.",
+  "e escolha o plano no portal de proprietário.",
+  "ثم اختر الباقة من مساحة المالك."
+ ],
+ "Classic Formal": [
+  "Classique formel",
+  "Clássico formal",
+  "كلاسيكي رسمي"
+ ],
+ "Modern Clean": [
+  "Moderne épuré",
+  "Moderno simples",
+  "حديث بسيط"
+ ],
+ "Compact Print": [
+  "Impression compacte",
+  "Impressão compacta",
+  "طباعة مدمجة"
+ ],
+ "Bordered Traditional": [
+  "Traditionnel avec bordure",
+  "Tradicional com moldura",
+  "تقليدي بإطار"
+ ],
+ "Letterhead Premium": [
+  "En-tête premium",
+  "Cabeçalho premium",
+  "ترويسة مميزة"
+ ],
+ "Side Profile": [
+  "Profil latéral",
+  "Perfil lateral",
+  "ملف جانبي"
+ ],
+ "Kindergarten": [
+  "Maternelle",
+  "Jardim de infância",
+  "رياض الأطفال"
+ ],
+ "University Transcript": [
+  "Relevé universitaire",
+  "Histórico universitário",
+  "كشف جامعي"
+ ],
+ "Basic education results (BECE-style)": [
+  "Résultats de base (style BECE)",
+  "Resultados básicos (estilo BECE)",
+  "نتائج التعليم الأساسي (نمط BECE)"
+ ],
+ "Senior secondary results (WASSCE-style)": [
+  "Résultats du secondaire (style WASSCE)",
+  "Resultados secundários (estilo WASSCE)",
+  "نتائج الثانوية (نمط WASSCE)"
+ ],
+ "Class broadsheet": [
+  "Tableau récapitulatif de classe",
+  "Mapa de resultados da turma",
+  "جدول نتائج الصف"
+ ],
+ "Subject broadsheet": [
+  "Tableau récapitulatif par matière",
+  "Mapa de resultados por disciplina",
+  "جدول نتائج المادة"
+ ],
+ "Image preview uses the nearest prepared school shade (#": [
+  "L’aperçu utilise la teinte disponible la plus proche (#",
+  "A pré-visualização usa a tonalidade disponível mais próxima (#",
+  "تستخدم المعاينة أقرب درجة لون متاحة (#"
+ ],
+ "barcode on back": [
+  "code-barres au verso",
+  "código de barras no verso",
+  "باركود على الخلف"
+ ],
+ "QR code on front": [
+  "code QR au recto",
+  "código QR na frente",
+  "رمز QR على الوجه"
+ ],
+ "standard back": [
+  "verso standard",
+  "verso padrão",
+  "خلف قياسي"
+ ],
+ "Identity card preview": [
+  "Aperçu de carte d’identité",
+  "Pré-visualização do cartão",
+  "معاينة البطاقة"
+ ],
+ "Both sides": [
+  "Les deux faces",
+  "Ambos os lados",
+  "الوجهان"
+ ],
+ "QR front": [
+  "QR au recto",
+  "QR na frente",
+  "QR على الوجه"
+ ],
+ "Barcode back": [
+  "Code-barres au verso",
+  "Código de barras no verso",
+  "باركود على الخلف"
+ ],
+ "Standard back": [
+  "Verso standard",
+  "Verso padrão",
+  "الخلف القياسي"
+ ],
+ "Adinkra · Achievement": [
+  "Adinkra · Mérite",
+  "Adinkra · Mérito",
+  "أدينكرا · الإنجاز"
+ ],
+ "Royal ornamental · Graduation": [
+  "Ornement royal · Diplôme",
+  "Ornamento real · Graduação",
+  "زخرفة ملكية · التخرج"
+ ],
+ "Art Deco · Appreciation": [
+  "Art déco · Remerciement",
+  "Art Déco · Agradecimento",
+  "آرت ديكو · التقدير"
+ ],
+ "Achievement": [
+  "Mérite",
+  "Mérito",
+  "الإنجاز"
+ ],
+ "Graduation": [
+  "Diplôme",
+  "Graduação",
+  "التخرج"
+ ],
+ "Testimonial": [
+  "Attestation",
+  "Testemunho",
+  "إفادة"
+ ],
+ "Participation": [
+  "Participation",
+  "Participação",
+  "المشاركة"
+ ],
+ "Completion": [
+  "Achèvement",
+  "Conclusão",
+  "الإتمام"
+ ],
+ "Appreciation": [
+  "Remerciement",
+  "Agradecimento",
+  "التقدير"
+ ],
+ "Customised Eleeveon certificate example": [
+  "Exemple de certificat Eleeveon personnalisé",
+  "Exemplo de certificado Eleeveon personalizado",
+  "مثال شهادة Eleeveon مخصصة"
+ ],
+ "Actual Eleeveon certificate template": [
+  "Modèle de certificat Eleeveon",
+  "Modelo real de certificado Eleeveon",
+  "قالب شهادة Eleeveon فعلي"
+ ],
+ "QR and barcode": [
+  "QR et code-barres",
+  "QR e código de barras",
+  "QR وباركود"
+ ],
+ "QR only": [
+  "QR seul",
+  "Apenas QR",
+  "QR فقط"
+ ],
+ "Certificate design controls": [
+  "Commandes de certificat",
+  "Controlos do certificado",
+  "أدوات تصميم الشهادة"
+ ],
+ "Previous certificate design": [
+  "Certificat précédent",
+  "Certificado anterior",
+  "الشهادة السابقة"
+ ],
+ "Choose certificate sample": [
+  "Choisir un certificat",
+  "Escolher certificado",
+  "اختر شهادة"
+ ],
+ "Next certificate design": [
+  "Certificat suivant",
+  "Certificado seguinte",
+  "الشهادة التالية"
+ ],
+ "Rotate certificate preview clockwise": [
+  "Faire pivoter le certificat",
+  "Rodar o certificado",
+  "تدوير الشهادة"
+ ],
+ "↻ Rotate": [
+  "↻ Pivoter",
+  "↻ Rodar",
+  "↻ تدوير"
+ ],
+ "Certificate code preview": [
+  "Aperçu des codes du certificat",
+  "Pré-visualização dos códigos",
+  "معاينة رموز الشهادة"
+ ],
+ "QR + barcode": [
+  "QR + code-barres",
+  "QR + código de barras",
+  "QR + باركود"
+ ],
+ "Adinkrahene: leadership and greatness · Sankofa: learn from the past.": [
+  "Adinkrahene : leadership et grandeur · Sankofa : apprendre du passé.",
+  "Adinkrahene: liderança e grandeza · Sankofa: aprender com o passado.",
+  "أدينكراهيني: القيادة والعظمة · سانكوفا: التعلم من الماضي."
+ ],
+ "Main Campus": [
+  "Campus principal",
+  "Campus principal",
+  "الحرم الرئيسي"
+ ],
+ "Online": [
+  "En ligne",
+  "Online",
+  "متصل"
+ ],
+ "Enter Scores": [
+  "Saisie des notes",
+  "Introduzir notas",
+  "إدخال الدرجات"
+ ],
+ "Basic 7": [
+  "Classe 7",
+  "7.ª classe",
+  "الصف السابع"
+ ],
+ "Class subjects": [
+  "Matières de la classe",
+  "Disciplinas da turma",
+  "مواد الصف"
+ ],
+ "Ready for assessment": [
+  "Prêt pour l’évaluation",
+  "Pronto para avaliação",
+  "جاهز للتقييم"
+ ],
+ "Basic 8": [
+  "Classe 8",
+  "8.ª classe",
+  "الصف الثامن"
+ ],
+ "Sample workspace": [
+  "Exemple d’espace",
+  "Exemplo de espaço",
+  "مساحة نموذجية"
+ ],
+ "Preview light appearance": [
+  "Aperçu du thème clair",
+  "Pré-visualizar tema claro",
+  "معاينة المظهر الفاتح"
+ ],
+ "Preview dark appearance": [
+  "Aperçu du thème sombre",
+  "Pré-visualizar tema escuro",
+  "معاينة المظهر الداكن"
+ ],
+ "Light mode": [
+  "Mode clair",
+  "Modo claro",
+  "المظهر الفاتح"
+ ],
+ "Dark mode": [
+  "Mode sombre",
+  "Modo escuro",
+  "المظهر الداكن"
+ ],
+ "BECE-style · combined": [
+  "Style BECE · combiné",
+  "Estilo BECE · combinado",
+  "نمط BECE · مدمج"
+ ],
+ "BECE-style · essay": [
+  "Style BECE · rédaction",
+  "Estilo BECE · dissertação",
+  "نمط BECE · مقالي"
+ ],
+ "Objective questions · two-column layout": [
+  "QCM · deux colonnes",
+  "Questões objetivas · duas colunas",
+  "أسئلة اختيارية · عمودان"
+ ],
+ "Examination paper · barcode": [
+  "Sujet d’examen · code-barres",
+  "Prova · código de barras",
+  "ورقة اختبار · باركود"
+ ],
+ "Personalised answer sheet · barcodes": [
+  "Feuille de réponses personnalisée · codes-barres",
+  "Folha de respostas personalizada · códigos de barras",
+  "ورقة إجابة مخصصة · باركود"
+ ],
+ "Mixed objectives and theory": [
+  "QCM et questions ouvertes",
+  "Questões objetivas e teóricas",
+  "أسئلة اختيارية ونظرية"
+ ],
+ "Theory and calculations": [
+  "Théorie et calculs",
+  "Teoria e cálculos",
+  "النظرية والحسابات"
+ ],
+ "Objective answer sheet · ellipses": [
+  "Feuille de réponses · ovales",
+  "Folha de respostas · elipses",
+  "ورقة إجابة · أشكال بيضاوية"
+ ],
+ "Objective answer sheet · squares": [
+  "Feuille de réponses · carrés",
+  "Folha de respostas · quadrados",
+  "ورقة إجابة · مربعات"
+ ],
+ "School examination · first-page heading": [
+  "Examen scolaire · en-tête",
+  "Exame escolar · cabeçalho",
+  "اختبار مدرسي · ترويسة"
+ ],
+ "BECE-style · objective": [
+  "Style BECE · QCM",
+  "Estilo BECE · objetiva",
+  "نمط BECE · اختيار متعدد"
+ ],
+ "WASSCE-style · essay": [
+  "Style WASSCE · rédaction",
+  "Estilo WASSCE · dissertação",
+  "نمط WASSCE · مقالي"
+ ],
+ "WASSCE-style · combined": [
+  "Style WASSCE · combiné",
+  "Estilo WASSCE · combinado",
+  "نمط WASSCE · مدمج"
+ ],
+ "WASSCE-style · objective": [
+  "Style WASSCE · QCM",
+  "Estilo WASSCE · objetiva",
+  "نمط WASSCE · اختيار متعدد"
+ ],
+ "BECE-style · compact": [
+  "Style BECE · compact",
+  "Estilo BECE · compacto",
+  "نمط BECE · مدمج مختصر"
+ ],
+ "WASSCE-style · compact": [
+  "Style WASSCE · compact",
+  "Estilo WASSCE · compacto",
+  "نمط WASSCE · مدمج مختصر"
+ ],
+ "Cambridge-style · practice": [
+  "Style Cambridge · entraînement",
+  "Estilo Cambridge · prática",
+  "نمط Cambridge · تدريبي"
+ ],
+ "Edexcel-style · practice": [
+  "Style Edexcel · entraînement",
+  "Estilo Edexcel · prática",
+  "نمط Edexcel · تدريبي"
+ ],
+ "International-style · compact": [
+  "Style international · compact",
+  "Estilo internacional · compacto",
+  "نمط دولي · مختصر"
+ ],
+ "School letterhead": [
+  "Papier à en-tête",
+  "Papel timbrado",
+  "ورق بترويسة المدرسة"
+ ],
+ "Lesson notes": [
+  "Fiches de cours",
+  "Planos de aula",
+  "مذكرات الدروس"
+ ],
+ "Previous format": [
+  "Format précédent",
+  "Formato anterior",
+  "التنسيق السابق"
+ ],
+ "Choose examination format": [
+  "Choisir le format d’examen",
+  "Escolher formato de exame",
+  "اختر تنسيق الاختبار"
+ ],
+ "Next format": [
+  "Format suivant",
+  "Formato seguinte",
+  "التنسيق التالي"
+ ],
+ "Earn more": [
+  "Revenus",
+  "Receitas",
+  "الإيرادات"
+ ],
+ "Student ID cards": [
+  "Cartes d’élèves",
+  "Cartões de alunos",
+  "بطاقات الطلاب"
+ ],
+ "Issue branded cards in batches, set validity periods, renew expired cards and issue replacements when needed.": [
+  "Émettez des cartes en série, fixez leur validité et renouvelez ou remplacez les cartes.",
+  "Emita cartões em lote, defina a validade, renove ou substitua cartões.",
+  "أصدر البطاقات دفعة واحدة وحدد صلاحيتها وجدّدها أو استبدلها."
+ ],
+ "Examinations and reports": [
+  "Examens et bulletins",
+  "Exames e boletins",
+  "الاختبارات والتقارير"
+ ],
+ "Prepare school-branded exam papers, objective answer sheets, marking schemes and premium colour report cards. Reduce design costs or recover agreed production costs.": [
+  "Préparez sujets, feuilles de réponses, barèmes et bulletins couleur aux couleurs de l’école. Réduisez les coûts ou récupérez les frais de production convenus.",
+  "Prepare provas, folhas de respostas, critérios de correção e boletins a cores. Reduza custos ou recupere custos de produção acordados.",
+  "جهّز الاختبارات وأوراق الإجابة ونماذج التصحيح والتقارير الملونة بهوية المدرسة. خفّض التكاليف أو استرد تكاليف الإنتاج المتفق عليها."
+ ],
+ "Certificates and awards": [
+  "Certificats et récompenses",
+  "Certificados e prémios",
+  "الشهادات والجوائز"
+ ],
+ "Issue graduation, achievement and participation certificates in batches, with verifiable credentials.": [
+  "Émettez en série des certificats de diplôme, mérite ou participation vérifiables.",
+  "Emita certificados verificáveis de graduação, mérito e participação em lote.",
+  "أصدر شهادات التخرج والإنجاز والمشاركة القابلة للتحقق دفعة واحدة."
+ ],
+ "Spend less": [
+  "Économies",
+  "Poupança",
+  "التوفير"
+ ],
+ "Design and typesetting": [
+  "Conception et mise en page",
+  "Design e composição",
+  "التصميم والإخراج"
+ ],
+ "Use ready-made templates or your own designs for cards, reports, certificates and examination papers.": [
+  "Utilisez des modèles prêts à l’emploi ou vos propres créations pour cartes, bulletins, certificats et examens.",
+  "Use modelos prontos ou os seus próprios desenhos para cartões, boletins, certificados e provas.",
+  "استخدم قوالب جاهزة أو تصاميمك الخاصة للبطاقات والتقارير والشهادات والاختبارات."
+ ],
+ "Printing preparation": [
+  "Préparation à l’impression",
+  "Preparação para impressão",
+  "التحضير للطباعة"
+ ],
+ "Automatically fill names, photos, results and school branding instead of preparing each document separately.": [
+  "Insérez automatiquement noms, photos, résultats et identité de l’école, sans préparer chaque document séparément.",
+  "Preencha automaticamente nomes, fotos, resultados e identidade da escola, sem preparar cada documento separadamente.",
+  "املأ الأسماء والصور والنتائج وهوية المدرسة تلقائيًا بدلاً من إعداد كل مستند على حدة."
+ ],
+ "Staff time": [
+  "Temps du personnel",
+  "Tempo da equipa",
+  "وقت الموظفين"
+ ],
+ "Reuse question banks, lesson notes and examination layouts; reduce repeated data entry and manual formatting.": [
+  "Réutilisez banques de questions, notes et formats d’examen pour réduire la saisie et la mise en page répétitives.",
+  "Reutilize bancos de questões, planos de aula e formatos de exame, reduzindo introdução de dados e formatação repetitivas.",
+  "أعد استخدام بنوك الأسئلة ومذكرات الدروس وتنسيقات الاختبارات لتقليل تكرار إدخال البيانات والتنسيق."
+ ],
+ "Protect revenue and trust": [
+  "Protection des recettes et confiance",
+  "Proteção de receitas e confiança",
+  "حماية الإيرادات والثقة"
+ ],
+ "Fees and balances": [
+  "Frais et soldes",
+  "Propinas e saldos",
+  "الرسوم والأرصدة"
+ ],
+ "Track outstanding fees, issue term notices and reconcile payments, receipts and balances.": [
+  "Suivez les impayés, émettez les avis et rapprochez paiements, reçus et soldes.",
+  "Acompanhe propinas em dívida, emita avisos e reconcilie pagamentos, recibos e saldos.",
+  "تابع الرسوم المستحقة وأصدر الإشعارات وطابق المدفوعات والإيصالات والأرصدة."
+ ],
+ "QR and barcode verification": [
+  "Vérification QR et codes-barres",
+  "Verificação QR e códigos de barras",
+  "التحقق عبر QR والباركود"
+ ],
+ "Check issued credentials and their validity through Eleeveon, using supported verification codes.": [
+  "Vérifiez les documents émis et leur validité avec les codes pris en charge par Eleeveon.",
+  "Verifique documentos emitidos e a sua validade através dos códigos suportados pela Eleeveon.",
+  "تحقق من الوثائق الصادرة وصلاحيتها عبر الرموز المدعومة في Eleeveon."
+ ],
+ "Accountability and continuity": [
+  "Traçabilité et continuité",
+  "Rastreabilidade e continuidade",
+  "المساءلة والاستمرارية"
+ ],
+ "Review who changed records, keep supported work available offline and manage multiple branches under one school account.": [
+  "Consultez les modifications, travaillez hors ligne sur les fonctions compatibles et gérez vos sites dans un seul compte.",
+  "Consulte alterações, utilize funções compatíveis offline e gira várias filiais numa conta.",
+  "راجع التعديلات واعمل دون اتصال في الوظائف المدعومة وأدر عدة فروع بحساب واحد."
+ ],
+ "Enter amount": [
+  "Saisir un montant",
+  "Introduzir valor",
+  "أدخل مبلغًا"
+ ],
+ "Ghana example amounts converted on": [
+  "Montants de l’exemple ghanéen convertis le",
+  "Montantes do exemplo ganês convertidos em",
+  "حُوّلت مبالغ المثال الغاني بتاريخ"
+ ],
+ ". Edit them to reflect your own costs and margins.": [
+  ". Adaptez-les à vos propres coûts et marges.",
+  ". Adapte-os aos seus custos e margens.",
+  ". عدّلها وفق تكاليفك وهوامشك."
+ ],
+ "Converting the Ghana example. You can enter your own local amounts now.": [
+  "Conversion de l’exemple ghanéen. Vous pouvez saisir vos montants locaux.",
+  "A converter o exemplo do Gana. Pode introduzir valores locais.",
+  "جارٍ تحويل المثال الغاني. يمكنك إدخال مبالغك المحلية."
+ ],
+ "Currency estimates unavailable. Enter your own local costs and margins.": [
+  "Conversion indisponible. Saisissez vos coûts et marges locaux.",
+  "Conversão indisponível. Introduza os seus custos e margens locais.",
+  "التحويل غير متاح. أدخل تكاليفك وهوامشك المحلية."
+ ],
+ "Explore illustrative income opportunities": [
+  "Explorer les exemples de revenus",
+  "Explorar exemplos de receitas",
+  "استكشف أمثلة الدخل"
+ ],
+ "Student ID card income estimate": [
+  "Estimation de revenus des cartes",
+  "Estimativa de receitas dos cartões",
+  "تقدير دخل بطاقات الطلاب"
+ ],
+ "Reset student ID figures": [
+  "Réinitialiser les chiffres des cartes",
+  "Repor valores dos cartões",
+  "إعادة ضبط أرقام البطاقات"
+ ],
+ "Reset": [
+  "Réinitialiser",
+  "Repor",
+  "إعادة ضبط"
+ ],
+ "Estimate margins when issuing new ID cards, renewing expired cards or replacing lost cards.": [
+  "Estimez les marges sur l’émission, le renouvellement ou le remplacement des cartes.",
+  "Estime margens na emissão, renovação ou substituição de cartões.",
+  "قدّر الهوامش عند إصدار البطاقات وتجديدها أو استبدالها."
+ ],
+ "Number of cards": [
+  "Nombre de cartes",
+  "Número de cartões",
+  "عدد البطاقات"
+ ],
+ "Price per card (": [
+  "Prix par carte (",
+  "Preço por cartão (",
+  "سعر البطاقة ("
+ ],
+ "Printing per card (": [
+  "Impression par carte (",
+  "Impressão por cartão (",
+  "طباعة البطاقة ("
+ ],
+ "Enter valid figures to estimate.": [
+  "Saisissez des chiffres valides.",
+  "Introduza valores válidos.",
+  "أدخل أرقامًا صالحة."
+ ],
+ "Illustrative gross loss per issuance": [
+  "Perte brute indicative par émission",
+  "Perda bruta ilustrativa por emissão",
+  "خسارة إجمالية تقديرية لكل إصدار"
+ ],
+ "Illustrative gross profit per issuance": [
+  "Bénéfice brut indicatif par émission",
+  "Lucro bruto ilustrativo por emissão",
+  "ربح إجمالي تقديري لكل إصدار"
+ ],
+ "Examination and report card income estimate": [
+  "Estimation de revenus des examens et bulletins",
+  "Estimativa de receitas de exames e boletins",
+  "تقدير دخل الاختبارات والتقارير"
+ ],
+ "Mocks, exams & report cards": [
+  "Examens blancs, examens et bulletins",
+  "Simulados, exames e boletins",
+  "الاختبارات التجريبية والاختبارات والتقارير"
+ ],
+ "Reset examination and report card figures": [
+  "Réinitialiser les chiffres des examens",
+  "Repor valores de exames e boletins",
+  "إعادة ضبط أرقام الاختبارات والتقارير"
+ ],
+ "Estimate margins on school-led exams, mock examinations or premium full-colour report cards.": [
+  "Estimez les marges des examens, examens blancs ou bulletins couleur produits par votre école.",
+  "Estime margens em provas, simulados ou boletins premium a cores da escola.",
+  "قدّر هوامش الاختبارات والاختبارات التجريبية والتقارير الملونة المميزة التي تنتجها المدرسة."
+ ],
+ "Students or candidates": [
+  "Élèves ou candidats",
+  "Alunos ou candidatos",
+  "الطلاب أو المرشحون"
+ ],
+ "Margin per student (": [
+  "Marge par élève (",
+  "Margem por aluno (",
+  "هامش الربح لكل طالب ("
+ ],
+ "Illustrative gross loss per term": [
+  "Perte brute indicative par trimestre",
+  "Perda bruta ilustrativa por período",
+  "خسارة إجمالية تقديرية لكل فصل"
+ ],
+ "Illustrative gross profit per term": [
+  "Bénéfice brut indicatif par trimestre",
+  "Lucro bruto ilustrativo por período",
+  "ربح إجمالي تقديري لكل فصل"
+ ],
+ "Earn more. Spend less.": [
+  "Revenus et économies",
+  "Receitas e poupanças",
+  "الإيرادات والتوفير"
+ ],
+ "Turn everyday school management and document production into opportunities to recover costs, generate income and deliver a professional service to families.": [
+  "Récupérez des coûts de production, créez des opportunités de revenus et offrez un service professionnel aux familles.",
+  "Recupere custos de produção, crie oportunidades de receita e ofereça um serviço profissional às famílias.",
+  "استرد تكاليف الإنتاج واستفد من فرص الإيرادات وقدم خدمة احترافية للأسر."
+ ],
+ "Examples are illustrative, not guaranteed earnings or recommended charges. Use margins after printing and other direct costs, with appropriate school-approved charges. Printing, materials and other costs are separate from the Eleeveon subscription.": [
+  "Exemples indicatifs, sans garantie de revenus ni recommandation de frais. Calculez la marge après impression et coûts directs, selon les frais approuvés par l’école. Ces coûts sont distincts de l’abonnement.",
+  "Exemplos ilustrativos, sem garantia de receitas nem recomendação de preços. Use margens após impressão e custos diretos, com taxas aprovadas pela escola. Os custos são separados da subscrição.",
+  "أمثلة توضيحية وليست أرباحًا مضمونة أو رسومًا موصى بها. احسب الهوامش بعد الطباعة والتكاليف المباشرة وفق الرسوم المعتمدة من المدرسة. هذه التكاليف منفصلة عن الاشتراك."
+ ],
+ "Make every term’s finances clearer.": [
+  "Gestion des finances",
+  "Gestão financeira",
+  "إدارة المالية"
+ ],
+ "Prepare school-branded notices and track fees from the first charge to the final payment.": [
+  "Préparez les avis de frais et suivez les paiements jusqu’au solde final.",
+  "Prepare avisos de propinas e acompanhe pagamentos até ao saldo final.",
+  "جهّز إشعارات الرسوم وتابعها من أول مطالبة إلى آخر دفعة."
+ ],
+ "Class-wide and individual term notices, books and requirements.": [
+  "Avis de frais individuels ou par classe, livres et fournitures.",
+  "Avisos individuais ou por turma, livros e materiais.",
+  "إشعارات فردية أو للصف وكتب ومستلزمات."
+ ],
+ "Fee balances, payment history and outstanding invoices.": [
+  "Soldes, historique de paiements et factures impayées.",
+  "Saldos, histórico de pagamentos e faturas pendentes.",
+  "الأرصدة وسجل المدفوعات والفواتير المستحقة."
+ ],
+ "Income, expenses, school-selected currency and focused accountant access.": [
+  "Recettes, dépenses, devise de l’école et accès comptable.",
+  "Receitas, despesas, moeda da escola e acesso contabilístico.",
+  "الإيرادات والمصروفات وعملة المدرسة ووصول المحاسب."
+ ],
+ "Optional invoice barcodes and audit evidence.": [
+  "Codes-barres de factures et preuves d’audit.",
+  "Códigos de barras de faturas e evidência de auditoria.",
+  "باركود اختياري للفواتير وأدلة التدقيق."
+ ],
+ "Explore finance audit": [
+  "Explorer l’audit financier",
+  "Explorar auditoria financeira",
+  "استكشف التدقيق المالي"
+ ],
+ "Actual term notice · Sample data.": [
+  "Avis de frais réel · Données fictives.",
+  "Aviso real · Dados fictícios.",
+  "نموذج إشعار رسوم فعلي · بيانات خيالية."
+ ],
+ "Reconciliation": [
+  "Rapprochement",
+  "Reconciliação",
+  "المطابقة"
+ ],
+ "Find differences between invoices, receipts and balances without changing the ledger.": [
+  "Repérez les différences entre factures, reçus et soldes sans modifier le registre.",
+  "Detete diferenças entre faturas, recibos e saldos sem alterar o livro.",
+  "اكتشف الفروق بين الفواتير والإيصالات والأرصدة دون تغيير السجل."
+ ],
+ "Finance history": [
+  "Historique financier",
+  "Histórico financeiro",
+  "السجل المالي"
+ ],
+ "See who changed a financial record, what changed and when.": [
+  "Identifiez qui a modifié un enregistrement, quoi et quand.",
+  "Veja quem alterou um registo, o quê e quando.",
+  "اعرف من عدّل السجل المالي وما تغيّر ومتى."
+ ],
+ "Cashbook": [
+  "Livre de caisse",
+  "Livro de caixa",
+  "دفتر النقدية"
+ ],
+ "Review fee receipts, other income and expenses by date and payment method.": [
+  "Consultez reçus, autres recettes et dépenses par date et moyen de paiement.",
+  "Consulte recibos, outras receitas e despesas por data e método de pagamento.",
+  "راجع الإيصالات والإيرادات الأخرى والمصروفات حسب التاريخ وطريقة الدفع."
+ ],
+ "Student audit": [
+  "Audit des élèves",
+  "Auditoria de alunos",
+  "تدقيق الطلاب"
+ ],
+ "Trace student record and enrolment changes.": [
+  "Suivez les modifications des dossiers et inscriptions.",
+  "Rastreie alterações de registos e matrículas.",
+  "تتبع تعديلات السجلات والتسجيلات."
+ ],
+ "Teacher audit": [
+  "Audit des enseignants",
+  "Auditoria de professores",
+  "تدقيق المعلمين"
+ ],
+ "Trace staff records and class or subject assignments.": [
+  "Suivez les dossiers du personnel et les affectations.",
+  "Rastreie registos de funcionários e atribuições.",
+  "تتبع سجلات الموظفين وتكليفات الصفوف والمواد."
+ ],
+ "Know who changed what.": [
+  "Traçabilité des modifications",
+  "Rastreabilidade de alterações",
+  "تتبع التعديلات"
+ ],
+ "Investigate discrepancies in finances, student records and staff assignments. Trace changes from device to server.": [
+  "Examinez les écarts financiers et les modifications des dossiers et affectations, de l’appareil au serveur.",
+  "Investigue divergências financeiras, alterações de registos e atribuições, do dispositivo ao servidor.",
+  "تحقق من الفروق المالية وتعديلات السجلات والتكليفات من الجهاز إلى الخادم."
+ ],
+ "Choose an audit example": [
+  "Choisir un exemple d’audit",
+  "Escolher exemplo de auditoria",
+  "اختر مثال تدقيق"
+ ],
+ "Explore an audit example": [
+  "Explorer un exemple d’audit",
+  "Explorar exemplo de auditoria",
+  "استكشف مثال تدقيق"
+ ],
+ "Interactive demo · Fictional records": [
+  "Démonstration interactive · Données fictives",
+  "Demonstração interativa · Registos fictícios",
+  "عرض تفاعلي · سجلات خيالية"
+ ],
+ "What the audit history can verify": [
+  "Ce que l’historique d’audit permet de vérifier",
+  "O que o histórico de auditoria permite verificar",
+  "ما يمكن التحقق منه في سجل التدقيق"
+ ],
+ "Finance reconciliation flags possible duplicate references, missing links and currency differences. Retained audit events distinguish accepted and rejected changes and can include the submitter, role, before-and-after values and correction reasons. Authorised staff can export evidence for branch-scoped review.": [
+  "Le rapprochement signale doublons possibles, liens absents et écarts de devises. Les événements conservés distinguent les changements acceptés et rejetés, avec auteur, rôle, valeurs avant/après et motifs disponibles. Le personnel autorisé peut exporter des preuves par site.",
+  "A reconciliação sinaliza referências duplicadas, ligações em falta e diferenças de moeda. Eventos retidos distinguem alterações aceites e rejeitadas, com autor, função, valores antes/depois e motivos disponíveis. Funcionários autorizados podem exportar evidência da filial.",
+  "تشير المطابقة إلى المراجع المكررة المحتملة والروابط المفقودة وفروق العملات. تميز أحداث التدقيق المحفوظة بين التغييرات المقبولة والمرفوضة وقد تشمل المرسل والدور والقيم قبل وبعد وأسباب التصحيح. يمكن للمخولين تصدير الأدلة الخاصة بالفرع."
+ ],
+ "Existing records retain available creation and modification times, device references and revision numbers. Server-confirmed events are recorded from feature activation; missing earlier edits and author identities cannot be reconstructed. Pending device revisions are not a complete offline edit history, and device clocks can differ from server time. Student and teacher audit is restricted to authorised branch administrators; finance audit is available to authorised branch administrators and accountants. Findings require review and do not replace an external accounting audit.": [
+  "Les dossiers existants conservent dates, appareils et révisions disponibles. Les événements confirmés commencent à l’activation de la fonction ; l’historique antérieur manquant et les auteurs ne peuvent être reconstitués. Les révisions en attente ne constituent pas un historique complet et les horloges peuvent différer. Audit élèves/enseignants : administrateurs autorisés ; finances : administrateurs et comptables autorisés. Un examen reste nécessaire ; ce n’est pas un audit comptable externe.",
+  "Os registos existentes conservam datas, dispositivos e revisões disponíveis. Os eventos confirmados começam na ativação; alterações ou autores anteriores ausentes não podem ser reconstruídos. Revisões pendentes não são um histórico completo e relógios podem divergir. Auditoria de alunos/professores: administradores autorizados; finanças: administradores e contabilistas autorizados. Não substitui auditoria externa.",
+  "تحتفظ السجلات الحالية بالتواريخ والأجهزة والإصدارات المتاحة. تسجّل الأحداث المؤكدة من تفعيل الميزة ولا يمكن إعادة بناء التعديلات أو المؤلفين السابقين المفقودين. المراجعات المعلقة ليست سجلًا كاملًا وقد تختلف ساعات الأجهزة. تدقيق الطلاب والمعلمين لمديري الفروع المخولين والمالية للمديرين والمحاسبين المخولين. النتائج تحتاج مراجعة ولا تغني عن تدقيق خارجي."
+ ],
+ "What if our internet connection is unreliable?": [
+  "Et si notre connexion Internet est instable ?",
+  "E se a nossa ligação à Internet for instável?",
+  "ماذا لو كان اتصال الإنترنت غير مستقر؟"
+ ],
+ "After initial online setup, supported workflows such as score entry save locally and synchronise when connectivity returns. A new device, remote downloads and some services still need internet. Download only the classes or records you need first; interrupted initial downloads can resume.": [
+  "Après la configuration en ligne, les fonctions compatibles enregistrent localement et se synchronisent au retour de la connexion. Un nouvel appareil et certains services exigent Internet. Téléchargez d’abord les classes nécessaires ; les téléchargements interrompus peuvent reprendre.",
+  "Após a configuração online, funções compatíveis guardam localmente e sincronizam ao voltar a ligação. Novos dispositivos e alguns serviços exigem Internet. Descarregue primeiro as turmas necessárias; as transferências interrompidas podem continuar.",
+  "بعد الإعداد عبر الإنترنت تحفظ الوظائف المدعومة محليًا وتزامن عند عودة الاتصال. يحتاج الجهاز الجديد وبعض الخدمات إلى الإنترنت. نزّل الصفوف التي تحتاجها أولاً؛ ويمكن استئناف التنزيلات الأولية المتوقفة."
+ ],
+ "How do we get help or train new staff?": [
+  "Comment obtenir de l’aide ou former le personnel ?",
+  "Como obter apoio ou formar pessoal?",
+  "كيف نحصل على المساعدة أو ندرب الموظفين؟"
+ ],
+ "Open Hub → Help & Support from your signed-in workspace. Find published instructions, role-specific tutorials, videos and downloadable resources where available. Use Hub messaging to ask Eleeveon Support a question or send a file. Your school can introduce staff to their own workspace rather than training everyone on the entire system.": [
+  "Dans votre espace connecté, ouvrez Hub → Aide et assistance : instructions, tutoriels par rôle, vidéos et ressources téléchargeables publiées. Envoyez vos questions et fichiers à l’assistance via Hub.",
+  "Dentro do portal autenticado, abra Hub → Ajuda e apoio: instruções, tutoriais por função, vídeos e recursos publicados. Envie perguntas e ficheiros ao apoio através do Hub.",
+  "افتح Hub ثم المساعدة والدعم من مساحة العمل بعد تسجيل الدخول. ستجد التعليمات والدروس حسب الدور والفيديوهات والموارد المنشورة القابلة للتنزيل. أرسل الأسئلة والملفات إلى الدعم عبر Hub."
+ ],
+ "How do we move from paper or Excel?": [
+  "Comment passer du papier ou d’Excel ?",
+  "Como migrar do papel ou Excel?",
+  "كيف ننتقل من الورق أو Excel؟"
+ ],
+ "Start with your school and branches, classes, subjects, students and staff. Review existing records and available import options with Eleeveon Support before moving data. You can introduce staff to the system in stages and retain your original records while checking the new setup.": [
+  "Configurez d’abord l’école, les sites, les classes, les matières, les élèves et le personnel. Vérifiez les possibilités d’import avec l’assistance. Déployez par étapes et gardez vos dossiers originaux le temps de vérifier la configuration.",
+  "Configure primeiro escola, filiais, turmas, disciplinas, alunos e funcionários. Reveja opções de importação com o apoio. Implemente em etapas e mantenha os registos originais até verificar a configuração.",
+  "ابدأ بإعداد المدرسة والفروع والصفوف والمواد والطلاب والموظفين. راجع خيارات الاستيراد مع الدعم. طبّق النظام تدريجيًا واحتفظ بالسجلات الأصلية أثناء التحقق."
+ ],
+ "Who can access student, teacher and financial records?": [
+  "Qui a accès aux dossiers scolaires et financiers ?",
+  "Quem tem acesso aos registos escolares e financeiros?",
+  "من يمكنه الوصول لسجلات الطلاب والمعلمين والمالية؟"
+ ],
+ "Owner, Branch Admin, Accountant and Teacher are the four staff portals in the current public offering. Staff sign in with individual accounts and assigned roles; teachers work with assigned classes and subjects and accountants with authorised finance records. The school controls access. Student and parent portals are not part of the current public offering.": [
+  "Quatre portails : propriétaire, administrateur de site, comptable et enseignant. Comptes individuels et accès par rôle ; enseignants limités aux classes et matières attribuées, comptables aux finances autorisées. L’école contrôle les droits. Aucun portail élèves/parents dans l’offre actuelle.",
+  "Quatro portais: proprietário, administrador de filial, contabilista e professor. Contas individuais e funções atribuídas; professores acedem às turmas e disciplinas atribuídas e contabilistas às finanças autorizadas. A escola controla o acesso. Sem portais de alunos/pais na oferta atual.",
+  "أربع بوابات: المالك ومدير الفرع والمحاسب والمعلم. حسابات فردية وصلاحيات حسب الدور؛ يعمل المعلم ضمن الصفوف والمواد المسندة والمحاسب ضمن السجلات المالية المصرح بها. المدرسة تتحكم بالوصول. لا بوابات للطلاب أو أولياء الأمور في العرض الحالي."
+ ],
+ "Can our annexes or branches use one package?": [
+  "Nos sites peuvent-ils partager une offre ?",
+  "As filiais podem usar um único plano?",
+  "هل يمكن لفروعنا استخدام باقة واحدة؟"
+ ],
+ "Yes, within the selected package’s published school and branch limits. Use one account for your school and its campuses, with branch-specific access and records. Choose the combined number of students you will enrol in Eleeveon across all participating campuses, because the student allowance is shared across that account.": [
+  "Oui, dans les limites publiées de l’offre. Un compte pour l’école et ses campus, avec des dossiers et droits propres à chaque site. Choisissez le nombre total d’élèves à inscrire sur tous les sites participants.",
+  "Sim, dentro dos limites publicados. Uma conta para escola e campus, com acesso e registos por filial. Escolha o total de alunos inscritos em todos os campus participantes.",
+  "نعم، ضمن الحدود المنشورة للباقة. حساب واحد للمدرسة وفروعها مع صلاحيات وسجلات خاصة بكل فرع. اختر مجموع الطلاب المسجلين في جميع الفروع المشاركة."
+ ],
+ "Can we start with only part of our school?": [
+  "Peut-on commencer avec une partie de l’école ?",
+  "Podemos começar apenas com parte da escola?",
+  "هل نستطيع البدء بجزء من المدرسة؟"
+ ],
+ "Yes. In branch setup, choose the academic structure that covers your school, such as KG + Primary + JHS or the full KG + Primary + JHS + SHS option in Ghana. This prepares classes, subjects and assessment settings, not student enrolments. Start with the classes or departments you can afford to manage, within your purchased student places. When you are ready to include more students, increase the account’s allowance through the available package options before enrolling them.": [
+  "Oui. Configurez toute la structure académique de votre école selon les options disponibles, puis inscrivez uniquement les élèves des classes que votre budget permet, dans la limite des places achetées. Augmentez la capacité avant d’inscrire davantage d’élèves.",
+  "Sim. Configure toda a estrutura académica conforme as opções disponíveis, mas inscreva primeiro as turmas que o orçamento permite, dentro das vagas adquiridas. Aumente a capacidade antes de inscrever mais alunos.",
+  "نعم. اضبط الهيكل الأكاديمي الكامل وفق الخيارات المتاحة، ثم سجّل طلاب الصفوف التي تسمح بها ميزانيتك ضمن المقاعد المشتراة. زد السعة قبل تسجيل المزيد."
+ ],
+ "How is the price worked out, and what if we grow?": [
+  "Comment les tarifs évoluent-ils avec l’effectif ?",
+  "Como são calculados os preços se crescermos?",
+  "كيف يحسب السعر إذا زاد عدد الطلاب؟"
+ ],
+ "Choose a student allowance and available billing period in a pricing card. Student-priced subscriptions use the published rate or tiers and any minimum charge; fixed or trial plans show their configured allowance. For supported paid student-capacity plans, an Owner can review a server-priced increase as the school grows. Access changes only after verified payment.": [
+  "Choisissez un effectif et une période dans l’offre. Les abonnements par élève suivent les tarifs, tranches et minimums publiés ; les offres fixes et essais affichent leur capacité. Le propriétaire peut consulter un devis serveur d’augmentation de capacité compatible. L’accès change après paiement vérifié.",
+  "Escolha capacidade e período no plano. Subscrições por aluno seguem preços, escalões e mínimos publicados; planos fixos e testes mostram a sua capacidade. O proprietário pode consultar uma cotação de aumento de capacidade suportada. O acesso altera-se após pagamento verificado.",
+  "اختر السعة وفترة الفوترة في الباقة. تتبع اشتراكات الطالب الأسعار والشرائح والحد الأدنى المنشور؛ وتظهر الباقات الثابتة والتجارب سعتها. يمكن للمالك مراجعة عرض سعر من الخادم لزيادة السعة المدعومة. لا يتغير الوصول إلا بعد التحقق من الدفع."
+ ],
+ "Can we use our own logo, colours and designs?": [
+  "Pouvons-nous utiliser nos couleurs, logo et créations ?",
+  "Podemos usar o nosso logótipo, cores e desenhos?",
+  "هل يمكننا استخدام شعارنا وألواننا وتصاميمنا؟"
+ ],
+ "Yes. Use your school logo, branding and student or staff photos. Choose system templates or import compatible layouts and backgrounds. Customise borders, ornamental details, Adinkra motifs with their meanings, and typography. Reports, IDs, certificates and examination papers can be prepared for batches; printing and physical production are separate.": [
+  "Oui. Utilisez logo, identité et photos de votre école. Choisissez les modèles ou importez des mises en page compatibles. Personnalisez bordures, ornements et typographie. Bulletins, cartes, certificats et examens peuvent être préparés en série ; impression et production physique sont séparées.",
+  "Sim. Use logótipo, identidade e fotos da escola. Escolha modelos ou importe layouts compatíveis. Personalize molduras, ornamentos e tipografia. Boletins, cartões, certificados e provas podem ser preparados em lote; impressão e produção física são separadas.",
+  "نعم. استخدم شعار المدرسة وهويتها وصورها. اختر القوالب أو استورد تنسيقات متوافقة. خصّص الإطارات والزخارف والخطوط. جهّز التقارير والبطاقات والشهادات والاختبارات دفعة واحدة؛ الطباعة والإنتاج المادي منفصلان."
+ ],
+ "Will our records and teaching resources stay with the school?": [
+  "Les ressources restent-elles à l’école ?",
+  "Os recursos e registos permanecem na escola?",
+  "هل تبقى السجلات والموارد التعليمية مع المدرسة؟"
+ ],
+ "Cloud-synchronised records belong to the school account, not one device or teacher. Keep question banks, lesson notes and other documents organised by class and subject across terms. Check that changes are synchronised before replacing a device, export supported records, and review your Cloud backup and restoration options with support.": [
+  "Les dossiers synchronisés appartiennent au compte de l’école, pas à un appareil ou enseignant. Organisez documents et ressources par classe, matière et période. Vérifiez la synchronisation avant de changer d’appareil ; exportez les données compatibles et consultez l’assistance sur les sauvegardes et restaurations.",
+  "Registos sincronizados pertencem à conta da escola, não a um dispositivo ou professor. Organize recursos por turma, disciplina e período. Confirme a sincronização antes de trocar de dispositivo; exporte registos suportados e reveja opções de cópia de segurança com o apoio.",
+  "السجلات المتزامنة تخص حساب المدرسة لا جهازًا أو معلمًا. نظّم الموارد حسب الصف والمادة والفصل. تحقق من المزامنة قبل استبدال الجهاز وصدّر السجلات المدعومة وراجع خيارات النسخ والاستعادة مع الدعم."
+ ],
+ "What happens if a teacher leaves or a device is lost?": [
+  "Si un enseignant part ou un appareil est perdu ?",
+  "E se um professor sair ou perdermos um dispositivo?",
+  "ماذا إذا غادر المعلم أو فُقد جهاز؟"
+ ],
+ "Use the authorised school administration tools to review and remove the departing staff member’s access. Sign in on a replacement device and recover records already synchronised to the school account. Changes that never reached the server may still be on the original device; contact support if a device is lost.": [
+  "Retirez les droits du personnel via les outils d’administration autorisés. Connectez-vous sur un autre appareil pour les données déjà synchronisées. Les modifications non transmises peuvent rester sur l’ancien appareil ; contactez l’assistance en cas de perte.",
+  "Remova o acesso através das ferramentas administrativas autorizadas. Entre noutro dispositivo para recuperar dados sincronizados. Alterações não enviadas podem permanecer no dispositivo antigo; contacte o apoio se este for perdido.",
+  "أزل صلاحيات الموظف عبر أدوات الإدارة المخولة. سجّل الدخول على جهاز بديل لاستعادة البيانات المتزامنة. قد تبقى التغييرات غير المرسلة على الجهاز القديم؛ تواصل مع الدعم عند فقدانه."
+ ],
+ "Can we try Eleeveon before paying?": [
+  "Peut-on essayer Eleeveon avant de payer ?",
+  "Podemos testar antes de pagar?",
+  "هل يمكن تجربة Eleeveon قبل الدفع؟"
+ ],
+ "When a free trial is published, the pricing section shows the available trial and its limits. Registration is subject to eligibility. You can also choose a published paid subscription directly. The server confirms the price before payment; submitting a form or generating a quotation is not a charge.": [
+  "Les essais gratuits publiés et leurs limites figurent dans les tarifs. L’inscription dépend de l’éligibilité. Vous pouvez aussi choisir directement une offre payante. Le serveur confirme le prix avant paiement ; formulaire et devis ne facturent rien.",
+  "Os testes gratuitos publicados e os limites aparecem nos preços. O registo depende da elegibilidade. Pode escolher diretamente uma subscrição paga. O servidor confirma o preço antes do pagamento; formulários e cotações não cobram.",
+  "تظهر التجارب المجانية المنشورة وحدودها في الأسعار. التسجيل يخضع للأهلية. ويمكن اختيار اشتراك مدفوع مباشرة. يؤكد الخادم السعر قبل الدفع؛ إرسال نموذج أو إنشاء عرض سعر لا يعني خصم مبلغ."
+ ],
+ "What happens when our subscription needs renewing?": [
+  "Comment renouveler l’abonnement ?",
+  "Como renovar a subscrição?",
+  "كيف نجدّد الاشتراك؟"
+ ],
+ "Review your package, renewal date and the published billing period in your Owner workspace. If the subscription expires or you want to change package or stop using the service, check the applicable access and retention terms with support. Export supported records in advance if needed.": [
+  "Consultez offre, date de renouvellement et période dans l’espace propriétaire. En cas d’expiration, changement ou arrêt, vérifiez les conditions d’accès et de conservation auprès de l’assistance. Exportez les données compatibles à l’avance.",
+  "Consulte plano, data de renovação e período no portal de proprietário. Em caso de expiração, mudança ou cessação, verifique condições de acesso e retenção com o apoio. Exporte registos suportados antecipadamente.",
+  "راجع الباقة وتاريخ التجديد وفترة الفوترة في مساحة المالك. عند الانتهاء أو تغيير الباقة أو التوقف، تحقق من شروط الوصول والاحتفاظ مع الدعم. صدّر السجلات المدعومة مسبقًا عند الحاجة."
+ ],
+ "What if we need to investigate a mistake or payment dispute?": [
+  "Comment examiner une erreur ou un litige de paiement ?",
+  "Como investigar um erro ou disputa de pagamento?",
+  "كيف نحقق في خطأ أو نزاع حول دفعة؟"
+ ],
+ "Use Finance, Students and Teachers audit views to review available record changes, retained device dates and server-confirmed events. Finance reconciliation and cashbook tools help authorised users investigate differences. Audit evidence supports your investigation; it does not guarantee every historical edit is recoverable.": [
+  "Consultez les audits finances, élèves et enseignants : modifications disponibles, dates appareil et événements confirmés. Les outils de rapprochement et de caisse aident les utilisateurs autorisés. Les preuves ne garantissent pas la récupération de chaque modification passée.",
+  "Consulte auditorias de finanças, alunos e professores: alterações disponíveis, datas do dispositivo e eventos confirmados. Reconciliação e livro de caixa ajudam utilizadores autorizados. A evidência não garante a recuperação de todas as alterações passadas.",
+  "راجع تدقيق المالية والطلاب والمعلمين للاطلاع على التعديلات والتواريخ وأحداث الخادم المتاحة. تساعد المطابقة ودفتر النقدية المستخدمين المخولين في التحقيق. الأدلة لا تضمن استعادة كل تعديل سابق."
+ ],
+ "Help at every step.": [
+  "Aide et assistance",
+  "Ajuda e apoio",
+  "المساعدة والدعم"
+ ],
+ "Get support in Eleeveon Hub and find answers to common school concerns.": [
+  "Obtenez de l’aide dans Eleeveon Hub et consultez les questions fréquentes.",
+  "Obtenha apoio no Eleeveon Hub e respostas a dúvidas comuns.",
+  "احصل على المساعدة عبر Eleeveon Hub وراجع الأسئلة الشائعة."
+ ],
+ "Talk to us in Eleeveon Hub": [
+  "Contacter Eleeveon Hub",
+  "Contactar pelo Eleeveon Hub",
+  "تواصل معنا في Eleeveon Hub"
+ ],
+ "Message support, share files and follow your conversations without leaving your workspace.": [
+  "Contactez l’assistance, partagez des fichiers et suivez vos échanges dans votre espace.",
+  "Envie mensagens, partilhe ficheiros e acompanhe conversas no seu portal.",
+  "راسل الدعم وشارك الملفات وتابع محادثاتك من مساحة العمل."
+ ],
+ "Learn at your own pace": [
+  "Formation et tutoriels",
+  "Formação e tutoriais",
+  "التدريب والدروس"
+ ],
+ "Role-based instructions, published videos and downloadable resources in Help & Support.": [
+  "Instructions par rôle, vidéos publiées et ressources téléchargeables dans Aide et assistance.",
+  "Instruções por função, vídeos publicados e recursos descarregáveis em Ajuda e apoio.",
+  "تعليمات حسب الدور وفيديوهات منشورة وموارد قابلة للتنزيل في المساعدة والدعم."
+ ],
+ "Sign in to Hub": [
+  "Se connecter à Hub",
+  "Iniciar sessão no Hub",
+  "تسجيل الدخول إلى Hub"
+ ],
+ "Frequently asked questions": [
+  "Questions fréquentes",
+  "Perguntas frequentes",
+  "الأسئلة الشائعة"
+ ],
+ "General Ghanaian Latin letters, such as ɛ, ɔ, ŋ, ɖ, ƒ, ɣ, ɩ, ʋ and ʒ.": [
+  "Lettres latines utilisées au Ghana, dont ɛ, ɔ, ŋ, ɖ, ƒ, ɣ, ɩ, ʋ et ʒ.",
+  "Letras latinas usadas no Gana, incluindo ɛ, ɔ, ŋ, ɖ, ƒ, ɣ, ɩ, ʋ e ʒ.",
+  "حروف لاتينية مستخدمة في غانا مثل ɛ وɔ وŋ وɖ وƒ وɣ وɩ وʋ وʒ."
+ ],
+ "Ghanaian tone and nasal vowel marks.": [
+  "Marques de ton et voyelles nasales du Ghana.",
+  "Marcas tonais e vogais nasais do Gana.",
+  "علامات النغمة وحروف العلة الأنفية في غانا."
+ ],
+ "French letters and accents.": [
+  "Lettres et accents français.",
+  "Letras e acentos franceses.",
+  "الحروف والعلامات الفرنسية."
+ ],
+ "Hooked and related letters such as ɓ, ɗ, ƙ and ƴ, with tone marks.": [
+  "Lettres à crochet, dont ɓ, ɗ, ƙ, ƴ, avec marques de ton.",
+  "Letras com gancho, como ɓ, ɗ, ƙ, ƴ, com marcas tonais.",
+  "حروف معقوفة مثل ɓ وɗ وƙ وƴ مع علامات النغمة."
+ ],
+ "Yoruba and Igbo letters such as ẹ, ọ, ṣ, ị, ụ and ṅ, with tone marks.": [
+  "Lettres yoruba et igbo, dont ẹ, ọ, ṣ, ị, ụ, ṅ, avec tons.",
+  "Letras iorubás e igbos, incluindo ẹ, ọ, ṣ, ị, ụ, ṅ, com tons.",
+  "حروف اليوروبا والإيغبو مثل ẹ وọ وṣ وị وụ وṅ مع علامات النغمة."
+ ],
+ "Shared Latin letters such as ɛ, ɔ, ŋ, ɲ, ñ, ɓ, ɗ and ƴ, with accents.": [
+  "Lettres latines partagées (ɛ, ɔ, ŋ, ɲ, ñ, ɓ, ɗ, ƴ) et accents.",
+  "Letras latinas comuns (ɛ, ɔ, ŋ, ɲ, ñ, ɓ, ɗ, ƴ) e acentos.",
+  "حروف لاتينية مشتركة مثل ɛ وɔ وŋ وɲ وñ وɓ وɗ وƴ مع العلامات."
+ ],
+ "Portuguese and Creole letters and accents, such as ã, õ, ê and ç.": [
+  "Lettres et accents portugais et créoles (ã, õ, ê, ç).",
+  "Letras e acentos portugueses e crioulos (ã, õ, ê, ç).",
+  "حروف وعلامات برتغالية وكريولية مثل ã وõ وê وç."
+ ],
+ "Hausa, Twi, Ga, Ewe and other local languages": [
+  "haoussa, twi, ga, ewe et autres langues locales",
+  "haúça, twi, ga, ewe e outras línguas locais",
+  "الهوسا والتوي والغا والإيوي واللغات المحلية الأخرى"
+ ],
+ "Hausa, Yoruba, Igbo, Fulfulde and other local languages": [
+  "haoussa, yoruba, igbo, peul et autres langues",
+  "haúça, iorubá, igbo, fulfulde e outras línguas",
+  "الهوسا واليوروبا والإيغبو والفولفولدي واللغات الأخرى"
+ ],
+ "local languages": [
+  "langues locales",
+  "línguas locais",
+  "اللغات المحلية"
+ ],
+ "Keep your school’s knowledge with your school.": [
+  "Documents et ressources pédagogiques",
+  "Documentos e recursos pedagógicos",
+  "المستندات والموارد التعليمية"
+ ],
+ "Create school-branded educational documents and organise teaching resources by class and subject so staff can build on previous work.": [
+  "Créez les documents aux couleurs de l’école et organisez les ressources par classe et matière pour les réutiliser.",
+  "Crie documentos com a identidade da escola e organize recursos por turma e disciplina para reutilização.",
+  "أنشئ مستندات بهوية المدرسة ونظّم الموارد حسب الصف والمادة لإعادة استخدامها."
+ ],
+ "Test papers & question banks": [
+  "Sujets et banques de questions",
+  "Provas e bancos de questões",
+  "أوراق الاختبارات وبنوك الأسئلة"
+ ],
+ "Reuse questions, paper versions and marking schemes.": [
+  "Réutilisez questions, versions d’examen et barèmes.",
+  "Reutilize questões, versões e critérios de correção.",
+  "أعد استخدام الأسئلة ونسخ الاختبارات ونماذج التصحيح."
+ ],
+ "Edit and duplicate plans across classes and terms.": [
+  "Modifiez et dupliquez les cours entre classes et périodes.",
+  "Edite e duplique planos entre turmas e períodos.",
+  "حرّر وكرّر خطط الدروس عبر الصفوف والفصول."
+ ],
+ "Teaching materials": [
+  "Ressources pédagogiques",
+  "Materiais de ensino",
+  "المواد التعليمية"
+ ],
+ "Keep worksheets, PDFs, Word files, presentations, links, audio and video together.": [
+  "Regroupez fiches, PDF, Word, présentations, liens, audio et vidéo.",
+  "Reúna fichas, PDFs, Word, apresentações, ligações, áudio e vídeo.",
+  "اجمع أوراق العمل وPDF وWord والعروض والروابط والصوت والفيديو."
+ ],
+ "Prepare examinations in your own format.": [
+  "Formats d’examen personnalisables",
+  "Formatos de exame personalizáveis",
+  "تنسيقات اختبارات قابلة للتخصيص"
+ ],
+ "Start with plain paper, then apply an editable cover or heading in the workspace.": [
+  "Commencez sur une page vierge, puis appliquez une couverture ou un en-tête modifiable.",
+  "Comece com uma folha em branco e aplique uma capa ou cabeçalho editável.",
+  "ابدأ بورقة فارغة ثم أضف غلافًا أو ترويسة قابلة للتحرير."
+ ],
+ "School, BECE-, WASSCE- and international-style practice formats.": [
+  "Formats scolaires et d’entraînement de style BECE, WASSCE et international.",
+  "Formatos escolares e de prática de estilo BECE, WASSCE e internacional.",
+  "تنسيقات مدرسية وتدريبية بنمط BECE وWASSCE ودولي."
+ ],
+ "Candidate details, index boxes, mark tables and instructions.": [
+  "Identité des candidats, cases d’indice, tableaux de notes et consignes.",
+  "Dados de candidatos, campos de índice, tabelas de notas e instruções.",
+  "بيانات المرشح وخانات رقم الجلوس وجداول الدرجات والتعليمات."
+ ],
+ "Objectives, columns, dividers and six answer-sheet shapes.": [
+  "QCM, colonnes, séparateurs et six formes de réponses.",
+  "Questões objetivas, colunas, divisórias e seis formatos de respostas.",
+  "أسئلة اختيارية وأعمدة وفواصل وستة أشكال للإجابة."
+ ],
+ "Personalised batch answer sheets and record barcodes.": [
+  "Feuilles de réponses personnalisées en série et codes-barres.",
+  "Folhas de respostas personalizadas em lote e códigos de barras.",
+  "أوراق إجابات مخصصة دفعة واحدة وباركود للسجلات."
+ ],
+ "Page settings, footers, numbering, Word & PDF export.": [
+  "Mise en page, pieds de page, numérotation, export Word et PDF.",
+  "Configuração de página, rodapés, numeração, exportação Word e PDF.",
+  "إعداد الصفحة والتذييل والترقيم وتصدير Word وPDF."
+ ],
+ "Barcodes support record lookup, not automatic marking.": [
+  "Les codes-barres servent à retrouver les dossiers, pas à corriger automatiquement.",
+  "Códigos de barras permitem localizar registos, não correção automática.",
+  "تدعم الباركودات البحث عن السجلات لا التصحيح التلقائي."
+ ],
+ "Original practice-paper designs. Not official examination board stationery or endorsed by any examination board.": [
+  "Modèles originaux d’entraînement. Ni formulaires officiels ni approbation d’un organisme d’examen.",
+  "Modelos originais de prática. Não são formulários oficiais nem aprovados por organismos de exame.",
+  "تصاميم تدريبية أصلية وليست نماذج رسمية أو معتمدة من هيئات الامتحانات."
+ ],
+ "Actual document templates rendered from the application.": [
+  "Modèles de documents issus de l’application.",
+  "Modelos reais de documentos da aplicação.",
+  "قوالب مستندات فعلية من التطبيق."
+ ],
+ "Type the language you teach.": [
+  "Claviers pour l’enseignement",
+  "Teclados para o ensino",
+  "لوحات مفاتيح للتدريس"
+ ],
+ "Preparing questions and teaching materials in": [
+  "Préparer questions et supports en",
+  "Preparar questões e materiais em",
+  "قد يتطلب إعداد الأسئلة والمواد التعليمية بلغات"
+ ],
+ ", or French, can mean searching for missing letters and copying accents one by one.": [
+  "ou en français peut nécessiter de chercher les lettres et de copier chaque accent.",
+  "ou em francês pode exigir procurar letras e copiar cada acento.",
+  "أو بالفرنسية البحث عن الحروف الناقصة ونسخ العلامات واحدة تلو الأخرى."
+ ],
+ "Daregine WAK, built into your workspace.": [
+  "Daregine WAK intégré à l’éditeur",
+  "Daregine WAK integrado no editor",
+  "Daregine WAK مدمج في المحرر"
+ ],
+ "Type special letters, tone marks and accents directly in test papers, question banks and lesson notes. Less copying, more time teaching.": [
+  "Saisissez lettres spéciales, tons et accents directement dans les sujets, banques de questions et notes de cours. Moins de copies manuelles.",
+  "Introduza letras especiais, tons e acentos diretamente nas provas, bancos de questões e planos de aula. Menos cópias manuais.",
+  "اكتب الحروف الخاصة والنغمات والعلامات مباشرة في الاختبارات وبنوك الأسئلة ومذكرات الدروس. أقل نسخًا يدويًا."
+ ],
+ "· Recommended layouts": [
+  "· Claviers recommandés",
+  "· Teclados recomendados",
+  "· لوحات مفاتيح مقترحة"
+ ],
+ "Language coverage & keyboard layouts": [
+  "Langues et dispositions clavier",
+  "Línguas e layouts de teclado",
+  "اللغات وتخطيطات لوحة المفاتيح"
+ ],
+ "All seven Latin-script layouts are selectable. They support character entry, not every orthography or a translated interface. Use your device’s keyboard for other characters and writing systems. Standalone keyboard development is planned.": [
+  "Les sept dispositions latines sont sélectionnables. Elles facilitent la saisie, sans couvrir toutes les orthographes ni traduire l’interface. Utilisez le clavier de votre appareil pour d’autres caractères et écritures. Une version autonome est prévue.",
+  "Os sete layouts latinos estão disponíveis. Facilitam a introdução de caracteres, não todas as ortografias nem uma interface traduzida. Use o teclado do dispositivo para outros caracteres e sistemas de escrita. Uma versão autónoma está planeada.",
+  "يمكن اختيار التخطيطات اللاتينية السبعة. تدعم إدخال الحروف لا جميع قواعد الكتابة ولا ترجمة الواجهة. استخدم لوحة جهازك للحروف وأنظمة الكتابة الأخرى. يُخطط لإصدار لوحة مستقلة."
+ ],
+ "Try the actual keyboard. Switch layouts or open all seven in More. Practice text is not saved. Available in supported Eleeveon document editors.": [
+  "Essayez le clavier réel. Changez de disposition ou ouvrez les sept via Plus. Le texte d’essai n’est pas enregistré. Disponible dans les éditeurs compatibles.",
+  "Experimente o teclado real. Mude de layout ou abra os sete em Mais. O texto de prática não é guardado. Disponível nos editores compatíveis.",
+  "جرّب لوحة المفاتيح الفعلية. بدّل التخطيط أو افتح التخطيطات السبعة من المزيد. لا يُحفظ نص التدريب. متاح في محررات المستندات المدعومة."
+ ],
+ "School management and educational document production in one platform. Eleeveon helps schools operate more efficiently, present themselves more professionally, protect their revenue and create additional value for families.": [
+  "Gestion scolaire et production de documents pédagogiques dans une seule plateforme. Eleeveon aide les écoles à gagner en efficacité, à présenter un service professionnel, à protéger leurs recettes et à apporter davantage de valeur aux familles.",
+  "Gestão escolar e produção de documentos educativos numa plataforma. A Eleeveon ajuda as escolas a operar com eficiência, apresentar um serviço profissional, proteger receitas e criar valor adicional para as famílias.",
+  "إدارة المدرسة وإنتاج المستندات التعليمية في منصة واحدة. تساعد Eleeveon المدارس على العمل بكفاءة وتقديم خدمات احترافية وحماية الإيرادات وتوفير قيمة إضافية للأسر."
+ ],
+ "Explore Cloud plans": [
+  "Voir les offres Cloud",
+  "Ver planos Cloud",
+  "استعرض الباقات السحابية"
+ ],
+ "See the value for your school": [
+  "Explorer les bénéfices pour votre école",
+  "Explorar benefícios para a escola",
+  "استكشف فوائدها لمدرستك"
+ ],
+ "Premium school branding": [
+  "Identité visuelle de l’école",
+  "Identidade visual da escola",
+  "هوية المدرسة"
+ ],
+ "Focused teacher workspaces": [
+  "Espaces enseignants dédiés",
+  "Espaços dedicados a professores",
+  "مساحات مخصصة للمعلمين"
+ ],
+ "Offline-capable essentials": [
+  "Fonctions essentielles hors ligne",
+  "Funções essenciais offline",
+  "وظائف أساسية دون اتصال"
+ ],
+ "Made for your school": [
+  "Identité de votre école",
+  "Identidade da sua escola",
+  "هوية مدرستك"
+ ],
+ "Actual Eleeveon report and identity card templates · Fictional data.": [
+  "Modèles de bulletin et carte Eleeveon · Données fictives.",
+  "Modelos reais de boletim e cartão Eleeveon · Dados fictícios.",
+  "قوالب تقرير وبطاقة Eleeveon فعلية · بيانات خيالية."
+ ],
+ "More than a report card.": [
+  "Bulletins et résultats scolaires",
+  "Boletins e resultados escolares",
+  "التقارير والنتائج الدراسية"
+ ],
+ "Present student progress with professional, school-branded reports.": [
+  "Présentez les progrès des élèves dans des bulletins professionnels aux couleurs de l’école.",
+  "Apresente o progresso dos alunos em boletins profissionais com identidade da escola.",
+  "اعرض تقدم الطلاب في تقارير احترافية تحمل هوية المدرسة."
+ ],
+ "Continuous assessments, speed tests, entrance exams, midterms, mocks and custom assessments.": [
+  "Contrôle continu, tests rapides, concours d’entrée, mi-trimestre, examens blancs et évaluations libres.",
+  "Avaliação contínua, testes rápidos, ingresso, avaliações intercalares, simulados e personalizadas.",
+  "التقييم المستمر والاختبارات السريعة والقبول ومنتصف الفصل والتجريبي والتقييمات المخصصة."
+ ],
+ "More than 10 report templates, including BECE- and WASSCE-inspired results.": [
+  "Plus de 10 modèles de bulletin, dont des résultats inspirés du BECE et WASSCE.",
+  "Mais de 10 modelos de boletim, incluindo resultados inspirados em BECE e WASSCE.",
+  "أكثر من ١٠ قوالب تقارير بما فيها نتائج مستوحاة من BECE وWASSCE."
+ ],
+ "Class and subject broadsheets.": [
+  "Tableaux récapitulatifs de classe et par matière.",
+  "Mapas de resultados por turma e disciplina.",
+  "جداول نتائج للصف والمادة."
+ ],
+ "School colours, logo, student photos, grading, remarks, positions, totals and other configurable document options.": [
+  "Couleurs, logo, photos, barèmes, appréciations, rangs, totaux et paramètres de documents.",
+  "Cores, logótipo, fotos, classificação, comentários, posições, totais e opções de documentos.",
+  "ألوان المدرسة وشعارها والصور والدرجات والملاحظات والترتيب والمجاميع وخيارات المستندات."
+ ],
+ "Daily and term-based attendance and teacher remarks.": [
+  "Présence quotidienne ou par période et appréciations des enseignants.",
+  "Assiduidade diária ou por período e comentários dos professores.",
+  "الحضور اليومي والفصلي وملاحظات المعلمين."
+ ],
+ "Report sample": [
+  "Exemple de bulletin",
+  "Exemplo de boletim",
+  "نموذج تقرير"
+ ],
+ "Import a compatible design or create your own template.": [
+  "Importez une création compatible ou créez votre modèle.",
+  "Importe um desenho compatível ou crie o seu modelo.",
+  "استورد تصميمًا متوافقًا أو أنشئ قالبك."
+ ],
+ "Explore sample designs": [
+  "Explorer les modèles",
+  "Explorar modelos",
+  "استكشف القوالب"
+ ],
+ "Choose report template": [
+  "Choisir un modèle de bulletin",
+  "Escolher modelo de boletim",
+  "اختر قالب تقرير"
+ ],
+ "Shuffle report template": [
+  "Mélanger les modèles",
+  "Sortear modelo de boletim",
+  "اختيار قالب عشوائي"
+ ],
+ "Shuffle": [
+  "Mélanger",
+  "Aleatório",
+  "عشوائي"
+ ],
+ "Report preview controls": [
+  "Commandes d’aperçu",
+  "Controlos de pré-visualização",
+  "عناصر المعاينة"
+ ],
+ "Previous report template": [
+  "Modèle précédent",
+  "Modelo anterior",
+  "القالب السابق"
+ ],
+ "Next report template": [
+  "Modèle suivant",
+  "Modelo seguinte",
+  "القالب التالي"
+ ],
+ "Rotate preview clockwise": [
+  "Faire pivoter l’aperçu",
+  "Rodar pré-visualização",
+  "تدوير المعاينة"
+ ],
+ "Actual Eleeveon templates · Fictional sample data.": [
+  "Modèles Eleeveon réels · Données fictives.",
+  "Modelos reais Eleeveon · Dados fictícios.",
+  "قوالب Eleeveon فعلية · بيانات خيالية."
+ ],
+ "Illustrative mobile score-entry view.": [
+  "Exemple de saisie mobile des notes.",
+  "Exemplo móvel de introdução de notas.",
+  "مثال لإدخال الدرجات على الهاتف."
+ ],
+ "A workspace for each role.": [
+  "Espaces par rôle",
+  "Portais por função",
+  "مساحات حسب الدور"
+ ],
+ "Four focused staff portals: Owner, Branch Admin, Accountant and Teacher.": [
+  "Quatre portails : propriétaire, administrateur de site, comptable et enseignant.",
+  "Quatro portais: proprietário, administrador de filial, contabilista e professor.",
+  "أربع بوابات: المالك ومدير الفرع والمحاسب والمعلم."
+ ],
+ "School and branch oversight, access and subscription": [
+  "Gestion de l’école et des sites, droits et abonnements",
+  "Gestão da escola e filiais, acesso e subscrição",
+  "إشراف المدرسة والفروع والوصول والاشتراك"
+ ],
+ "Students, teachers, reports, finance and setup": [
+  "Élèves, enseignants, bulletins, finances et configuration",
+  "Alunos, professores, boletins, finanças e configuração",
+  "الطلاب والمعلمون والتقارير والمالية والإعداد"
+ ],
+ "Fees, income, expenses and finance audit": [
+  "Frais, recettes, dépenses et audit financier",
+  "Propinas, receitas, despesas e auditoria financeira",
+  "الرسوم والإيرادات والمصروفات والتدقيق المالي"
+ ],
+ "Assigned classes, subjects, assessments and documents": [
+  "Classes, matières, évaluations et documents attribués",
+  "Turmas, disciplinas, avaliações e documentos atribuídos",
+  "الصفوف والمواد والتقييمات والمستندات المسندة"
+ ],
+ "Desktop & mobile": [
+  "Ordinateur et mobile",
+  "Computador e telemóvel",
+  "حاسوب وهاتف"
+ ],
+ "Light & dark themes": [
+  "Thèmes clair et sombre",
+  "Temas claro e escuro",
+  "مظهر فاتح وداكن"
+ ],
+ "Branch colours": [
+  "Couleurs par site",
+  "Cores da filial",
+  "ألوان الفرع"
+ ],
+ "Credentials made easy.": [
+  "Cartes et certificats",
+  "Cartões e certificados",
+  "البطاقات والشهادات"
+ ],
+ "Design once, reuse student and staff records, and issue in batches.": [
+  "Créez une fois, réutilisez les dossiers élèves et personnel, émettez en série.",
+  "Crie uma vez, reutilize registos e emita em lote.",
+  "صمّم مرة واحدة وأعد استخدام سجلات الطلاب والموظفين وأصدر دفعة واحدة."
+ ],
+ "Identity cards": [
+  "Cartes d’identité",
+  "Cartões de identificação",
+  "بطاقات الهوية"
+ ],
+ "Populate both sides from school records and photos. Use QR verification and optional Code 128 barcodes; scan with a camera, saved image or compatible barcode reader.": [
+  "Remplissez les deux faces depuis les dossiers et photos. Vérification QR et code-barres Code 128 facultatif, lisibles par caméra, image ou lecteur compatible.",
+  "Preencha os dois lados com registos e fotos. Verificação QR e código de barras Code 128 opcional; leia com câmara, imagem ou leitor compatível.",
+  "املأ الوجهين من السجلات والصور. تحقق عبر QR وباركود Code 128 اختياري بالكاميرا أو صورة محفوظة أو قارئ متوافق."
+ ],
+ "Actual template · Demo codes only.": [
+  "Modèle réel · Codes de démonstration.",
+  "Modelo real · Códigos de demonstração.",
+  "قالب فعلي · رموز تجريبية."
+ ],
+ "Make graduation certificates, achievement awards, testimonials and more your own. Explore Adinkra symbols with their meanings, royal scrolls, Art Deco borders and stylish typography.": [
+  "Personnalisez diplômes, récompenses et attestations. Explorez les collections d’ornements, leurs significations, les bordures et la typographie.",
+  "Personalize diplomas, prémios e testemunhos. Explore coleções de ornamentos, significados, molduras e tipografia.",
+  "خصّص شهادات التخرج والجوائز والإفادات. استكشف مجموعات الزخارف ومعانيها والإطارات والخطوط."
+ ],
+ "Choose your colours, fonts and border styles, or import your own design background. Design once and personalise certificates from school records.": [
+  "Choisissez couleurs, polices et bordures ou importez votre fond. Personnalisez automatiquement les certificats à partir des dossiers scolaires.",
+  "Escolha cores, fontes e molduras ou importe o fundo. Personalize certificados a partir dos registos escolares.",
+  "اختر الألوان والخطوط والإطارات أو استورد خلفيتك الخاصة. خصص الشهادات تلقائيًا من سجلات المدرسة."
+ ],
+ "Issue individually or in batches, filter recipients by assessment results, and verify certificates by QR or look them up by barcode.": [
+  "Émettez individuellement ou en série, filtrez les destinataires selon leurs résultats et vérifiez par QR ou code-barres.",
+  "Emita individualmente ou em lote, filtre destinatários por resultados e verifique por QR ou código de barras.",
+  "أصدر فرديًا أو دفعة واحدة ورشّح المستفيدين حسب النتائج وتحقق عبر QR أو ابحث بالباركود."
+ ],
+ "Customisation options": [
+  "Options de personnalisation",
+  "Opções de personalização",
+  "خيارات التخصيص"
+ ],
+ "Choose Adinkra symbols by name or meaning, or select ornamental, floral, geometric and other styles.": [
+  "Choisissez des motifs par nom ou signification : ornementaux, floraux, géométriques et autres collections.",
+  "Escolha motivos por nome ou significado: ornamentais, florais, geométricos e outras coleções.",
+  "اختر الزخارف بالاسم أو المعنى من المجموعات الزخرفية والنباتية والهندسية وغيرها."
+ ],
+ "Place motifs on individual corners, edges or all around; alternate symbols, adjust size, gap, thickness, colours, opacity and rotation, or use a watermark.": [
+  "Placez les motifs aux coins, bords ou tout autour ; alternez les symboles et ajustez taille, espace, épaisseur, couleurs, opacité et rotation, ou utilisez un filigrane.",
+  "Coloque motivos nos cantos, lados ou em toda a moldura; alterne símbolos, ajuste tamanho, espaçamento, espessura, cores, opacidade e rotação, ou use marca de água.",
+  "ضع الزخارف في الزوايا أو الحواف أو حول الإطار؛ بدّل الرموز واضبط الحجم والتباعد والسماكة والألوان والشفافية والدوران أو استخدم علامة مائية."
+ ],
+ "Change fonts, letter spacing, alignment and text styling. Import your own background, add the school logo and save reusable templates.": [
+  "Modifiez polices, espacement, alignement et style. Importez votre fond, ajoutez le logo et enregistrez des modèles réutilisables.",
+  "Altere fontes, espaçamento, alinhamento e estilo. Importe o fundo, adicione logótipo e guarde modelos reutilizáveis.",
+  "غيّر الخطوط وتباعد الحروف والمحاذاة والتنسيق. استورد الخلفية وأضف الشعار واحفظ قوالب قابلة لإعادة الاستخدام."
+ ],
+ "Actual system templates and customisation examples · Fictional recipients and demo codes.": [
+  "Modèles réels personnalisés · Destinataires et codes fictifs.",
+  "Modelos reais personalizados · Destinatários e códigos fictícios.",
+  "قوالب فعلية مخصصة · مستفيدون ورموز خيالية."
+ ],
+ "Campuses & branches": [
+  "Campus et sites",
+  "Campus e filiais",
+  "الحرم والفروع"
+ ],
+ "No plan branch limit": [
+  "Aucune limite de sites",
+  "Sem limite de filiais",
+  "لا حد للفروع"
+ ],
+ "1 branch": [
+  "1 site",
+  "1 filial",
+  "فرع واحد"
+ ],
+ "Student allowance": [
+  "Capacité d’élèves",
+  "Capacidade de alunos",
+  "سعة الطلاب"
+ ],
+ "Remove 10 student places": [
+  "Retirer 10 places",
+  "Retirar 10 vagas",
+  "إزالة ١٠ مقاعد"
+ ],
+ "Add 10 student places": [
+  "Ajouter 10 places",
+  "Adicionar 10 vagas",
+  "إضافة ١٠ مقاعد"
+ ],
+ "Package features": [
+  "Fonctions incluses",
+  "Funcionalidades do plano",
+  "ميزات الباقة"
+ ],
+ "Confirm included features with support before purchase.": [
+  "Confirmez les fonctions incluses auprès de l’assistance.",
+  "Confirme funcionalidades incluídas com o apoio.",
+  "تحقق من الميزات المضمنة مع الدعم."
+ ],
+ "Not included:": [
+  "Non inclus :",
+  "Não incluído:",
+  "غير مشمول:"
+ ],
+ "per term (4 months)": [
+  "par trimestre (4 mois)",
+  "por período (4 meses)",
+  "لكل فصل (٤ أشهر)"
+ ],
+ "per month": [
+  "par mois",
+  "por mês",
+  "شهريًا"
+ ],
+ "per year": [
+  "par an",
+  "por ano",
+  "سنويًا"
+ ],
+ "Quotation unavailable.": [
+  "Devis indisponible.",
+  "Cotação indisponível.",
+  "عرض السعر غير متاح."
+ ],
+ "Quotation does not match the published offer.": [
+  "Le devis ne correspond pas à l’offre publiée.",
+  "A cotação não corresponde à oferta publicada.",
+  "عرض السعر لا يطابق الباقة المنشورة."
+ ],
+ "Unlimited students": [
+  "Élèves illimités",
+  "Alunos ilimitados",
+  "طلاب بلا حد"
+ ],
+ "Capacity type": [
+  "Type de capacité",
+  "Tipo de capacidade",
+  "نوع السعة"
+ ],
+ "Choose student places": [
+  "Choisir les places",
+  "Escolher vagas",
+  "اختر عدد المقاعد"
+ ],
+ "Unlimited student places": [
+  "Places illimitées",
+  "Vagas ilimitadas",
+  "مقاعد غير محدودة"
+ ],
+ "Calculating…": [
+  "Calcul…",
+  "A calcular…",
+  "جارٍ الحساب…"
+ ],
+ "Choose a valid student allowance": [
+  "Choisir un effectif valide",
+  "Escolher uma capacidade válida",
+  "اختر سعة طلاب صالحة"
+ ],
+ "Could not confirm the quote": [
+  "Impossible de confirmer le devis",
+  "Não foi possível confirmar a cotação",
+  "تعذر تأكيد عرض السعر"
+ ],
+ "Confirming published price": [
+  "Confirmation du prix publié",
+  "A confirmar preço publicado",
+  "جارٍ تأكيد السعر المنشور"
+ ],
+ "Enter a whole number from 1 to 1,000,000.": [
+  "Saisissez un entier de 1 à 1 000 000.",
+  "Introduza um inteiro de 1 a 1 000 000.",
+  "أدخل عددًا صحيحًا من ١ إلى ١٬٠٠٠٬٠٠٠."
+ ],
+ "None for this period": [
+  "Aucune pour cette période",
+  "Nenhuma neste período",
+  "لا توجد لهذه الفترة"
+ ],
+ "Retry quotation": [
+  "Réessayer le devis",
+  "Tentar novamente",
+  "إعادة طلب عرض السعر"
+ ],
+ "Trial registration unavailable": [
+  "Inscription à l’essai indisponible",
+  "Registo de teste indisponível",
+  "التسجيل للتجربة غير متاح"
+ ],
+ "Quotation only": [
+  "Devis uniquement",
+  "Apenas cotação",
+  "عرض سعر فقط"
+ ],
+ "Checkout unavailable": [
+  "Paiement indisponible",
+  "Pagamento indisponível",
+  "الدفع غير متاح"
+ ],
+ "Save to compare": [
+  "Enregistrer pour comparer",
+  "Guardar para comparar",
+  "حفظ للمقارنة"
+ ],
+ "Loading Cloud plans…": [
+  "Chargement des offres Cloud…",
+  "A carregar planos Cloud…",
+  "جارٍ تحميل الباقات السحابية…"
+ ],
+ "Cloud configurations could not be loaded.": [
+  "Impossible de charger les offres Cloud.",
+  "Não foi possível carregar os planos Cloud.",
+  "تعذر تحميل الباقات السحابية."
+ ],
+ "Retry": [
+  "Réessayer",
+  "Tentar novamente",
+  "إعادة المحاولة"
+ ],
+ "Configured Cloud packages": [
+  "Offres Cloud configurées",
+  "Planos Cloud configurados",
+  "باقات سحابية معدة"
+ ],
+ "Saved quotations": [
+  "Devis enregistrés",
+  "Cotações guardadas",
+  "عروض أسعار محفوظة"
+ ],
+ "Compare quotations": [
+  "Comparer les devis",
+  "Comparar cotações",
+  "مقارنة عروض الأسعار"
+ ],
+ "Clear all": [
+  "Tout effacer",
+  "Limpar tudo",
+  "مسح الكل"
+ ],
+ "Remove": [
+  "Retirer",
+  "Remover",
+  "إزالة"
+ ],
+ "Compare equivalent student capacities and billing periods. Reopen a card for a current quotation.": [
+  "Comparez des effectifs et périodes équivalents. Rouvrez une offre pour obtenir un devis actualisé.",
+  "Compare capacidades e períodos equivalentes. Reabra o plano para uma cotação atual.",
+  "قارن السعات وفترات الفوترة المتكافئة. أعد فتح الباقة للحصول على عرض سعر حديث."
+ ],
+ "Country or region": [
+  "Pays ou région",
+  "País ou região",
+  "البلد أو المنطقة"
+ ],
+ "Rates By Exchange Rate API": [
+  "Taux : Exchange Rate API",
+  "Taxas: Exchange Rate API",
+  "الأسعار من Exchange Rate API"
+ ],
+ "Approx. · Billed": [
+  "Env. · Facturé",
+  "Aprox. · Faturado",
+  "تقريبًا · الفوترة"
+ ],
+ "· Rates": [
+  "· Taux",
+  "· Taxas",
+  "· سعر الصرف"
+ ],
+ "Billed": [
+  "Facturé",
+  "Faturado",
+  "الفوترة"
+ ],
+ "· Converting to": [
+  "· Conversion en",
+  "· A converter em",
+  "· التحويل إلى"
+ ],
+ "estimate unavailable": [
+  "estimation indisponible",
+  "estimativa indisponível",
+  "التقدير غير متاح"
+ ],
+ "equivalent · Rates": [
+  "équivalent · taux",
+  "equivalente · taxas",
+  "المعادل · سعر الصرف"
+ ],
+ "example": [
+  "exemple",
+  "exemplo",
+  "مثال"
+ ],
+ "GHS example · Converting to": [
+  "Exemple GHS · Conversion en",
+  "Exemplo GHS · A converter em",
+  "مثال GHS · التحويل إلى"
+ ],
+ "GHS example ·": [
+  "Exemple GHS ·",
+  "Exemplo GHS ·",
+  "مثال GHS ·"
+ ],
+ "Amount (": [
+  "Montant (",
+  "Valor (",
+  "المبلغ ("
+ ],
+ "Preparing": [
+  "Préparation",
+  "A preparar",
+  "جارٍ تجهيز"
+ ],
+ "notice…": [
+  "avis…",
+  "aviso…",
+  "الإشعار…"
+ ],
+ "GHS notice ·": [
+  "Avis GHS ·",
+  "Aviso GHS ·",
+  "إشعار GHS ·"
+ ],
+ "preview unavailable": [
+  "aperçu indisponible",
+  "pré-visualização indisponível",
+  "المعاينة غير متاحة"
+ ],
+ "preview": [
+  "aperçu",
+  "pré-visualização",
+  "معاينة"
+ ],
+ "School colour": [
+  "Couleur de l’école",
+  "Cor da escola",
+  "لون المدرسة"
+ ],
+ "Hue": [
+  "Teinte",
+  "Matiz",
+  "درجة اللون"
+ ],
+ "Saturation": [
+  "Saturation",
+  "Saturação",
+  "التشبع"
+ ],
+ "Brightness": [
+  "Luminosité",
+  "Brilho",
+  "السطوع"
+ ],
+ "HEX colour": [
+  "Couleur HEX",
+  "Cor HEX",
+  "لون HEX"
+ ],
+ "Done": [
+  "Terminé",
+  "Concluído",
+  "تم"
+ ],
+ "Clear": [
+  "Effacer",
+  "Limpar",
+  "مسح"
+ ],
+ "Try typing here": [
+  "Essayez de saisir du texte",
+  "Experimente escrever",
+  "جرّب الكتابة هنا"
+ ],
+ "Tap the keyboard or type your own text…": [
+  "Utilisez le clavier ou saisissez votre texte…",
+  "Toque no teclado ou escreva o seu texto…",
+  "استخدم اللوحة أو اكتب نصك…"
+ ],
+ "Next letter:": [
+  "Lettre suivante :",
+  "Próxima letra:",
+  "الحرف التالي:"
+ ],
+ "+ character": [
+  "+ caractère",
+  "+ carácter",
+  "+ حرف"
+ ],
+ "Show Daregine keyboard": [
+  "Afficher le clavier Daregine",
+  "Mostrar teclado Daregine",
+  "إظهار لوحة Daregine"
+ ],
+ "You can use your device keyboard in the text area.": [
+  "Vous pouvez utiliser le clavier de votre appareil dans la zone de texte.",
+  "Pode usar o teclado do dispositivo na caixa de texto.",
+  "يمكنك استخدام لوحة جهازك داخل حقل النص."
+ ],
+ "Donations": [
+  "Dons",
+  "Donativos",
+  "التبرعات"
+ ],
+ "Maintenance": [
+  "Entretien",
+  "Manutenção",
+  "الصيانة"
+ ],
+ "Duplicate expense": [
+  "Dépense en double",
+  "Despesa duplicada",
+  "مصروف مكرر"
+ ],
+ "Basic 6": [
+  "Classe 6",
+  "6.ª classe",
+  "الصف السادس"
+ ],
+ "Mathematics": [
+  "Mathématiques",
+  "Matemática",
+  "الرياضيات"
+ ],
+ "No matching sample records.": [
+  "Aucun exemple ne correspond.",
+  "Nenhum exemplo correspondente.",
+  "لا توجد سجلات نموذجية مطابقة."
+ ],
+ "Device saved (reported)": [
+  "Enregistré sur appareil (déclaré)",
+  "Guardado no dispositivo (declarado)",
+  "حفظ الجهاز (مُبلغ عنه)"
+ ],
+ "Record": [
+  "Dossier",
+  "Registo",
+  "السجل"
+ ],
+ "Level": [
+  "Niveau",
+  "Nível",
+  "المستوى"
+ ],
+ "Submitted by": [
+  "Soumis par",
+  "Enviado por",
+  "أرسله"
+ ],
+ "Fictional demonstration records only. Not a real audit report.": [
+  "Dossiers fictifs uniquement. Ceci n’est pas un véritable rapport d’audit.",
+  "Apenas registos fictícios. Não é relatório real de auditoria.",
+  "سجلات خيالية فقط وليست تقرير تدقيق فعلي."
+ ],
+ "Name": [
+  "Nom",
+  "Nome",
+  "الاسم"
+ ],
+ "Admission number": [
+  "Numéro d’inscription",
+  "Número de matrícula",
+  "رقم التسجيل"
+ ],
+ "Role": [
+  "Rôle",
+  "Função",
+  "الدور"
+ ],
+ "Class / status": [
+  "Classe / statut",
+  "Turma / estado",
+  "الصف / الحالة"
+ ],
+ "Active": [
+  "Actif",
+  "Ativo",
+  "نشط"
+ ],
+ "Inactive": [
+  "Inactif",
+  "Inativo",
+  "غير نشط"
+ ],
+ "State / revision": [
+  "État / révision",
+  "Estado / revisão",
+  "الحالة / الإصدار"
+ ],
+ "Created (reported)": [
+  "Créé (déclaré)",
+  "Criado (declarado)",
+  "تاريخ الإنشاء (مُبلغ عنه)"
+ ],
+ "Last modified (reported)": [
+  "Dernière modification (déclarée)",
+  "Última alteração (declarada)",
+  "آخر تعديل (مُبلغ عنه)"
+ ],
+ "First stored on server": [
+  "Stocké initialement sur serveur",
+  "Primeiro registo no servidor",
+  "أول حفظ على الخادم"
+ ],
+ "Details": [
+  "Détails",
+  "Detalhes",
+  "التفاصيل"
+ ],
+ "Revision": [
+  "Révision",
+  "Revisão",
+  "الإصدار"
+ ],
+ "Device:": [
+  "Appareil :",
+  "Dispositivo:",
+  "الجهاز:"
+ ],
+ "Record:": [
+  "Dossier :",
+  "Registo:",
+  "السجل:"
+ ],
+ "Stored device:": [
+  "Appareil enregistré :",
+  "Dispositivo registado:",
+  "الجهاز المسجل:"
+ ],
+ "Past author not confirmed by metadata.": [
+  "Auteur passé non confirmé par les métadonnées.",
+  "Autor anterior não confirmado pelos metadados.",
+  "لم تؤكد البيانات الوصفية هوية المؤلف السابق."
+ ],
+ "Server event": [
+  "Événement serveur",
+  "Evento no servidor",
+  "حدث الخادم"
+ ],
+ "Action": [
+  "Action",
+  "Ação",
+  "الإجراء"
+ ],
+ "Not confirmed": [
+  "Non confirmé",
+  "Não confirmado",
+  "غير مؤكد"
+ ],
+ "Field": [
+  "Champ",
+  "Campo",
+  "الحقل"
+ ],
+ "Before": [
+  "Avant",
+  "Antes",
+  "قبل"
+ ],
+ "After": [
+  "Après",
+  "Depois",
+  "بعد"
+ ],
+ "Date": [
+  "Date",
+  "Data",
+  "التاريخ"
+ ],
+ "Currency": [
+  "Devise",
+  "Moeda",
+  "العملة"
+ ],
+ "Method": [
+  "Moyen",
+  "Método",
+  "الطريقة"
+ ],
+ "Fee receipts": [
+  "Reçus de frais",
+  "Recibos de propinas",
+  "إيصالات الرسوم"
+ ],
+ "Other income": [
+  "Autres recettes",
+  "Outras receitas",
+  "إيرادات أخرى"
+ ],
+ "Expenses": [
+  "Dépenses",
+  "Despesas",
+  "المصروفات"
+ ],
+ "Finding": [
+  "Constat",
+  "Constatação",
+  "النتيجة"
+ ],
+ "Student": [
+  "Élève",
+  "Aluno",
+  "الطالب"
+ ],
+ "View": [
+  "Affichage",
+  "Vista",
+  "العرض"
+ ],
+ "Audit history view": [
+  "Vue d’historique d’audit",
+  "Vista do histórico de auditoria",
+  "عرض سجل التدقيق"
+ ],
+ "Audit events": [
+  "Événements d’audit",
+  "Eventos de auditoria",
+  "أحداث التدقيق"
+ ],
+ "Device changes": [
+  "Modifications appareil",
+  "Alterações no dispositivo",
+  "تغييرات الجهاز"
+ ],
+ "Device records": [
+  "Dossiers appareil",
+  "Registos do dispositivo",
+  "سجلات الجهاز"
+ ],
+ "Server records": [
+  "Dossiers serveur",
+  "Registos do servidor",
+  "سجلات الخادم"
+ ],
+ "Register": [
+  "Registre",
+  "Registo",
+  "السجل"
+ ],
+ "Check records": [
+  "Vérifier les dossiers",
+  "Verificar registos",
+  "تحقق من السجلات"
+ ],
+ "Check device": [
+  "Vérifier l’appareil",
+  "Verificar dispositivo",
+  "تحقق من الجهاز"
+ ],
+ "Check cloud": [
+  "Vérifier le cloud",
+  "Verificar cloud",
+  "تحقق من السحابة"
+ ],
+ "Filter": [
+  "Filtrer",
+  "Filtrar",
+  "تصفية"
+ ],
+ "More ···": [
+  "Plus ···",
+  "Mais ···",
+  "المزيد ···"
+ ],
+ "Search": [
+  "Rechercher",
+  "Pesquisar",
+  "بحث"
+ ],
+ "Record type": [
+  "Type de dossier",
+  "Tipo de registo",
+  "نوع السجل"
+ ],
+ "All records": [
+  "Tous les dossiers",
+  "Todos os registos",
+  "كل السجلات"
+ ],
+ "All actions": [
+  "Toutes les actions",
+  "Todas as ações",
+  "كل الإجراءات"
+ ],
+ "From": [
+  "Du",
+  "De",
+  "من"
+ ],
+ "To": [
+  "Au",
+  "Até",
+  "إلى"
+ ],
+ "Apply filters": [
+  "Appliquer les filtres",
+  "Aplicar filtros",
+  "تطبيق التصفية"
+ ],
+ "Clear filters": [
+  "Effacer les filtres",
+  "Limpar filtros",
+  "مسح التصفية"
+ ],
+ "Fictional demonstration only": [
+  "Démonstration fictive uniquement",
+  "Apenas demonstração fictícia",
+  "عرض خيالي فقط"
+ ],
+ "Sample CSV prepared.": [
+  "CSV d’exemple préparé.",
+  "CSV de exemplo preparado.",
+  "تم إعداد ملف CSV نموذجي."
+ ],
+ "Export CSV": [
+  "Exporter CSV",
+  "Exportar CSV",
+  "تصدير CSV"
+ ],
+ "Sample evidence prepared.": [
+  "Preuves d’exemple préparées.",
+  "Evidência de exemplo preparada.",
+  "تم إعداد أدلة نموذجية."
+ ],
+ "Export evidence (JSON)": [
+  "Exporter les preuves (JSON)",
+  "Exportar evidência (JSON)",
+  "تصدير الأدلة (JSON)"
+ ],
+ "Sample print opened.": [
+  "Aperçu d’impression ouvert.",
+  "Impressão de exemplo aberta.",
+  "فُتحت معاينة الطباعة."
+ ],
+ "Allow pop-ups to print the sample.": [
+  "Autorisez les fenêtres contextuelles pour imprimer.",
+  "Permita pop-ups para imprimir o exemplo.",
+  "اسمح بالنوافذ المنبثقة لطباعة النموذج."
+ ],
+ "Print": [
+  "Imprimer",
+  "Imprimir",
+  "طباعة"
+ ],
+ "Retained record dates, not verified historical authors.": [
+  "Dates conservées, sans vérification des auteurs historiques.",
+  "Datas retidas, sem confirmação de autores históricos.",
+  "تواريخ محفوظة وليست هوية مؤكدة للمؤلفين السابقين."
+ ],
+ "Saved on a device, not yet confirmed by the server.": [
+  "Enregistré sur un appareil, pas encore confirmé par le serveur.",
+  "Guardado num dispositivo, ainda sem confirmação do servidor.",
+  "محفوظ على جهاز ولم يؤكده الخادم بعد."
+ ],
+ "Compare device save and server event times.": [
+  "Comparez les dates de l’appareil et du serveur.",
+  "Compare os horários do dispositivo e do servidor.",
+  "قارن وقت حفظ الجهاز وحدث الخادم."
+ ],
+ "Recorded paid (": [
+  "Payé enregistré (",
+  "Pago registado (",
+  "المدفوع المسجل ("
+ ],
+ "Fee receipts (": [
+  "Reçus de frais (",
+  "Recibos de propinas (",
+  "إيصالات الرسوم ("
+ ],
+ "Findings to review": [
+  "Constats à examiner",
+  "Constatações a rever",
+  "نتائج تحتاج مراجعة"
+ ],
+ "No balances changed.": [
+  "Aucun solde modifié.",
+  "Nenhum saldo alterado.",
+  "لم تتغير الأرصدة."
+ ],
+ "Full ledger totals": [
+  "Totaux du registre",
+  "Totais do livro",
+  "إجماليات السجل"
+ ],
+ "Recorded paid": [
+  "Payé enregistré",
+  "Pago registado",
+  "المدفوع المسجل"
+ ],
+ "Outstanding": [
+  "Restant dû",
+  "Em dívida",
+  "المستحق"
+ ],
+ "Show less": [
+  "Afficher moins",
+  "Mostrar menos",
+  "عرض أقل"
+ ],
+ "accent": [
+  "accent",
+  "acento",
+  "علامة"
+ ],
+ "keyboard": [
+  "clavier",
+  "teclado",
+  "لوحة مفاتيح"
+ ],
+ "Keyboard layout": [
+  "Disposition clavier",
+  "Layout do teclado",
+  "تخطيط لوحة المفاتيح"
+ ],
+ "More Daregine layouts": [
+  "Autres dispositions Daregine",
+  "Mais layouts Daregine",
+  "تخطيطات Daregine أخرى"
+ ],
+ "More layouts": [
+  "Autres dispositions",
+  "Mais layouts",
+  "تخطيطات أخرى"
+ ],
+ "Caps": [
+  "Maj",
+  "Maiús",
+  "أحرف كبيرة"
+ ],
+ "Caps lock": [
+  "Verr. maj",
+  "Bloco maiúsculas",
+  "قفل الأحرف الكبيرة"
+ ],
+ "Move caret left": [
+  "Déplacer le curseur à gauche",
+  "Mover cursor à esquerda",
+  "حرك المؤشر يسارًا"
+ ],
+ "Move caret right": [
+  "Déplacer le curseur à droite",
+  "Mover cursor à direita",
+  "حرك المؤشر يمينًا"
+ ],
+ "Undo": [
+  "Annuler",
+  "Desfazer",
+  "تراجع"
+ ],
+ "Redo": [
+  "Rétablir",
+  "Refazer",
+  "إعادة"
+ ],
+ "Hide keyboard": [
+  "Masquer le clavier",
+  "Ocultar teclado",
+  "إخفاء اللوحة"
+ ],
+ "+ letter": [
+  "+ lettre",
+  "+ letra",
+  "+ حرف"
+ ],
+ "Ghanaian tone and nasal vowel marks": [
+  "Tons et voyelles nasales du Ghana",
+  "Tons e vogais nasais do Gana",
+  "النغمات وحروف العلة الأنفية في غانا"
+ ],
+ "vowel strip": [
+  "bande de voyelles",
+  "faixa de vogais",
+  "شريط حروف العلة"
+ ],
+ "Shift": [
+  "Maj",
+  "Shift",
+  "تبديل"
+ ],
+ "Backspace": [
+  "Retour arrière",
+  "Retrocesso",
+  "حذف للخلف"
+ ],
+ "Numbers and symbols": [
+  "Chiffres et symboles",
+  "Números e símbolos",
+  "أرقام ورموز"
+ ],
+ "Return to main language letters": [
+  "Revenir aux lettres principales",
+  "Voltar às letras principais",
+  "العودة إلى الحروف الأساسية"
+ ],
+ "characters": [
+  "caractères",
+  "caracteres",
+  "حروف"
+ ],
+ "Comma": [
+  "Virgule",
+  "Vírgula",
+  "فاصلة"
+ ],
+ "Space": [
+  "Espace",
+  "Espaço",
+  "مسافة"
+ ],
+ "Period": [
+  "Point",
+  "Ponto",
+  "نقطة"
+ ],
+ "Next": [
+  "Suivant",
+  "Seguinte",
+  "التالي"
+ ],
+ "Next field": [
+  "Champ suivant",
+  "Campo seguinte",
+  "الحقل التالي"
+ ],
+ "New paragraph or line": [
+  "Nouveau paragraphe ou ligne",
+  "Novo parágrafo ou linha",
+  "فقرة أو سطر جديد"
+ ],
+ "School management and document production": [
+  "Gestion scolaire et production de documents",
+  "Gestão escolar e produção de documentos",
+  "إدارة المدرسة وإنتاج المستندات"
+ ],
+ "Cloud pricing and student capacity": [
+  "Tarifs Cloud et effectifs",
+  "Preços Cloud e capacidade de alunos",
+  "أسعار الاشتراك وسعة الطلاب"
+ ],
+ "School revenue and operating costs": [
+  "Recettes et coûts de fonctionnement",
+  "Receitas e custos operacionais",
+  "إيرادات المدرسة وتكاليف التشغيل"
+ ],
+ "Finance management": [
+  "Gestion financière",
+  "Gestão financeira",
+  "الإدارة المالية"
+ ],
+ "Audit and record history": [
+  "Audit et historique des dossiers",
+  "Auditoria e histórico de registos",
+  "التدقيق وسجل التعديلات"
+ ],
+ "Help and support": [
+  "Aide et assistance",
+  "Ajuda e apoio",
+  "المساعدة والدعم"
+ ],
+ "Documents and teaching resources": [
+  "Documents et ressources pédagogiques",
+  "Documentos e recursos pedagógicos",
+  "المستندات والموارد التعليمية"
+ ],
+ "Language keyboards": [
+  "Claviers multilingues",
+  "Teclados multilingues",
+  "لوحات المفاتيح متعددة اللغات"
+ ],
+ "Student reports and assessment results": [
+  "Bulletins et résultats d’évaluation",
+  "Boletins e resultados de avaliação",
+  "تقارير الطلاب ونتائج التقييم"
+ ],
+ "Staff portals": [
+  "Portails du personnel",
+  "Portais de funcionários",
+  "بوابات الموظفين"
+ ],
+ "Identity cards and certificates": [
+  "Cartes et certificats",
+  "Cartões e certificados",
+  "البطاقات والشهادات"
+ ],
+ "Training and tutorials": [
+  "Formation et tutoriels",
+  "Formação e tutoriais",
+  "التدريب والدروس"
+ ],
+ "Custom examination formats": [
+  "Formats d’examen personnalisables",
+  "Formatos de exame personalizáveis",
+  "تنسيقات الاختبارات المخصصة"
+ ],
+ "Set up the whole school, start with one section": [
+  "Configurez toute l’école, commencez par une section",
+  "Configure toda a escola, comece por uma secção",
+  "أعد هيكل المدرسة وابدأ بقسم واحد"
+ ],
+ "Website language": [
+  "Langue du site",
+  "Idioma do site",
+  "لغة الموقع"
+ ],
+ "The school application is currently available in English. Translated editions are planned.": [
+  "L’application scolaire est actuellement disponible en anglais. Des versions traduites sont prévues.",
+  "A aplicação escolar está atualmente disponível em inglês. Estão previstas versões traduzidas.",
+  "تطبيق المدرسة متاح حاليًا بالإنجليزية. يُخطط لإصدارات مترجمة."
+ ],
+ "Notify me": [
+  "Me prévenir",
+  "Notificar-me",
+  "أبلغني"
+ ],
+ "Close": [
+  "Fermer",
+  "Fechar",
+  "إغلاق"
+ ],
+ "Register language edition interest": [
+  "Inscription aux notifications d’une version traduite",
+  "Registar interesse numa versão traduzida",
+  "تسجيل الاهتمام بإصدار مترجم"
+ ],
+ "School (optional)": [
+  "École (facultatif)",
+  "Escola (opcional)",
+  "المدرسة (اختياري)"
+ ],
+ "Message": [
+  "Message",
+  "Mensagem",
+  "الرسالة"
+ ],
+ "I would like to be notified when Eleeveon Schools is available in my preferred language.": [
+  "Je souhaite être informé lorsque Eleeveon Schools sera disponible dans ma langue préférée.",
+  "Gostaria de ser informado quando a Eleeveon Schools estiver disponível no meu idioma preferido.",
+  "أرغب في إعلامي عند توفر Eleeveon Schools بلغتي المفضلة."
+ ],
+ "I agree that Eleeveon may contact me about language availability. My details will be sent to Eleeveon Support.": [
+  "J’accepte qu’Eleeveon me contacte au sujet des langues disponibles. Mes coordonnées seront transmises à l’assistance Eleeveon.",
+  "Concordo que a Eleeveon me contacte sobre a disponibilidade de idiomas. Os meus dados serão enviados ao apoio Eleeveon.",
+  "أوافق على تواصل Eleeveon معي بشأن توفر اللغة. سترسل بياناتي إلى دعم Eleeveon."
+ ],
+ "Sending…": [
+  "Envoi…",
+  "A enviar…",
+  "جارٍ الإرسال…"
+ ],
+ "Sent": [
+  "Envoyé",
+  "Enviado",
+  "تم الإرسال"
+ ],
+ "Send interest": [
+  "Envoyer ma demande",
+  "Enviar interesse",
+  "إرسال الاهتمام"
+ ],
+ "Open email app": [
+  "Ouvrir la messagerie",
+  "Abrir e-mail",
+  "فتح تطبيق البريد"
+ ],
+ "Thank you. Your interest has been sent.": [
+  "Merci. Votre demande a été envoyée.",
+  "Obrigado. O seu interesse foi enviado.",
+  "شكرًا. تم إرسال طلب الاهتمام."
+ ],
+ "Direct delivery is unavailable. Open your email app and send the prepared message.": [
+  "L’envoi direct est indisponible. Ouvrez votre messagerie et envoyez le message préparé.",
+  "O envio direto não está disponível. Abra o e-mail e envie a mensagem preparada.",
+  "الإرسال المباشر غير متاح. افتح تطبيق البريد وأرسل الرسالة المعدة."
+ ],
+ "The message was not delivered. Try again or send it from your email app.": [
+  "Le message n’a pas été envoyé. Réessayez ou utilisez votre messagerie.",
+  "A mensagem não foi entregue. Tente novamente ou envie pelo e-mail.",
+  "لم تُرسل الرسالة. حاول مجددًا أو أرسلها عبر تطبيق البريد."
+ ],
+ "Customise graduation certificates, awards and testimonials. Explore ornament collections with meanings, royal scrolls, Art Deco borders and typography.": [
+  "Personnalisez diplômes, prix et attestations. Explorez les collections d’ornements, leurs significations, les bordures et la typographie.",
+  "Personalize diplomas, prémios e testemunhos. Explore ornamentos, significados, molduras e tipografia.",
+  "خصّص شهادات التخرج والجوائز والإفادات واستكشف مجموعات الزخارف ومعانيها والإطارات والخطوط."
+ ],
+ "Choose motifs by name or meaning from ornamental, botanical, geometric and cultural collections.": [
+  "Choisissez les motifs par nom ou signification : ornementaux, botaniques, géométriques et culturels.",
+  "Escolha motivos por nome ou significado: ornamentais, botânicos, geométricos e culturais.",
+  "اختر الرموز بالاسم أو المعنى من المجموعات الزخرفية والنباتية والهندسية والثقافية."
+ ],
+ "{n} student places": [
+  "{n} places élèves",
+  "{n} vagas de alunos",
+  "{n} مقعدًا للطلاب"
+ ],
+ "Up to {n} branches": [
+  "Jusqu’à {n} sites",
+  "Até {n} filiais",
+  "حتى {n} فروع"
+ ],
+ "{n} days": [
+  "{n} jours",
+  "{n} dias",
+  "{n} يومًا"
+ ],
+ "{n} day trial": [
+  "Essai de {n} jours",
+  "Teste de {n} dias",
+  "تجربة لمدة {n} يومًا"
+ ],
+ "for {n} days": [
+  "pour {n} jours",
+  "por {n} dias",
+  "لمدة {n} يومًا"
+ ],
+ "Show all ({n})": [
+  "Tout afficher ({n})",
+  "Mostrar todos ({n})",
+  "عرض الكل ({n})"
+ ],
+ "Available student places: {n}.": [
+  "Places disponibles : {n}.",
+  "Vagas disponíveis: {n}.",
+  "المقاعد المتاحة: {n}."
+ ],
+ "More": [
+  "Plus",
+  "Mais",
+  "المزيد"
+ ],
+ "Nasal": [
+  "Nasal",
+  "Nasal",
+  "أنفي"
+ ],
+ "High": [
+  "Aigu",
+  "Alto",
+  "عالٍ"
+ ],
+ "Low": [
+  "Grave",
+  "Baixo",
+  "منخفض"
+ ],
+ "Tone": [
+  "Ton",
+  "Tom",
+  "نغمة"
+ ],
+ "French": [
+  "Français",
+  "Francês",
+  "الفرنسية"
+ ],
+ "Ghanaian languages — tone-focused": [
+  "Langues du Ghana — tons",
+  "Línguas do Gana — tons",
+  "لغات غانا — النغمات"
+ ],
+ "Ghanaian languages — general": [
+  "Langues du Ghana — général",
+  "Línguas do Gana — geral",
+  "لغات غانا — عام"
+ ],
+ "Hausa & Fulfulde — hooked letters": [
+  "Haoussa et peul — lettres à crochet",
+  "Haúça e fulfulde — letras com gancho",
+  "الهوسا والفولفولدي — حروف معقوفة"
+ ],
+ "Yoruba & Igbo — dotted vowels and tones": [
+  "Yoruba et igbo — voyelles pointées et tons",
+  "Iorubá e igbo — vogais pontuadas e tons",
+  "اليوروبا والإيغبو — حروف منقوطة ونغمات"
+ ],
+ "West African Latin — shared special letters": [
+  "Lettres latines partagées en Afrique de l’Ouest",
+  "Letras latinas comuns da África Ocidental",
+  "حروف لاتينية مشتركة في غرب أفريقيا"
+ ],
+ "Portuguese & Creole — Latin accents": [
+  "Portugais et créoles — accents",
+  "Português e crioulo — acentos latinos",
+  "البرتغالية والكريولية — العلامات اللاتينية"
+ ],
+ "create": [
+  "créer",
+  "criar",
+  "إنشاء"
+ ],
+ "update": [
+  "modifier",
+  "atualizar",
+  "تحديث"
+ ],
+ "delete": [
+  "supprimer",
+  "eliminar",
+  "حذف"
+ ],
+ "restore": [
+  "restaurer",
+  "restaurar",
+  "استعادة"
+ ],
+ "conflict": [
+  "conflit",
+  "conflito",
+  "تعارض"
+ ],
+ "change": [
+  "modification",
+  "alteração",
+  "تغيير"
+ ],
+ "accepted": [
+  "accepté",
+  "aceite",
+  "مقبول"
+ ],
+ "rejected": [
+  "rejeté",
+  "rejeitado",
+  "مرفوض"
+ ],
+ "pending": [
+  "en attente",
+  "pendente",
+  "معلق"
+ ],
+ "active": [
+  "actif",
+  "ativo",
+  "نشط"
+ ],
+ "deleted": [
+  "supprimé",
+  "eliminado",
+  "محذوف"
+ ],
+ "Billed amount": [
+  "Montant facturé",
+  "Valor faturado",
+  "المبلغ المفوتر"
+ ],
+ "Àdìrẹ · Achievement": [
+  "Àdìrẹ · Mérite",
+  "Àdìrẹ · Mérito",
+  "أديري · الإنجاز"
+ ],
+ "Bogolan · Achievement": [
+  "Bogolan · Mérite",
+  "Bogolan · Mérito",
+  "بوغولان · الإنجاز"
+ ],
+ "Ndebele-inspired geometry · Achievement": [
+  "Géométrie d’inspiration ndebele · Mérite",
+  "Geometria inspirada em ndebele · Mérito",
+  "هندسة مستوحاة من نديبيلي · الإنجاز"
+ ],
+ "Rwanda-inspired geometry · Achievement": [
+  "Géométrie d’inspiration rwandaise · Mérite",
+  "Geometria inspirada no Ruanda · Mérito",
+  "هندسة مستوحاة من رواندا · الإنجاز"
+ ],
+ "Amazigh-inspired geometry · Achievement": [
+  "Géométrie d’inspiration amazighe · Mérite",
+  "Geometria inspirada em amazigue · Mérito",
+  "هندسة مستوحاة من الأمازيغ · الإنجاز"
+ ],
+ "Àdìrẹ (Yoruba, Nigeria): Olosupaeleso means moons and fruits. Tops are concentric textile forms. Original vector interpretations.": [
+  "Àdìrẹ (yoruba, Nigeria) : Olosupaeleso signifie lunes et fruits. Tops évoque les formes textiles concentriques. Interprétations graphiques originales.",
+  "Àdìrẹ (iorubá, Nigéria): Olosupaeleso significa luas e frutos. Tops lembra formas têxteis concêntricas. Interpretações gráficas originais.",
+  "أديري (اليوروبا، نيجيريا): أولوسوبايليسو تعني الأقمار والثمار، وTops أشكال نسيجية متحدة المركز. نماذج رسومية أصلية."
+ ],
+ "Bogolan (Bamana, Mali): Finingoloni Sera Fla refers to two winding paths; the square and cross represent a cushion in a documented example.": [
+  "Bogolan (bamana, Mali) : Finingoloni Sera Fla désigne deux chemins sinueux ; le carré et la croix représentent un coussin dans un exemple documenté.",
+  "Bogolan (bamana, Mali): Finingoloni Sera Fla refere-se a dois caminhos sinuosos; o quadrado e a cruz representam uma almofada num exemplo documentado.",
+  "بوغولان (بامانا، مالي): يشير Finingoloni Sera Fla إلى مسارين متعرجين، ويمثل المربع والصليب وسادة في مثال موثق."
+ ],
+ "Ndebele-inspired geometry: original diamond and architectural arch forms, with decorative rather than fixed cultural meanings.": [
+  "Géométrie d’inspiration ndebele : losanges et arcs architecturaux originaux, décoratifs plutôt que symboles de sens fixe.",
+  "Geometria inspirada em ndebele: losangos e arcos arquitetónicos originais, decorativos e sem significado cultural fixo.",
+  "هندسة مستوحاة من نديبيلي: أشكال أصلية من المعين والقوس المعماري لأغراض زخرفية لا لمعانٍ ثقافية ثابتة."
+ ],
+ "Rwanda-inspired geometry: original wing and river forms. These are not reproductions of traditional heritage designs.": [
+  "Géométrie d’inspiration rwandaise : formes originales d’ailes et de rivière, sans reproduire les motifs patrimoniaux traditionnels.",
+  "Geometria inspirada no Ruanda: formas originais de asas e rios. Não são reproduções de desenhos tradicionais.",
+  "هندسة مستوحاة من رواندا: أشكال أجنحة وأنهار أصلية، وليست نسخًا من التصاميم التراثية التقليدية."
+ ],
+ "Amazigh-inspired geometry: original medallion and woven-diamond compositions. No universal symbolic meaning is claimed.": [
+  "Géométrie d’inspiration amazighe : médaillons et losanges tissés originaux, sans signification symbolique universelle revendiquée.",
+  "Geometria inspirada em amazigue: medalhões e losangos tecidos originais, sem atribuição de significado universal.",
+  "هندسة مستوحاة من الأمازيغ: تشكيلات أصلية لميداليات ومعينات منسوجة دون ادعاء معنى رمزي شامل."
+ ],
+ "Akan (Fante and Twi), Dagaare, Dagbani, Dangme, Ewe, Ga, Gonja, Hausa, Kasem, Nzema and many more": [
+  "Akan (fante et twi), dagaare, dagbani, dangme, éwé, ga, gonja, haoussa, kasem, nzema et bien d’autres",
+  "Akan (fante e twi), dagaare, dagbani, dangme, ewe, ga, gonja, haúça, kasem, nzema e muitas outras",
+  "الأكان (الفانتي والتوي)، الداغاري، الداغباني، الدانغمي، الإيوي، الغا، الغونجا، الهوسا، الكاسيم، النزيما وغيرها"
+ ],
+ "Hausa, Yoruba, Igbo, Fulfulde and other Nigerian language communities": [
+  "Haoussa, yoruba, igbo, fulfulde et autres langues du Nigeria",
+  "Haúça, iorubá, igbo, fulfulde e outras línguas da Nigéria",
+  "الهوسا واليوروبا والإيغبو والفلفلدي ولغات نيجيرية أخرى"
+ ],
+ "Mandinka, Wolof, Fula, and other Gambian language communities": [
+  "Mandingue, wolof, peul et autres langues de Gambie",
+  "Mandinga, wolof, fula e outras línguas da Gâmbia",
+  "الماندينكا والولوف والفولا ولغات غامبية أخرى"
+ ],
+ "Krio, Mende, Temne and other Sierra Leonean language communities": [
+  "Krio, mendé, temné et autres langues de Sierra Leone",
+  "Krio, mende, temne e outras línguas da Serra Leoa",
+  "الكريو والميندي والتيمني ولغات أخرى في سيراليون"
+ ],
+ "Kpelle, Bassa, Vai and other Liberian language communities": [
+  "Kpellé, bassa, vaï et autres langues du Liberia",
+  "Kpelle, bassa, vai e outras línguas da Libéria",
+  "الكبيلي والباسا والفاي ولغات ليبيرية أخرى"
+ ],
+ "Fon, Yoruba, Bariba and other Beninese language communities": [
+  "Fon, yoruba, bariba et autres langues du Bénin",
+  "Fon, iorubá, bariba e outras línguas do Benim",
+  "الفون واليوروبا والباريبا ولغات بنينية أخرى"
+ ],
+ "Ewe, Kabiyè and other Togolese language communities": [
+  "Éwé, kabiyè et autres langues du Togo",
+  "Ewe, kabiyè e outras línguas do Togo",
+  "الإيوي والكابييه ولغات توغولية أخرى"
+ ],
+ "Akan, Dioula, Bété and other Ivorian language communities": [
+  "Akan, dioula, bété et autres langues de Côte d’Ivoire",
+  "Akan, dioula, bété e outras línguas da Costa do Marfim",
+  "الأكان والديولا والبيتي ولغات أخرى في ساحل العاج"
+ ],
+ "Wolof, Pulaar, Serer, Mandinka and other Senegalese language communities": [
+  "Wolof, pulaar, sérère, mandingue et autres langues du Sénégal",
+  "Wolof, pulaar, serer, mandinga e outras línguas do Senegal",
+  "الولوف والبولار والسيرير والماندينكا ولغات سنغالية أخرى"
+ ],
+ "Mooré, Dioula, Fulfulde and other Burkinabè language communities": [
+  "Mooré, dioula, fulfulde et autres langues du Burkina Faso",
+  "Mooré, dioula, fulfulde e outras línguas do Burquina Faso",
+  "الموري والديولا والفلفلدي ولغات أخرى في بوركينا فاسو"
+ ],
+ "Bambara, Fulfulde, Songhay and other Malian language communities": [
+  "Bambara, fulfulde, songhaï et autres langues du Mali",
+  "Bambara, fulfulde, songhai e outras línguas do Mali",
+  "البامبارا والفلفلدي والسونغاي ولغات مالية أخرى"
+ ],
+ "Hausa, Zarma, Fulfulde and other Nigerien language communities": [
+  "Haoussa, zarma, fulfulde et autres langues du Niger",
+  "Haúça, zarma, fulfulde e outras línguas do Níger",
+  "الهوسا والزارما والفلفلدي ولغات أخرى في النيجر"
+ ],
+ "Pular, Maninka, Susu and other Guinean language communities": [
+  "Pular, maninka, soussou et autres langues de Guinée",
+  "Pular, maninka, susu e outras línguas da Guiné",
+  "البولار والمانينكا والسوسو ولغات غينية أخرى"
+ ],
+ "Kriol, Balanta, Fula and other language communities in Guinea-Bissau": [
+  "Créole de Guinée-Bissau, balante, peul et autres langues de Guinée-Bissau",
+  "Crioulo guineense, balanta, fula e outras línguas da Guiné-Bissau",
+  "الكريول الغيني والبالانتا والفولا ولغات أخرى في غينيا بيساو"
+ ],
+ "Cape Verdean Creole, Portuguese and other language communities": [
+  "Créole capverdien, portugais et autres langues",
+  "Crioulo cabo-verdiano, português e outras línguas",
+  "الكريول الرأس أخضري والبرتغالية ولغات أخرى"
+ ],
+ "Pulaar, Soninke, Wolof and other Mauritanian language communities": [
+  "Pulaar, soninké, wolof et autres langues de Mauritanie",
+  "Pulaar, soninquê, wolof e outras línguas da Mauritânia",
+  "البولار والسوننكي والولوف ولغات موريتانية أخرى"
+ ],
+ "Stored balance does not equal total less recorded payments.": [
+  "Le solde enregistré ne correspond pas au total moins les paiements enregistrés.",
+  "O saldo registado não corresponde ao total menos os pagamentos registados.",
+  "الرصيد المسجل لا يساوي الإجمالي مطروحاً منه المدفوعات المسجلة."
+ ],
+ "Recorded paid: {paid}; matching receipts: {receipts}.": [
+  "Paiements enregistrés : {paid} ; reçus correspondants : {receipts}.",
+  "Pagamentos registados: {paid}; recibos correspondentes: {receipts}.",
+  "المدفوع المسجل: {paid}؛ الإيصالات المطابقة: {receipts}."
+ ],
+ "Historical/imported balances may explain the difference.": [
+  "Des soldes historiques ou importés peuvent expliquer cet écart.",
+  "Saldos históricos ou importados podem explicar a diferença.",
+  "قد تفسر الأرصدة السابقة أو المستوردة هذا الفرق."
+ ],
+ "Term notice": [
+  "Avis de rentrée",
+  "Aviso do próximo período",
+  "إشعار الفصل الدراسي"
+ ],
+ "actual Eleeveon template with fictional school and student data": [
+  "modèle Eleeveon réel avec données fictives",
+  "modelo Eleeveon real com dados fictícios",
+  "نموذج Eleeveon فعلي ببيانات افتراضية"
+ ],
+ "actual Eleeveon document example": [
+  "exemple de document Eleeveon réel",
+  "exemplo de documento Eleeveon real",
+  "مثال لمستند Eleeveon فعلي"
+ ],
+ "actual Eleeveon certificate with fictional school and recipient data": [
+  "certificat Eleeveon réel avec données fictives",
+  "certificado Eleeveon real com dados fictícios",
+  "شهادة Eleeveon فعلية ببيانات افتراضية"
+ ],
+ "Bank": [
+  "Banque",
+  "Banco",
+  "بنك"
+ ],
+ "bank": [
+  "Banque",
+  "Banco",
+  "بنك"
+ ],
+ "cash": [
+  "Espèces",
+  "Numerário",
+  "نقداً"
+ ],
+ "Cash": [
+  "Espèces",
+  "Numerário",
+  "نقداً"
+ ],
+ "teacher": [
+  "Enseignant",
+  "Professor",
+  "معلم"
+ ],
+ "head_teacher": [
+  "Directeur pédagogique",
+  "Diretor pedagógico",
+  "مدير المدرسة"
+ ],
+ "branch_admin": [
+  "Administrateur de site",
+  "Administrador da unidade",
+  "مسؤول الفرع"
+ ],
+ "accountant": [
+  "Comptable",
+  "Contabilista",
+  "محاسب"
+ ],
+ "Show all {n} findings": [
+  "Afficher les {n} constats",
+  "Mostrar todas as {n} ocorrências",
+  "عرض جميع النتائج ({n})"
+ ]
+}

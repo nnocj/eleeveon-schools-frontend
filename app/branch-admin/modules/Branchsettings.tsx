@@ -129,6 +129,10 @@ import {
   listActiveLocal,
 } from "../../lib/sync/syncUtils";
 
+import { FINANCE_CURRENCIES,preferredFinanceCurrency } from "./finance/financeCurrency";
+import { saveBranchFinanceCurrency } from "./finance/financeCurrencyPreference";
+import { arePriorityWorkspaceTablesCached,prepareProgressiveScope,readProgressiveProgress,type WorkspaceBootstrapMembership } from "../../lib/sync/workspaceBootstrap";
+import { progressiveFoundation } from "../../components/role-portals/shell/ProgressiveWorkspace";
 import { publishBranchSettingsSaved } from "../../lib/sync/syncEvents";
 import { isIndependentAdmissionAccount, previewIndependentAdmissionNumber } from "../../lib/students/independentAdmission";
 
@@ -381,6 +385,7 @@ type SettingsSection =
   | "school"
   | "branch"
   | "appearance"
+  | "financeCurrency"
   | "dashboardMedia"
   | "portalHighlights"
   | "reportMedia"
@@ -5288,6 +5293,14 @@ export function BranchSettingsWorkspace({ view = "branch" }: { view?: "branch" |
         tone: "blue",
       },
       {
+        key: "financeCurrency" as SettingsSection,
+        icon: "💱",
+        title: "Finance Currency",
+        subtitle: "Default for fees, income and expenses",
+        detail: "Branch currency",
+        tone: "blue",
+      },
+      {
         key: "appearance" as SettingsSection,
         icon: "🎨",
         title: "Appearance",
@@ -5393,7 +5406,7 @@ export function BranchSettingsWorkspace({ view = "branch" }: { view?: "branch" |
 
     const allowed = view === "reports"
       ? ["reportMedia", "reportTemplates"]
-      : ["academic", "school", "branch", "admissionNumbers", "appearance", "idCards"];
+      : ["academic", "school", "branch", "admissionNumbers", "appearance", "financeCurrency", "idCards"];
     const chosen = sections.filter((section) => allowed.includes(section.key));
     if (!searchTerm) return chosen;
 
@@ -5689,6 +5702,18 @@ export function BranchSettingsWorkspace({ view = "branch" }: { view?: "branch" |
           saveBranchIdentity={saveBranchIdentity}
           clearImage={clearBranchImage}
           onClose={() => setSectionOpen(null)}
+        />
+      )}
+
+      {sectionOpen === "financeCurrency" && (
+        <FinanceCurrencySheet
+          key={[selectedAccountId,selectedSchoolId,selectedBranchId].join("|")}
+          accountId={String(selectedAccountId||"")}
+          schoolId={String(selectedSchoolId||"")}
+          branchId={String(selectedBranchId||"")}
+          membership={workspace.membership}
+          onClose={() => setSectionOpen(null)}
+          onSaved={() => {setSectionOpen(null);showToast("success","Finance currency saved on this device.");}}
         />
       )}
 
@@ -6305,6 +6330,7 @@ function MoreSheet({
       note: "Branch name, code, contact and media",
     },
     { key: "admissionNumbers", icon: "#", label: "Admission Numbers", note: "Sequence and prefix" },
+    { key: "financeCurrency", icon: "💱", label: "Finance Currency", note: "Default for new fee and income/expense records" },
     {
       key: "appearance",
       icon: "🎨",
@@ -6377,7 +6403,7 @@ function MoreSheet({
             onClick={() => { onChangeView("table"); onClose(); }}>
             <span>☷</span><b>Table</b><small>Compact columns, best for laptops</small>
           </button>
-          {sections.filter(s => (view === "reports" ? ["reportMedia", "reportTemplates"] : ["academic", "school", "branch", "admissionNumbers", "appearance", "idCards"]).includes(s.key)).map((section) => (
+          {sections.filter(s => (view === "reports" ? ["reportMedia", "reportTemplates"] : ["academic", "school", "branch", "admissionNumbers", "appearance", "financeCurrency", "idCards"]).includes(s.key)).map((section) => (
             <button
               key={section.key}
               type="button"
@@ -6847,6 +6873,64 @@ function PersonalThemePreference() {
     } catch {}
   };
   return <select aria-label="My theme" value={mode} onChange={e => change(e.target.value as any)}><option value="system">Follow device</option><option value="light">Light</option><option value="dark">Dark</option></select>;
+}
+
+function FinanceCurrencySheet({accountId,schoolId,branchId,membership,onClose,onSaved}:{
+ accountId:string;schoolId:string;branchId:string;membership:WorkspaceBootstrapMembership|null;onClose:()=>void;onSaved:()=>void;
+}){
+ const [draft,setDraft]=useState("GHS");
+ const [loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false);
+ const [error,setError]=useState("");
+ const [retry,setRetry]=useState(0);
+ const [current,setCurrent]=useState({fees:"GHS",income:"GHS"});
+ const loadRows=()=>listActiveLocal<any>("schoolCurrencySettings",{accountId,schoolId,branchId});
+ useEffect(()=>{
+  let alive=true;
+  setLoaded(false);setError("");
+  if(!accountId||!schoolId||!branchId||!membership?.id){setError("Select a school branch first.");return;}
+  const scope={...membership,accountId,schoolId,branchId};
+  const tables=["schoolCurrencySettings"];
+  void (async()=>{
+   const independent=await isIndependentAdmissionAccount(accountId);
+   if(!alive)return;
+   if(!independent&&!arePriorityWorkspaceTablesCached(scope,progressiveFoundation("financeWorkspace",false))&&readProgressiveProgress(scope,tables,{}).status!=="complete"){
+    if(!navigator.onLine)throw Error("Connect once to download this branch’s existing currency settings.");
+    await prepareProgressiveScope(scope,tables,{},{isCurrent:()=>alive,onProgress:()=>{}});
+    if(!alive)return;
+    if(readProgressiveProgress(scope,tables,{}).status!=="complete")throw Error("Currency settings download paused. Retry when connected.");
+   }
+   const rows=await loadRows();
+   if(!alive)return;
+   const fees=preferredFinanceCurrency(rows,"fees"),income=preferredFinanceCurrency(rows,"incomeExpense");
+   setCurrent({fees,income});setDraft(fees);setLoaded(true);
+  })().catch(e=>{if(alive)setError(e instanceof Error?e.message:"Could not read the saved currency settings.");});
+  return()=>{alive=false;};
+ },[accountId,schoolId,branchId,membership?.id,retry]);
+ async function save(){
+  if(!loaded||saving||!accountId||!schoolId||!branchId)return;
+  setSaving(true);setError("");
+  try{
+   await saveBranchFinanceCurrency({accountId,schoolId,branchId},draft);
+   onSaved();
+  }catch(e){setError(e instanceof Error?e.message:"Could not save the currency. Please retry.");}
+  finally{setSaving(false);}
+ }
+ return <EleeveonFullscreenOverlay><div className="ba-sheet-backdrop" role="dialog" aria-modal="true" aria-label="Finance currency">
+  <section className="ba-sheet small">
+   <div className="ba-sheet-head"><div><h2>Finance Currency</h2><p>Default currency for new branch finance records.</p></div><button type="button" onClick={onClose} disabled={saving} aria-label="Close">✕</button></div>
+   <div className="ba-form compact">
+    <Field label="Currency"><select disabled={!loaded||saving} value={draft} onChange={e=>setDraft(e.target.value)}>
+     {FINANCE_CURRENCIES.map(currency=><option key={currency.code} value={currency.code}>{currency.name} ({currency.code})</option>)}
+     {!FINANCE_CURRENCIES.some(currency=>currency.code===draft)&&<option value={draft}>{draft}</option>}
+    </select></Field>
+    {loaded&&current.fees!==current.income&&<p className="admission-sequence-caption">Current fee currency: {current.fees}. Income and expense currency: {current.income}.</p>}
+    <p className="admission-sequence-caption">Existing invoices, payments and transactions keep their recorded currency and amounts. This does not exchange balances or change subscription billing.</p>
+    {!loaded&&!error&&<p className="admission-sequence-caption" role="status">Loading currency settings…</p>}
+    {error&&<p role="alert">{error}{!loaded&&<> <button type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></>}</p>}
+   </div>
+   <div className="ba-sheet-footer"><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!loaded||saving} onClick={()=>void save()}>{saving?"Saving…":"Save"}</button></div>
+  </section>
+ </div></EleeveonFullscreenOverlay>;
 }
 
 function AppearanceSheet({

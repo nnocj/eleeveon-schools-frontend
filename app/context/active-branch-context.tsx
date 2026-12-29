@@ -35,7 +35,7 @@ import { useAccount } from "./account-context";
 import { subscribeToAtomicLogout } from "../lib/auth/logout";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../lib/auth/sessionGeneration";
 import { getStoredActiveMembership } from "../lib/auth/activeMembership";
-import { collectUserMemberships } from "../lib/auth/roleRedirect";
+import { collectUserMemberships, type UserMembership } from "../lib/auth/roleRedirect";
 import {
   appearanceScopeForRole,
   normalizeAppearanceRole,
@@ -59,6 +59,7 @@ export type ActiveInstitutionContextType = {
 
   loading: boolean;
   refreshInstitution: () => Promise<void>;
+  applyMembershipInstitution: (membership: UserMembership) => void;
 };
 
 export type ActiveBranchContextType = ActiveInstitutionContextType;
@@ -191,6 +192,38 @@ export function ActiveBranchProvider({ children }: { children: React.ReactNode }
   const setBranchesSafely = useCallback((next: Branch[]) => {
     setAllBranches((prev) => (sameBranchList(prev, next) ? prev : next));
   }, []);
+
+  /**
+   * A Cloud membership activation is a local context selection, not a
+   * Branch Settings edit. The selected authenticated membership is the source
+   * of the exact institution IDs, even on a device without downloaded rows.
+   * Never call updateSettings() in this path: the old role may still be
+   * rendered, and accountants must not write branch preferences on login.
+   */
+  const applyMembershipInstitution = useCallback((membership: UserMembership) => {
+    const allowed = accountId
+      ? collectUserMemberships(user).find(candidate =>
+          candidate.id === membership.id &&
+          candidate.role === membership.role &&
+          (!candidate.accountId || candidate.accountId === accountId) &&
+          cleanId(candidate.schoolId) === cleanId(membership.schoolId) &&
+          cleanId(candidate.branchId) === cleanId(membership.branchId))
+      : null;
+    if (!allowed || cleanId(membership.accountId) !== accountId || appearanceScopeForRole(allowed.role) !== "branch") {
+      throw new Error("The selected institution is not authorized for this account.");
+    }
+    const school = cleanId(allowed.schoolId);
+    const branch = cleanId(allowed.branchId);
+    if (!school || !branch) {
+      throw new Error("This membership is missing its school or branch assignment.");
+    }
+    setSchoolIdSafely(school);
+    setBranchIdSafely(branch);
+    writeStorageId(SCHOOL_STORAGE_KEY, school);
+    writeStorageId(BRANCH_STORAGE_KEY, branch);
+    // The actual settings row is resolved read-only by ThemeProvider.
+    settingsRef.current = { schoolId: school || undefined, branchId: branch || undefined };
+  }, [accountId, user, setSchoolIdSafely, setBranchIdSafely]);
 
   // ======================================================
   // CLEAR CONTEXT
@@ -568,6 +601,7 @@ export function ActiveBranchProvider({ children }: { children: React.ReactNode }
 
       loading: accountLoading || loading,
       refreshInstitution,
+      applyMembershipInstitution,
     }),
     [
       accountId,
@@ -583,6 +617,7 @@ export function ActiveBranchProvider({ children }: { children: React.ReactNode }
       setActiveSchoolId,
       setActiveBranchId,
       refreshInstitution,
+      applyMembershipInstitution,
     ]
   );
 

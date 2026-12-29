@@ -15,6 +15,7 @@ import type { UserMembership } from "../lib/auth/roleRedirect";
 import { clearStoredActiveMembership, getStoredActiveMembership, setStoredActiveMembership } from "../lib/auth/activeMembership";
 import { subscribeToAtomicLogout } from "../lib/auth/logout";
 import { clearScopedAppearance } from "../lib/theme/applyScopedAppearance";
+import { appearanceScopeForRole } from "../lib/theme/appearanceScope";
 
 export type MembershipTransitionState = {
   switching: boolean;
@@ -86,7 +87,7 @@ function membershipPermitted(requested: UserMembership | null, allowed: UserMemb
 export function ActiveMembershipProvider({ children }: { children: React.ReactNode }) {
   const { user, accountId, authenticated, loading } = useAccount();
   const allowedMemberships = React.useMemo(() => user ? collectUserMemberships(user) : [], [user]);
-  const { setActiveSchoolId, setActiveBranchId } = useActiveBranch();
+  const { applyMembershipInstitution, setActiveSchoolId, setActiveBranchId } = useActiveBranch();
   const [activeMembership, setActiveMembershipState] = useState<UserMembership | null>(null);
   const [restored, setRestored] = useState(false);
   const [transition, setTransition] = useState<MembershipTransitionState>({ switching: false, target: null });
@@ -118,13 +119,21 @@ export function ActiveMembershipProvider({ children }: { children: React.ReactNo
     if (membership && (!authenticated || !accountId)) throw new Error("Sign in before selecting a membership.");
     const normalized = membership ? membershipPermitted(membership, allowedMemberships, accountId) : null;
     if (membership && !normalized) throw new Error("The selected membership is not authorized for this account.");
+    // Select the authorized school and branch together, before applying theme.
+    // The previous sequential setters could invoke updateSettings while the
+    // previous Owner/Developer appearance was still hydrated.
+    const branchScoped = normalized && appearanceScopeForRole(normalized.role) === "branch";
+    if (branchScoped) applyMembershipInstitution(normalized);
     setStoredActiveMembership(normalized);
     setActiveMembershipState(normalized);
     setTransition({ switching: false, target: null });
-    await setActiveSchoolId(cleanId(normalized?.schoolId));
-    await setActiveBranchId(cleanId(normalized?.branchId));
+    // Preserve the existing account/platform/school-level selection behavior.
+    if (!branchScoped) {
+      await setActiveSchoolId(cleanId(normalized?.schoolId));
+      await setActiveBranchId(cleanId(normalized?.branchId));
+    }
     window.dispatchEvent(new CustomEvent("active-membership-changed", { detail: { membership: normalized } }));
-  }, [setActiveSchoolId, setActiveBranchId, authenticated, accountId, allowedMemberships]);
+  }, [applyMembershipInstitution, setActiveSchoolId, setActiveBranchId, authenticated, accountId, allowedMemberships]);
 
   const clearActiveMembership = useCallback(() => {
     clearScopedAppearance();

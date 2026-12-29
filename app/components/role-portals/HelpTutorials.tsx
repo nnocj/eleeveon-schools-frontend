@@ -7,6 +7,7 @@ import {getAccountId} from '../../lib/sync/syncConfig';
 import {offlineTutorials,saveOfflineTutorial,getOfflineResource,removeOfflineTutorial,reconcileOfflineTutorials} from '../../lib/support/tutorial-offline';
 import TutorialMediaEditor from './TutorialMediaEditor';
 import TutorialMediaPlayer from './TutorialMediaPlayer';
+import {PersistentTutorialPlayer} from "./TutorialPlaybackProvider";
 import TutorialLibraryCard from "./TutorialLibraryCard";
 import TutorialWorkspace from "./TutorialWorkspace";
 import {tutorialWorkspaceStyle} from "./tutorial-workspace-style";
@@ -141,6 +142,7 @@ export default function HelpTutorials({manage=false}:{manage?:boolean}){
  const textDownload=(t:HelpTutorial)=>{const url=URL.createObjectURL(new Blob([t.title+"\n\n"+t.instructions+(t.video?"\n\nVideo: "+t.video:"")],{type:"text/plain;charset=utf-8"}));download(url,t.title.replace(/[\\/:*?"<>|]/g,"_")+".txt");setTimeout(()=>URL.revokeObjectURL(url),60000);};
  const open=(t:HelpTutorial)=>{if(busy)return;closePlayer();setSelected(t.id);if(manage){setDraft({...t,resources:t.resources||[]});setEditing(true);setPreview(false);}};
  const visible=rows.filter(t=>(!category||t.category===category)&&(!offlineOnly||savedTutorials.includes(t.id))&&[t.title,t.category,t.instructions].some(s=>s.toLowerCase().includes(query.toLowerCase().trim())));
+ const backToTutorials=()=>{operation.current?.abort();setSelected("");closePlayer();setError("");setNotice("");};
  const active=rows.find(t=>t.id===selected);
  const activeEditions=active?playableEditions(active):[];
  const hasAdditionalFiles=active?.resources?.some(r=>r.status==="ready"&&r.id!==tutorialCover(active)?.id&&r.id!==activeEditions[0]?.videoId);
@@ -182,8 +184,8 @@ export default function HelpTutorials({manage=false}:{manage?:boolean}){
  <label className="check"><input type="checkbox" checked={draft.published} onChange={e=>setDraft(d=>({...d,published:e.target.checked}))}/>Published</label><div className="help-actions"><button className="primary" disabled={busy} type="submit">{draft.published?"Publish / Save":"Save draft"}</button><button type="button" onClick={()=>setPreview(x=>!x)}>Preview</button></div></form>
  <div style={{marginTop:10}}><label>Tutorial thumbnail (optional)<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!draft.id} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;const ext:Record<string,string>={"image/png":"png","image/jpeg":"jpg","image/webp":"webp"};if(!ext[file.type]||file.size>2*1048576||!file.size){setError("Choose a PNG, JPEG or WebP thumbnail up to 2 MB.");return;}void upload([new File([file],"thumbnail-"+Date.now()+"."+ext[file.type],{type:file.type})]);}}/></label><small>{tutorialCover(draft)?"Current thumbnail: "+tutorialCover(draft)?.name:"Upload a real tutorial screenshot or cover, preferably 4:3. The latest ready thumbnail is shown on the card."}</small><label>Resource files · up to {size(maxBytes)} each<input type="file" multiple accept={Object.keys(MIME_BY_EXT).map(x=>"."+x).join(",")} disabled={busy||!draft.id} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value="";if(files.length)void upload(files);}}/></label>{!draft.id&&<small>Save draft to enable uploads.</small>}{progress!==null&&<><progress max={100} value={progress}/><small role="status">{uploadFile} · {uploadStage} · {progress}%</small><button type="button" onClick={()=>operation.current?.abort()}>Cancel</button></>}{resources(draft,true)}</div>
  {preview&&<div className="center-card"><h3>{draft.title}</h3><TutorialMediaPlayer item={draft} offline={false} savedIds={[]} getScope={offlineScope} onSaved={async()=>{}} manage/><TutorialContent item={draft}/></div>}</article>}
- {!manage&&active&&<TutorialWorkspace key={active.id} item={active} source={libraryRef} onBack={()=>{operation.current?.abort();setSelected("");closePlayer();setError("");setNotice("");}}
- player={playableEditions(active).length>0?<TutorialMediaPlayer key={active.id} item={active} offline={offline} savedIds={savedIds} getScope={offlineScope} onSaved={()=>refreshSaved(offlineScope())}/>:null}
+ {!manage&&active&&<TutorialWorkspace key={active.id} item={active} source={libraryRef} onBack={backToTutorials}
+ player={playableEditions(active).length>0?<PersistentTutorialPlayer key={active.id} onFloat={backToTutorials} item={active} offline={offline} savedIds={savedIds} getScope={offlineScope} onSaved={()=>refreshSaved(offlineScope())}/>:null}
  instructions={<>{active.instructions||active.video?<TutorialContent item={active}/>:<p>No written instructions for this tutorial.</p>}</>}
  feedback={<>{error&&<div className="help-alert" role="alert">{error}</div>}{notice&&<div className="help-alert" role="status">{notice}</div>}{offline&&<div className="help-alert">Saved offline tutorial</div>}</>}
  resources={hasAdditionalFiles?<section className="help-workspace-files"><h3>Resources</h3>{resources(active)}{playableEditions(active).length>0&&<details className="help-media-config"><summary>Video and narration files</summary>{resources(active,false,true)}</details>}</section>:null}

@@ -36,13 +36,12 @@ dialog.help-tutorial-workspace::backdrop{background:var(--bg,var(--background,#e
 .help-workspace-title{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
 .help-workspace-title strong{font-size:15px;line-height:1.25}
 .help-workspace-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
-.help-workspace-content{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr);align-items:start;gap:16px;max-width:1560px;margin:auto}
+.help-workspace-content{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(260px,1fr);align-items:start;gap:16px;max-width:1560px;margin:auto}
 .help-workspace-content.help-workspace-text-only{grid-template-columns:minmax(0,1fr);max-width:900px}
 .help-workspace-video,.help-workspace-instructions,.help-workspace-files{min-width:0;background:var(--surface,#fff);border:1px solid var(--border,#dce6e8);border-radius:10px;padding:12px;box-sizing:border-box}
 .help-workspace-video .help-media-player{margin:0}
-.help-workspace-video .help-media-player video{aspect-ratio:16/9;max-height:66vh;object-fit:contain;min-height:0;background:#0c1018}
-.help-workspace-video .help-media-player[data-device="mobile"] video{aspect-ratio:9/16;width:auto;max-width:100%;height:min(62vh,620px);margin:auto}
-.help-workspace-video .help-media-player[data-device="mobile"]:fullscreen video{height:min(75vh,960px);max-height:75vh}
+.help-workspace-video .help-media-player video{aspect-ratio:16/9;max-height:74vh;object-fit:contain;min-height:0;background:#0c1018}
+.help-workspace-video .help-media-player[data-device="mobile"] video{aspect-ratio:9/16;width:auto;max-width:100%;height:min(71vh,780px);margin:auto}
 .help-workspace-guide{display:grid;gap:12px;min-width:0}
 .help-workspace-instructions{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 .help-workspace-instructions h3,.help-workspace-files h3{font-size:14px;margin:0 0 8px}

@@ -1,0 +1,4 @@
+PASS 1366x768: correct edition/voice; fullscreen; persistent same video/audio across navigation; move/resize; re-dock; session cleanup
+PASS 390x760: correct edition/voice; fullscreen; persistent same video/audio across navigation; move/resize; re-dock; session cleanup
+PASS 320x600: correct edition/voice; fullscreen; persistent same video/audio across navigation; move/resize; re-dock; session cleanup
+PASS: saved offline video and audio continue floating after navigating; no further signed media requests; fallback fullscreen; close pauses both

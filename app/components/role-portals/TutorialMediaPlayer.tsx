@@ -3,12 +3,14 @@ import React,{useEffect,useRef,useState} from "react";
 import {supportApi,type HelpTutorial,type TutorialEdition} from "../../lib/support/supportApi";
 import {getOfflineResource,saveOfflineTutorial} from "../../lib/support/tutorial-offline";
 import {getSessionGeneration,isSessionGenerationCurrent} from "../../lib/auth/sessionGeneration";
+import {tutorialFloatingStyle} from "./tutorial-floating-style";
 import {deviceLabel,playableEditions,preferredNarration,primaryEdition,voicePreference,tutorialCover} from "../../lib/support/tutorial-media";
 
 const VOICE_PREF="eleeveon.help.narration";
 const prefer=()=>{try{return localStorage.getItem(VOICE_PREF)||"";}catch{return "";}};
 const formatTime=(n:number)=>{n=Math.max(0,Math.floor(n||0));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");};
-type Props={item:HelpTutorial;offline:boolean;savedIds:string[];getScope:()=>string;onSaved:()=>Promise<unknown>;manage?:boolean};
+export type TutorialPlayerProps={item:HelpTutorial;offline:boolean;savedIds:string[];getScope:()=>string;onSaved:()=>Promise<unknown>;manage?:boolean;floating?:boolean;onFloat?:()=>void};
+type Props=TutorialPlayerProps;
 export default function TutorialMediaPlayer(props:Props){
  const {item,offline,savedIds,manage}=props;
  const available=playableEditions(item);
@@ -19,7 +21,7 @@ export default function TutorialMediaPlayer(props:Props){
  return <MediaPlayer key={item.id+":"+offline+":"+viewable.map(e=>e.device+e.videoId).join("|")} {...props} editions={viewable} manage={manage}/>;
 }
 
-function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editions}:Props&{editions:TutorialEdition[]}){
+function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,floating=false,onFloat,editions}:Props&{editions:TutorialEdition[]}){
  const pick=()=>primaryEdition(editions,typeof window!=="undefined"&&window.matchMedia("(max-width: 700px), (pointer: coarse)").matches)!;
  const [device,setDevice]=useState(()=>pick().device),[retry,setRetry]=useState(0);
  const edition=editions.find(e=>e.device===device)||pick();
@@ -31,21 +33,34 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
  const captionTrack=playableCaptions.find(t=>t.resourceId===captionId);
  const [videoUrl,setVideoUrl]=useState(""),[audioUrl,setAudioUrl]=useState(""),[captionUrl,setCaptionUrl]=useState("");
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[savedProgress,setSavedProgress]=useState("");
- const [playing,setPlaying]=useState(false),[duration,setDuration]=useState(0),[time,setTime]=useState(0),[rate,setRate]=useState(1),[muted,setMuted]=useState(false),[full,setFull]=useState(false);
+ const [playing,setPlaying]=useState(false),[duration,setDuration]=useState(0),[time,setTime]=useState(0),[rate,setRate]=useState(1),[muted,setMuted]=useState(false),[full,setFull]=useState(false),[expanded,setExpanded]=useState(false);
  const video=useRef<HTMLVideoElement>(null),audio=useRef<HTMLAudioElement>(null),surface=useRef<HTMLDivElement>(null);
  const intent=useRef(false),started=useRef(false),sequence=useRef(0),saveAbort=useRef<AbortController|null>(null),live=useRef(true),seeking=useRef(false);
+ const bufferTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const clearBuffer=()=>{if(bufferTimer.current!==null){clearTimeout(bufferTimer.current);bufferTimer.current=null;}};
  const urls=useRef(new Map<string,string>()),blobs=useRef(new Set<string>());
  const scope=useRef(getScope()),generation=useRef(getSessionGeneration());
  const savedList=useRef(savedIds);savedList.current=savedIds;
  const allowed=()=>live.current&&scope.current===getScope()&&isSessionGenerationCurrent(generation.current);
- function stop(){intent.current=false;started.current=false;video.current?.pause();audio.current?.pause();setPlaying(false);}
+ function stop(){clearBuffer();intent.current=false;started.current=false;video.current?.pause();audio.current?.pause();setPlaying(false);}
  function revokeAll(){for(const url of blobs.current)URL.revokeObjectURL(url);blobs.current.clear();urls.current.clear();}
  useEffect(()=>{
   live.current=true;
   const handle=()=>setFull(document.fullscreenElement===surface.current);
   document.addEventListener("fullscreenchange",handle);
-  return()=>{live.current=false;sequence.current++;intent.current=false;saveAbort.current?.abort();video.current?.pause();audio.current?.pause();revokeAll();document.removeEventListener("fullscreenchange",handle);};
+  return()=>{clearBuffer();live.current=false;sequence.current++;intent.current=false;saveAbort.current?.abort();video.current?.pause();audio.current?.pause();revokeAll();document.removeEventListener("fullscreenchange",handle);};
  },[]);
+ useEffect(()=>{
+  if(!expanded)return;
+  const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();setExpanded(false);}};
+  document.addEventListener("keydown",escape,true);return()=>document.removeEventListener("keydown",escape,true);
+ },[expanded]);
+ async function toggleFullscreen(){
+  if(expanded){setExpanded(false);return;}
+  if(document.fullscreenElement===surface.current){await document.exitFullscreen?.().catch(()=>{});return;}
+  try{if(!document.fullscreenEnabled||!surface.current?.requestFullscreen)throw Error("Unavailable");await surface.current.requestFullscreen();}
+  catch{setExpanded(true);}
+ }
  const readyResource=(id:string)=>{const r=item.resources?.find(r=>r.id===id&&r.status==="ready");if(!r)throw Error("This tutorial file is unavailable. Refresh the catalogue.");return r;};
  async function mediaUrl(id:string,signal:AbortSignal,asCaption=false){
   const resource=readyResource(id),key=id+(asCaption?":caption":"");
@@ -114,7 +129,7 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
   const v=video.current,a=audio.current;
   if(!v)return;
   setTime(v.currentTime);
-  if(a&&audioTrack&&Number.isFinite(a.duration)&&v.currentTime<a.duration&&(force||Math.abs(a.currentTime-v.currentTime)>.3))a.currentTime=v.currentTime;
+  if(a&&audioTrack&&Number.isFinite(a.duration)&&v.currentTime<a.duration&&Math.abs(a.currentTime-v.currentTime)>(force ? .08 : .3))a.currentTime=v.currentTime;
  }
  async function play(){
   const v=video.current,a=audioTrack?audio.current:null;
@@ -133,8 +148,16 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
  }
  function buffer(){
   if(!intent.current||!started.current||seeking.current)return;
-  // Do not let video and narration advance independently during a network stall.
-  stop();setNotice("Playback paused while buffering. Press Play to resume.");
+  // A seek or a brief decoder stall is normal, especially with a separately
+  // uploaded narration. Only pause both tracks for a sustained buffer.
+  if(bufferTimer.current!==null)return;
+  bufferTimer.current=setTimeout(()=>{
+   bufferTimer.current=null;
+   if(!intent.current||!started.current||seeking.current||!allowed())return;
+   const v=video.current,a=audioTrack?audio.current:null;
+   if(v&&v.readyState>=3&&(!a||a.readyState>=3)){align(true);return;}
+   stop();setNotice("Playback paused while buffering. Press Play to resume.");
+  },600);
  }
  async function downloadVideo(){
   if(!allowed()||saving)return;
@@ -172,7 +195,8 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
  const versionSaved=checkedIds.every(id=>savedList.current.includes(id));
  const failed=(message:string)=>{stop();setError(message);};
  const allReady=!!videoUrl&&(!audioTrack||!!audioUrl)&&!loading;
- return <div className="help-media-player" data-device={edition.device} ref={surface}>
+ return <div className={"help-media-player"+(expanded?" help-media-expanded":"")} data-device={edition.device} ref={surface}>
+  {manage&&<style>{tutorialFloatingStyle}</style>}
   <div className="help-media-selectors">
    {editions.length>1&&<label>Device version<select value={edition.device} disabled={saving} onChange={e=>{const next=editions.find(t=>t.device===e.target.value);if(next)chooseDevice(next);}}>{editions.map(e=><option value={e.device} key={e.device}>{deviceLabel[e.device]}</option>)}</select></label>}
    {!!playableAudio.length&&<label>Narration<select value={audioTrack?.resourceId||""} disabled={saving} onChange={e=>chooseVoice(e.target.value)}><option value="">Original video audio</option>{playableAudio.map(t=><option key={t.resourceId} value={t.resourceId}>{t.label}</option>)}</select></label>}
@@ -188,10 +212,11 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,editio
     <small>{formatTime(time)} / {formatTime(duration)}</small>
     <button aria-label={muted?"Unmute":"Mute"} onClick={()=>setMuted(m=>!m)}>{muted?"Unmute":"Mute"}</button>
     <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.target.value))}>{[.75,1,1.25,1.5,2].map(n=><option key={n} value={n}>{n}×</option>)}</select>
-    {typeof document!=="undefined"&&document.fullscreenEnabled&&<button onClick={()=>{const action=full?document.exitFullscreen():surface.current?.requestFullscreen();action?.catch(()=>setNotice("Fullscreen is not available on this device."));}}>{full?"Exit fullscreen":"Fullscreen"}</button>}
+    <button type="button" className="help-fullscreen-button" onClick={()=>void toggleFullscreen()}>{full||expanded?"Exit fullscreen":"Fullscreen"}</button>
+    {!manage&&!floating&&onFloat&&<button type="button" className="help-float-button" disabled={!allReady||saving||full||expanded} onClick={onFloat} title="Keep watching while working in the app">▣ Float</button>}
    </div>
    {loading&&<small role="status">Preparing playback…</small>}
-  <div className="help-actions"><button disabled={saving||!videoUrl} onClick={()=>void downloadVideo()}>Download video</button>{!manage&&!offline&&scope.current&&<><button disabled={saving||versionSaved} onClick={()=>void saveVersion()}>{versionSaved?"Selected version saved":"Save selected version offline"}</button>{saving&&<><small role="status">{savedProgress}</small><button onClick={()=>saveAbort.current?.abort()}>Cancel</button></>}</>}</div>
+  <div className="help-actions help-media-downloads"><button disabled={saving||!videoUrl} onClick={()=>void downloadVideo()}>Download video</button>{!manage&&!offline&&scope.current&&<><button disabled={saving||versionSaved} onClick={()=>void saveVersion()}>{versionSaved?"Selected version saved":"Save selected version offline"}</button>{saving&&<><small role="status">{savedProgress}</small><button onClick={()=>saveAbort.current?.abort()}>Cancel</button></>}</>}</div>
   {offline&&edition.narrations.length>playableAudio.length&&<small>Only downloaded narrations are available offline.</small>}
   {error&&<div role="alert" className="help-alert">{error}<button disabled={saving} onClick={()=>{stop();setVideoUrl("");setAudioUrl("");setCaptionUrl("");setDuration(0);setTime(0);revokeAll();setRetry(n=>n+1);}}>Reload player</button></div>}{notice&&<small role="status">{notice}</small>}
  </div>;

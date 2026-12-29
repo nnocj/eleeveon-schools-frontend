@@ -1,5 +1,6 @@
 "use client";
-import {usePublicLanguage} from "./PublicLanguage";
+import {useEffect,useRef,useState} from "react";
+import {PublicLanguageSelector,usePublicLanguage} from "./PublicLanguage";
 import {REGION_COUNTRIES,WEST_AFRICA,type RegionCountry} from "../../lib/region/west-africa";
 const star=(x:number,y:number,r:number)=>Array.from({length:10},(_,i)=>{const a=(i*36-90)*Math.PI/180,d=i%2?r*.382:r;return (x+Math.cos(a)*d)+","+(y+Math.sin(a)*d);}).join(" ");
 function FlagStar({x,y,r,fill}:{x:number;y:number;r:number;fill:string}){
@@ -36,12 +37,31 @@ export function CountryFlag({country}:{country:RegionCountry}){
  return <svg className="ps-country-flag" aria-hidden="true" viewBox="0 0 30 20" preserveAspectRatio="none">{tr(artworks[country])}</svg>;
 }
 export default function CountrySelector({country,onChange}:{country:RegionCountry;onChange:(country:RegionCountry)=>void}){
- const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+ const {t,tr,locale}=usePublicLanguage();
+ const [languageOpen,setLanguageOpen]=useState(false);
+ const controls=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(!languageOpen)return;
+  const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!controls.current?.contains(event.target))setLanguageOpen(false);};
+  const escape=(event:KeyboardEvent)=>{if(event.key==="Escape")setLanguageOpen(false);};
+  document.addEventListener("pointerdown",outside);
+  document.addEventListener("keydown",escape);
+  return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape);};
+ },[languageOpen]);
 
- return <label className="ps-country-selector">
-  <CountryFlag country={country}/><span className="ps-country-code" aria-hidden="true">{tr(country)}</span><span className="ps-country-chevron" aria-hidden="true">⌄</span>
-  <select aria-label={t("Country or region")} title={tr(new Intl.DisplayNames([locale],{type:"region"}).of(country)||WEST_AFRICA[country].name)} value={country} onChange={event=>onChange(event.target.value as RegionCountry)}>
-   {tr(REGION_COUNTRIES.map(code=><option key={code} value={code}>{tr(String.fromCodePoint(...Array.from(code,c=>127397+c.charCodeAt(0))))} {tr(new Intl.DisplayNames([locale],{type:"region"}).of(code)||WEST_AFRICA[code].name)} · {tr(WEST_AFRICA[code].currency)}</option>))}
-  </select>
- </label>;
+ return <div className="ps-region-controls" ref={controls}
+  onBlur={event=>{if(event.relatedTarget instanceof Node&&!event.currentTarget.contains(event.relatedTarget))setLanguageOpen(false);}}>
+  <label className="ps-country-selector">
+   <CountryFlag country={country}/><span className="ps-country-code" aria-hidden="true">{tr(country)}</span><span className="ps-country-chevron" aria-hidden="true">⌄</span>
+   <select aria-label={t("Country or region")} title={tr(new Intl.DisplayNames([locale],{type:"region"}).of(country)||WEST_AFRICA[country].name)} value={country}
+    onFocus={()=>setLanguageOpen(true)} onPointerDown={()=>setLanguageOpen(true)}
+    onChange={event=>{onChange(event.target.value as RegionCountry);setLanguageOpen(true);}}>
+    {tr(REGION_COUNTRIES.map(code=><option key={code} value={code}>{tr(String.fromCodePoint(...Array.from(code,c=>127397+c.charCodeAt(0))))} {tr(new Intl.DisplayNames([locale],{type:"region"}).of(code)||WEST_AFRICA[code].name)} · {tr(WEST_AFRICA[code].currency)}</option>))}
+   </select>
+  </label>
+  <div className="ps-regional-language" data-open={languageOpen?"true":"false"}>
+   <span className="ps-regional-language-label">{t("Website language")}</span>
+   <PublicLanguageSelector onSelected={()=>setLanguageOpen(false)}/>
+  </div>
+ </div>;
 }

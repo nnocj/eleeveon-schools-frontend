@@ -378,7 +378,7 @@ export function PremiumHero({color="#245b9b"}:{color?:string}){
  return <section className="ps-hero ps-wrap" aria-labelledby="public-hero-title">
   <div className="ps-hero-copy">
    <p className="ps-product-label"><span aria-hidden="true"/>{t(" Eleeveon Schools Cloud")}</p>
-   <h1 id="public-hero-title">{t("School management and document production")}</h1>
+   <h1 id="public-hero-title">{t("Your school.")}<br/>{t("Your standards.")}<br/><span>{t("Your signature.")}</span></h1>
    <p>{t("School management and educational document production in one platform. Eleeveon helps schools operate more efficiently, present themselves more professionally, protect their revenue and create additional value for families.")}</p>
    <div className="ps-actions"><a className="ps-primary" href="#pricing">{t("Explore Cloud plans ")}<span aria-hidden="true">↗</span></a><a className="ps-secondary" href="#growth">{t("See the value for your school ")}<span aria-hidden="true">↓</span></a></div>
    <div className="ps-hero-proof"><span>{t("Premium school branding")}</span><span>{t("Focused teacher workspaces")}</span><span>{t("Offline-capable essentials")}</span></div>

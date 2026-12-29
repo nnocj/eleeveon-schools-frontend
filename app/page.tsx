@@ -1,7 +1,7 @@
 "use client";
 
 import {usePublicLanguage} from "./components/marketing/PublicLanguage";
-import {PublicLanguageProvider,PublicLanguageSelector} from "./components/marketing/PublicLanguage";
+import {PublicLanguageProvider} from "./components/marketing/PublicLanguage";
 import RegionalInterest from "./components/marketing/RegionalInterest";
 import SchoolsBrandMark from "./components/branding/SchoolsBrandMark";
 import SchoolsGoogleButton from "./components/auth/SchoolsGoogleButton";
@@ -629,7 +629,7 @@ function PublicHome() {
             <a href="#growth">{t("Why Eleeveon")}</a><a href="#capabilities">{t("Academics")}</a><a href="#finance">{t("Finance")}</a><a href="#documents">{t("Documents")}</a><a href="#workspaces">{t("Experience")}</a><a href="#pricing">{t("Pricing")}</a><a href="#confidence">{t("Support")}</a>
           </nav>
           <div className="ps-header-actions">
-            <CountrySelector country={country} onChange={chooseCountry}/><PublicLanguageSelector/>
+            <CountrySelector country={country} onChange={chooseCountry}/>
             <Link href="/login" className="ps-signin">{t("Sign in ")}<ArrowIcon/></Link>
           </div>
         </div>

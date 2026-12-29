@@ -3228,5 +3228,20 @@
   "Afficher les {n} constats",
   "Mostrar todas as {n} ocorrências",
   "عرض جميع النتائج ({n})"
+ ],
+ "Your school.": [
+  "Votre école.",
+  "A sua escola.",
+  "مدرستك."
+ ],
+ "Your standards.": [
+  "Vos exigences.",
+  "Os seus padrões.",
+  "معاييرك."
+ ],
+ "Your signature.": [
+  "Votre signature.",
+  "A sua assinatura.",
+  "بصمتك."
  ]
 }

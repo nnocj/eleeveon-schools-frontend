@@ -54,7 +54,7 @@ export function PublicLanguageProvider({children}:{children:ReactNode}){
  useEffect(()=>{const el=document.documentElement,prev=el.lang;el.lang=state.locale;return()=>{el.lang=prev;};},[state.locale]);
  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
-export function PublicLanguageSelector(){
+export function PublicLanguageSelector({onSelected}:{onSelected?:()=>void}={}){
  const {locale,setLocale,t}=usePublicLanguage();
- return <select className="ps-language-selector" aria-label={t("Website language")} value={locale} onChange={e=>{if(isPublicLocale(e.target.value))setLocale(e.target.value);}}>{PUBLIC_LOCALES.map(l=><option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}</select>;
+ return <select className="ps-language-selector" aria-label={t("Website language")} value={locale} onChange={e=>{if(isPublicLocale(e.target.value)){setLocale(e.target.value);onSelected?.();}}}>{PUBLIC_LOCALES.map(l=><option key={l} value={l} lang={l}>{LOCALE_NAMES[l]}</option>)}</select>;
 }

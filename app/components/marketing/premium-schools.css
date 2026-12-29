@@ -690,3 +690,15 @@
  .ps-signin{padding-inline:7px;font-size:11px}
  .ps-signin svg{display:none}
 }
+
+/* The phased-adoption calculator is independent of the purchase cards. */
+.ps-phased-examples button[aria-pressed="true"]{background:var(--ps-brand);border-color:var(--ps-brand);color:var(--ps-bg)}
+.ps-phased-examples>.ps-phased-quotes{display:grid;gap:0;min-width:0}
+.ps-phased-quotes>.ps-phased-quote-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px;align-items:center;padding-block:10px;border-top:1px solid var(--ps-line);min-width:0}
+.ps-phased-quote-description,.ps-phased-quote-amount{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.ps-phased-quote-description>span{color:var(--ps-ink);font-size:13px;font-weight:700}
+.ps-phased-quote-amount{text-align:end}
+.ps-phased-quote-amount>strong{color:var(--ps-brand);font-size:clamp(20px,2vw,25px);font-weight:750;letter-spacing:-.035em;line-height:1.15}
+.ps-phased-quote-amount>.ps-regional-price-note{font-size:11px;line-height:1.35}
+.ps-phased-quote-amount>.ps-price-text-button{min-height:0;padding:4px 0;border:0;background:transparent;white-space:normal;text-align:end}
+.ps-phased-quotes>small{padding-block:5px}

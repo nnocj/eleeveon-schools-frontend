@@ -3243,5 +3243,20 @@
   "Votre signature.",
   "A sua assinatura.",
   "بصمتك."
+ ],
+ "Choose a starting size to see its price here.": [
+  "Choisissez un effectif de départ pour voir son prix ici.",
+  "Escolha um número inicial de alunos para ver o preço aqui.",
+  "اختر عدد الطلاب للبدء لمعرفة السعر هنا."
+ ],
+ "Some published prices could not be loaded.": [
+  "Certains tarifs publiés n’ont pas pu être chargés.",
+  "Não foi possível carregar alguns preços publicados.",
+  "تعذر تحميل بعض الأسعار المنشورة."
+ ],
+ "No published price for this student count.": [
+  "Aucun tarif publié pour cet effectif.",
+  "Não existe preço publicado para este número de alunos.",
+  "لا يوجد سعر منشور لهذا العدد من الطلاب."
  ]
 }

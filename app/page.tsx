@@ -21,7 +21,7 @@ import {
 } from "./lib/auth/activeMembership";
 import type { UserMembership } from "./lib/auth/roleRedirect";
 import { calculateStudentPrice, type StudentPricing } from "./lib/commercial/studentPricing";
-import CloudPricingCards, {BranchAllowance, StudentAllowance, StudentCountField, PackageFeatures, validStudentCount} from "./components/marketing/CloudPricingCards";
+import CloudPricingCards, {BranchAllowance, StudentAllowance, StudentCountField, PackageFeatures, validStudentCount, PhasedAdoptionQuotes, usePublicCloudCatalogue, type PhasedLegacyQuote} from "./components/marketing/CloudPricingCards";
 import PremiumSchoolsShowcase, {PremiumHero} from "./components/marketing/PremiumSchoolsShowcase";
 import CountrySelector from "./components/marketing/CountrySelector";
 import RegionalPrice,{RatesCredit} from "./components/marketing/RegionalPrice";
@@ -307,7 +307,8 @@ function PublicHome() {
   const [plansError, setPlansError] = useState("");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("termly");
   const [initialStudentCount, setInitialStudentCount] = useState(200);
-  const [pricingCountRevision, setPricingCountRevision] = useState(0);
+  const [phasedStudentCount,setPhasedStudentCount]=useState<number|null>(null);
+  const publicCatalogue=usePublicCloudCatalogue(API_BASE_URL);
   const [studentCount, setStudentCount] = useState(200);
   const [signupPlan, setSignupPlan] = useState<Plan | null>(null);
   const [signupLoading, setSignupLoading] = useState(false);
@@ -617,6 +618,15 @@ function PublicHome() {
   };
 
   const hasLegacyPlans=plans.length>0;
+  const phasedLegacyQuotes:PhasedLegacyQuote[]=phasedStudentCount===null?[]:plans.flatMap(plan=>{
+    if(plan.licenseModel==="trial"||(plan.maxStudents!=null&&phasedStudentCount>plan.maxStudents))return [];
+    const studentPriced=!!plan.metadata?.pricing&&plan.metadata.pricing.mode!=="fixed";
+    const cycle:BillingCycle=studentPriced?(plan.metadata?.pricing?.billingPeriod??"termly"):((["termly","monthly","yearly"] as BillingCycle[]).find(c=>planPrice(plan,c)>0)??"termly");
+    const amount=publicAmount(plan,cycle,phasedStudentCount);
+    if(!Number.isFinite(amount)||amount<=0)return [];
+    const currency=plan.currency||"GHS";
+    return [{id:plan.id,name:publicDisplayName(plan.name),period:cycle==="termly"?"per term (4 months)":cycle==="monthly"?"per month":"per year",currency,amount,original:formatMoney(amount,currency)}];
+  });
   return (
     <main lang={locale} dir={locale==="ar"?"rtl":"ltr"} data-eleeveon-public-theme={themeReady ? theme : undefined} style={themeReady ? {colorScheme:theme} : undefined} className="ps-site min-h-screen selection:bg-emerald-900 selection:text-white">
       <header className="ps-header">
@@ -649,14 +659,14 @@ function PublicHome() {
             <div><strong>{t("Main campus + annexes")}</strong><p>{t("Manage branches under one school account and share the package’s student allowance across them. Each branch has its own workspace and records, within the published package limits.")}</p></div>
             <div className="ps-phased-adoption">
               <div><strong>{t("Set up the whole school, start with one section")}</strong><p>{t("Configure your full academic structure, including classes and subjects. If your budget is limited, enrol only the students you plan to manage first — for example, one primary or JHS section. Add more students later as you increase your purchased allowance.")}</p></div>
-              <div className="ps-phased-examples"><span>{t("Example: a school with 300 students")}</span><div role="group" aria-label={t("Try a student allowance")}>{tr([60,100,300].map(count=><button key={count} type="button" onClick={()=>{setInitialStudentCount(count);setPricingCountRevision(revision=>revision+1);}}>{tr(count)}{t(" places")}</button>))}</div><small>{t("Try a starting size to update the quotations below.")}</small></div>
+              <div className="ps-phased-examples"><span>{t("Example: a school with 300 students")}</span><div role="group" aria-label={t("Try a student allowance")}>{tr([60,100,300].map(count=><button key={count} type="button" aria-pressed={phasedStudentCount===count} onClick={()=>setPhasedStudentCount(count)}>{number(count)}{t(" places")}</button>))}</div><PhasedAdoptionQuotes count={phasedStudentCount} apiBase={API_BASE_URL} catalogue={publicCatalogue} legacy={phasedLegacyQuotes} legacyLoading={plansLoading} legacyError={!!plansError} country={country}/></div>
             </div>
           </div>
           {tr(country!==DEFAULT_COUNTRY&&<p className="ps-price-note">{t("Prices in ")}{tr(WEST_AFRICA[country].currency)}{t(" are indicative conversions. Checkout uses the published billed currency. ")}<RatesCredit/></p>)}
-          <CloudPricingCards apiBase={API_BASE_URL} initialStudents={initialStudentCount} countRevision={pricingCountRevision} country={country}/>
+          <CloudPricingCards apiBase={API_BASE_URL} initialStudents={initialStudentCount} country={country} catalogue={publicCatalogue}/>
           {tr(plansLoading&&<p role="status" className="ps-price-note">{t("Loading published packages…")}</p>)}
           {tr(plansError&&<div role="alert" className="ps-plan-panel"><p>{t("Published packages could not be loaded. Refresh this page to retry.")}</p></div>)}
-          {tr(hasLegacyPlans&&<div className="ps-pricing-grid" id="published-packages" aria-label={t("Published Cloud packages")}>{tr(plans.map(plan=><LegacyPlanCard key={plan.id} plan={plan} initialStudents={initialStudentCount} countRevision={pricingCountRevision} country={country} onSelect={openPublicSignup}/>))}</div>)}
+          {tr(hasLegacyPlans&&<div className="ps-pricing-grid" id="published-packages" aria-label={t("Published Cloud packages")}>{tr(plans.map(plan=><LegacyPlanCard key={plan.id} plan={plan} initialStudents={initialStudentCount} country={country} onSelect={openPublicSignup}/>))}</div>)}
           {tr(!plansLoading&&!plansError&&!hasPublishedConfigurations&&!hasLegacyPlans&&<p className="ps-price-note">{t("No additional Cloud packages are currently published.")}</p>)}
           <p className="ps-price-note ps-pricing-disclaimer">{t("Prices use published package terms and are confirmed at checkout. Paid student places activate after verified payment. ")}<a href="#confidence">{t("Questions about pricing, setup or support?")}</a></p>
         </div>

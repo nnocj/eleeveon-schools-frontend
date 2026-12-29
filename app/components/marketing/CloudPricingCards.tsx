@@ -57,6 +57,75 @@ async function json<T>(res:Response):Promise<T>{
  return data as T;
 }
 
+/** Both the full pricing cards and the phased-adoption calculator use the
+ * same published catalogue and the same server quotation validation. */
+async function requestPublishedQuote(apiBase:string,plan:CatalogueEntry,request:QuoteRequest,signal:AbortSignal):Promise<Quote>{
+ const quote=await json<Quote>(await fetch(`${apiBase}/billing/commercial/quote`,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",signal,body:JSON.stringify(request)}));
+ if(!quoteMatches(quote,request)||!acquisitionDetailsMatch(plan,request,quote)||!publishedFeaturesMatch(plan.featureFlags,quote.featureFlags)||!Number.isFinite(quote.amount)||quote.amount<0||typeof quote.currency!=="string")throw Error("Quotation does not match the published offer.");
+ return quote;
+}
+
+export function usePublicCloudCatalogue(apiBase:string){
+ const [plans,setPlans]=useState<CatalogueEntry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[reload,setReload]=useState(0);
+ useEffect(()=>{
+  const abort=new AbortController();setLoading(true);setError(false);setPlans([]);
+  fetch(`${apiBase}/billing/commercial/catalogue`,{cache:"no-store",credentials:"omit",signal:abort.signal}).then(r=>json<{plans:CatalogueEntry[]}>(r)).then(data=>{
+   if(abort.signal.aborted)return;
+   if(!Array.isArray(data.plans))throw Error("Invalid catalogue.");
+   setPlans(publicCloudCatalogue(data.plans));
+  }).catch(()=>{if(!abort.signal.aborted)setError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+  return()=>abort.abort();
+ },[apiBase,reload]);
+ return {plans,loading,error,retry:()=>setReload(n=>n+1)};
+}
+export type PublicCloudCatalogue=ReturnType<typeof usePublicCloudCatalogue>;
+export type PhasedLegacyQuote={id:string;name:string;period:string;currency:string;amount:number;original:string};
+
+function PhasedQuoteRow({name,period,children}:{name:string;period:string;children:React.ReactNode}){
+ const {t}=usePublicLanguage();
+ return <div className="ps-phased-quote-row"><div className="ps-phased-quote-description"><span>{t(name)}</span><small>{t(period)}</small></div><div className="ps-phased-quote-amount">{children}</div></div>;
+}
+function PhasedConfiguredQuote({apiBase,plan,option,count,country}:{apiBase:string;plan:CatalogueEntry;option:Option;count:number;country:RegionCountry}){
+ const {t}=usePublicLanguage();
+ const key=JSON.stringify({planId:plan.planId,version:plan.version,acquisition:"subscription",period:option.period,...(option.durationDays===undefined?{}:{durationDays:option.durationDays}),students:count});
+ const [result,setResult]=useState<QuoteState|null>(null),[retry,setRetry]=useState(0);
+ useEffect(()=>{
+  const controller=new AbortController();
+  const timer=window.setTimeout(async()=>{
+   try{
+    const quote=await requestPublishedQuote(apiBase,plan,JSON.parse(key) as QuoteRequest,controller.signal);
+    if(!controller.signal.aborted)setResult({key,quote});
+   }catch(e){if(!controller.signal.aborted)setResult({key,error:e instanceof Error?e.message:"Quotation unavailable."});}
+  },250);
+  return()=>{controller.abort();window.clearTimeout(timer);};
+ },[apiBase,plan,key,retry]);
+ const shown=result?.key===key?result:null,quote=shown?.quote;
+ const period=quote?pricePeriod(quote):option.period==="termly"?"per term (4 months)":option.period==="monthly"?"per month":option.period==="yearly"?"per year":`for ${option.durationDays} days`;
+ return <PhasedQuoteRow name={publicDisplayName(plan.name)} period={period}>
+  {quote?<RegionalPrice amount={quote.amount} currency={quote.currency} country={country} original={formatPrice(quote.amount,quote.currency)}/>:shown?.error?<><strong>{t("Unavailable")}</strong><button type="button" className="ps-price-text-button" onClick={()=>{setResult(null);setRetry(n=>n+1);}}>{t("Retry quotation")}</button></>:<span>{t("Calculating…")}</span>}
+ </PhasedQuoteRow>;
+}
+/** Independent example, never updates the student count or billing period
+ * selected in any of the interactive purchase cards. */
+export function PhasedAdoptionQuotes({count,apiBase,catalogue,legacy,legacyLoading,legacyError,country}:{count:number|null;apiBase:string;catalogue:PublicCloudCatalogue;legacy:PhasedLegacyQuote[];legacyLoading:boolean;legacyError:boolean;country:RegionCountry}){
+ const {t}=usePublicLanguage();
+ const eligible=useMemo(()=>count===null?[]:catalogue.plans.flatMap(plan=>{
+  // Prefer a termly subscription, but only if this exact capacity is offered.
+  const options=plan.options.filter(o=>o.acquisition==="subscription"&&o.capacity.kind==="limited"&&count>=o.capacity.min&&count<=o.capacity.max);
+  const option=options.find(o=>o.period==="termly")??options.find(o=>o.period==="monthly")??options.find(o=>o.period==="yearly")??options.find(o=>o.period==="custom");
+  return option?[{plan,option}]:[];
+ }),[catalogue.plans,count]);
+ if(count===null)return <small>{t("Choose a starting size to see its price here.")}</small>;
+ const loading=catalogue.loading||legacyLoading,error=catalogue.error||legacyError;
+ return <div className="ps-phased-quotes" aria-live="polite">
+  {legacy.map(row=><PhasedQuoteRow key={row.id} name={row.name} period={row.period}><RegionalPrice amount={row.amount} currency={row.currency} country={country} original={row.original}/></PhasedQuoteRow>)}
+  {eligible.map(({plan,option})=><PhasedConfiguredQuote key={`${plan.planId}:${plan.version}:${count}`} apiBase={apiBase} plan={plan} option={option} count={count} country={country}/>)}
+  {loading&&<small>{t("Loading published packages…")}</small>}
+  {error&&<small>{t("Some published prices could not be loaded.")}</small>}
+  {!loading&&!error&&!legacy.length&&!eligible.length&&<small>{t("No published price for this student count.")}</small>}
+ </div>;
+}
+
 function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,saved,onSave,country}:{country:RegionCountry;plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;countRevision:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void}){
  const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
 
@@ -92,8 +161,7 @@ function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,
   const r=JSON.parse(key) as QuoteRequest;
   const timer=window.setTimeout(async()=>{
    try{
-    const q=await json<Quote>(await fetch(`${apiBase}/billing/commercial/quote`,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",signal:controller.signal,body:JSON.stringify(r)}));
-    if(!quoteMatches(q,r)||!acquisitionDetailsMatch(plan,r,q)||!publishedFeaturesMatch(plan.featureFlags,q.featureFlags)||!Number.isFinite(q.amount)||q.amount<0||typeof q.currency!=="string")throw Error("Quotation does not match the published offer.");
+    const q=await requestPublishedQuote(apiBase,plan,r,controller.signal);
     if(!controller.signal.aborted)setResult({key,quote:q});
    }catch(e){if(!controller.signal.aborted)setResult({key,error:e instanceof Error?e.message:"Quotation unavailable."});}
   },550);
@@ -130,21 +198,13 @@ function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,
  </article>;
 }
 
-export default function CloudPricingCards({apiBase,initialStudents,countRevision=0,country=DEFAULT_COUNTRY}:{apiBase:string;initialStudents:number;countRevision?:number;country?:RegionCountry}){
+export default function CloudPricingCards({apiBase,initialStudents,countRevision=0,country=DEFAULT_COUNTRY,catalogue}:{apiBase:string;initialStudents:number;countRevision?:number;country?:RegionCountry;catalogue:PublicCloudCatalogue}){
  const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
-
- const [plans,setPlans]=useState<CatalogueEntry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false),[reload,setReload]=useState(0),[saved,setSaved]=useState<SavedQuote[]>([]);
- useEffect(()=>{
-  const abort=new AbortController();setLoading(true);setError(false);setPlans([]);setSaved([]);
-  fetch(`${apiBase}/billing/commercial/catalogue`,{cache:"no-store",credentials:"omit",signal:abort.signal}).then(r=>json<{plans:CatalogueEntry[]}>(r)).then(data=>{
-   if(abort.signal.aborted)return;
-   if(!Array.isArray(data.plans))throw Error("Invalid catalogue.");
-   setPlans(publicCloudCatalogue(data.plans));
-  }).catch(()=>{if(!abort.signal.aborted)setError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
-  return()=>abort.abort();
- },[apiBase,reload]);
+ const {plans,loading,error,retry}=catalogue;
+ const [saved,setSaved]=useState<SavedQuote[]>([]);
+ useEffect(()=>{if(loading)setSaved([]);},[loading]);
  if(loading)return <p className="ps-price-note" role="status">{t("Loading Cloud plans…")}</p>;
- if(error)return <div className="ps-plan-panel" role="alert"><p>{t("Cloud configurations could not be loaded.")}</p><button type="button" className="ps-price-text-button" onClick={()=>setReload(n=>n+1)}>{t("Retry")}</button></div>;
+ if(error)return <div className="ps-plan-panel" role="alert"><p>{t("Cloud configurations could not be loaded.")}</p><button type="button" className="ps-price-text-button" onClick={retry}>{t("Retry")}</button></div>;
  if(!plans.length)return null;
  const entries=plans.flatMap(plan=>Array.from(new Set(plan.options.map(o=>o.acquisition))).map(acquisition=>({plan,acquisition}))).sort((a,b)=>Number(a.acquisition==="trial")-Number(b.acquisition==="trial"));
  return <>

@@ -2,10 +2,11 @@
 import { renewAccessToken } from "../auth/renewAccessToken";
 import { getSessionGeneration, isSessionGenerationCurrent } from "../auth/sessionGeneration";
 /** Authenticated Eleeveon support API. Never copy encrypted support content into school SyncRecord. */
-import { getApiBaseUrl, getAuthToken } from "../sync/syncConfig";
+import { getApiBaseUrl, getAuthToken, getAccountId } from "../sync/syncConfig";
+import { getStoredActiveMembership } from "../auth/activeMembership";
 import type { PublicSupportDevice } from "./supportCrypto";
 import { IS_INDEPENDENT_RUNTIME } from "../independent/runtimeMode";
-import { readOnlineServicesToken } from "../independent/onlineServicesSession";
+import { readOnlineServicesToken, onlineServicesAccount } from "../independent/onlineServicesSession";
 
 export type SupportAttachment = { name: string; mimeType: string; sizeBytes: number; kind: "image"|"video"|"audio"|"document"; url: string|null; encrypted?: boolean };
 export type SupportMessage = { id:string; feedbackId:string; authorType:string; authorUserId?:string|null; body:string; attachments?:SupportAttachment[]; internal:boolean; createdAt:string; deletedForEveryone?:boolean };
@@ -39,14 +40,43 @@ export type TutorialTrack={resourceId:string;label:string;language:string};
 export type TutorialEdition={device:TutorialDevice;videoId:string;narrations:TutorialTrack[];captions:TutorialTrack[];defaultNarrationId:string};
 export type TutorialMedia={version:1;editions:TutorialEdition[]};
 export type HelpTutorial={id:string;title:string;category:string;instructions:string;video:string;roles:string[];published:boolean;resources?:HelpResource[];media?:TutorialMedia|Record<string,never>};
+// Tutorials are deliberately scoped independently of school sync and subscription.
+export function tutorialWorkspaceKey():string{
+ const generation=getSessionGeneration();
+ if(!isSessionGenerationCurrent(generation))return "";
+ if(IS_INDEPENDENT_RUNTIME){
+  const account=onlineServicesAccount();
+  return account&&readOnlineServicesToken()?JSON.stringify(["online",account,generation]):"";
+ }
+ const m=getStoredActiveMembership(),account=getAccountId();
+ return account&&m?.id&&m.role&&(!m.accountId||m.accountId===account)?JSON.stringify([account,m.id,m.role,generation]):"";
+}
+async function tutorialRequest<T>(path:string,init:RequestInit={}):Promise<T>{
+ const scope=tutorialWorkspaceKey();
+ if(!scope)throw Error(IS_INDEPENDENT_RUNTIME?"Connect to Eleeveon online services to use Help & Support.":"Choose a workspace before opening Help & Support.");
+ // The server uses this ID only to look up a current membership of req.user.
+ // Never send or trust a role claim, and never send local Independent staff IDs.
+ const membershipId=IS_INDEPENDENT_RUNTIME?undefined:getStoredActiveMembership()?.id;
+ const url=membershipId?path+(path.includes("?")?"&":"?")+"membershipId="+enc(membershipId):path;
+ const result=await request<T>(url,init);
+ if(scope!==tutorialWorkspaceKey()||init.signal?.aborted)throw Error("Tutorial workspace changed.");
+ return result;
+}
+type TutorialCatalogue={tutorials:HelpTutorial[];maxBytes?:number;workspaceMembershipId?:string;workspaceRole?:string};
 export const supportApi={
- tutorials:(admin=false)=>request<{tutorials:HelpTutorial[];maxBytes?:number}>(`/support/tutorials${admin?"?admin=true":""}`),
- deleteTutorial:(id:string)=>request<{ok:boolean;pendingCleanup?:boolean}>(`/support/tutorials/${enc(id)}`,{method:"DELETE"}),
- saveTutorial:(data:HelpTutorial)=>request<{id:string}>("/support/tutorials",{method:"POST",body:JSON.stringify(data)}),
- reserveTutorialResource:(id:string,file:{name:string;mimeType:string;sizeBytes:number},signal?:AbortSignal)=>request<{resource:HelpResource;signedUrl:string}>(`/support/tutorials/${enc(id)}/resources`,{method:"POST",body:JSON.stringify(file),signal}),
- confirmTutorialResource:(id:string,rid:string,signal?:AbortSignal)=>request<{ok:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/confirm`,{method:"POST",signal}),
- tutorialResourceUrl:(id:string,rid:string,download=false)=>request<{url:string}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/url?download=${download}`),
- deleteTutorialResource:(id:string,rid:string)=>request<{removed:boolean;pendingCleanup?:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}`,{method:"DELETE"}),
+ tutorials:async(admin=false,signal?:AbortSignal)=>{
+  const membershipId=IS_INDEPENDENT_RUNTIME?undefined:getStoredActiveMembership()?.id;
+  const result=await tutorialRequest<TutorialCatalogue>(`/support/tutorials${admin?"?admin=true":""}`,{signal});
+  if(membershipId&&result.workspaceMembershipId!==membershipId)throw Error("Help & Support needs the matching server update. Refresh after the backend has been deployed.");
+  return result;
+ },
+ deleteTutorial:(id:string,signal?:AbortSignal)=>tutorialRequest<{ok:boolean;pendingCleanup?:boolean}>(`/support/tutorials/${enc(id)}`,{method:"DELETE",signal}),
+ saveTutorial:(data:HelpTutorial,signal?:AbortSignal)=>tutorialRequest<{id:string}>("/support/tutorials",{method:"POST",body:JSON.stringify(data),signal}),
+ reserveTutorialResource:(id:string,file:{name:string;mimeType:string;sizeBytes:number},signal?:AbortSignal)=>tutorialRequest<{resource:HelpResource;signedUrl:string}>(`/support/tutorials/${enc(id)}/resources`,{method:"POST",body:JSON.stringify(file),signal}),
+ confirmTutorialResource:(id:string,rid:string,signal?:AbortSignal)=>tutorialRequest<{ok:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/confirm`,{method:"POST",signal}),
+ tutorialResourceUrl:(id:string,rid:string,download=false,admin=false,signal?:AbortSignal)=>tutorialRequest<{url:string}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}/url?download=${download}${admin?"&admin=true":""}`,{signal}),
+ deleteTutorialResource:(id:string,rid:string,signal?:AbortSignal)=>tutorialRequest<{removed:boolean;pendingCleanup?:boolean}>(`/support/tutorials/${enc(id)}/resources/${enc(rid)}`,{method:"DELETE",signal}),
+
 
  beginDirectUpload:(id:string,messageId:string,sizeBytes:number)=>request<{uploadId:string;signedUrl:string;maxBytes:number}>(`/support/conversations/${enc(id)}/direct-uploads`,{method:"POST",body:JSON.stringify({messageId,sizeBytes})}),
  directory:(accountId?:string)=>request<SupportDirectory>(`/support/directory${accountId?`?accountId=${enc(accountId)}`:""}`),

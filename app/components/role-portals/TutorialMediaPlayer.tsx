@@ -73,7 +73,7 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,floati
    if(!allowed()||signal.aborted)throw Error("Selection changed.");
    url=URL.createObjectURL(asCaption?new Blob([blob],{type:"text/vtt"}):blob);
   }else{
-   const result=await supportApi.tutorialResourceUrl(item.id,id);
+   const result=await supportApi.tutorialResourceUrl(item.id,id,false,manage,signal);
    if(!allowed()||signal.aborted)throw Error("Selection changed.");
    url=result.url;
    if(asCaption){
@@ -164,7 +164,7 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,floati
   setError("");
   try{
    const resource=readyResource(edition.videoId);
-   const url=offline?videoUrl:(await supportApi.tutorialResourceUrl(item.id,resource.id,true)).url;
+   const url=offline?videoUrl:(await supportApi.tutorialResourceUrl(item.id,resource.id,true,manage)).url;
    if(!url||!allowed())return;
    const link=document.createElement("a");link.href=url;link.download=resource.name;link.rel="noopener noreferrer";link.target="_blank";document.body.appendChild(link);link.click();link.remove();
   }catch(e){if(allowed())setError(e instanceof Error?e.message:String(e));}
@@ -180,7 +180,7 @@ function MediaPlayer({item,offline,savedIds,getScope,onSaved,manage=false,floati
    for(let i=0;i<ids.length;i++){
     if(!valid())return;
     const r=readyResource(ids[i]);setSavedProgress(`Saving ${i+1} / ${ids.length} · ${r.name}`);
-    const {url}=await supportApi.tutorialResourceUrl(item.id,r.id);if(!valid())return;
+    const {url}=await supportApi.tutorialResourceUrl(item.id,r.id,false,manage,controller.signal);if(!valid())return;
     let blob=await getOfflineResource(scope.current,item.id,r.id);
     if(!blob||blob.size!==r.sizeBytes){const result=await fetch(url,{signal:controller.signal,cache:"no-store",credentials:"omit"});if(!result.ok)throw Error("Unable to save "+r.name);blob=await result.blob();}
     if(!valid())return;

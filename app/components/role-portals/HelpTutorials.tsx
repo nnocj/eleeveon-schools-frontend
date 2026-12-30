@@ -1,6 +1,6 @@
 "use client";
 import React,{useEffect,useState,useRef} from 'react';
-import {supportApi,type HelpTutorial,type HelpResource} from '../../lib/support/supportApi';
+import {supportApi,tutorialWorkspaceKey,type HelpTutorial,type HelpResource} from '../../lib/support/supportApi';
 import {getSessionGeneration,isSessionGenerationCurrent,subscribeToSessionGeneration} from '../../lib/auth/sessionGeneration';
 import {getStoredActiveMembership} from '../../lib/auth/activeMembership';
 import {getAccountId} from '../../lib/sync/syncConfig';
@@ -13,7 +13,9 @@ import TutorialWorkspace from "./TutorialWorkspace";
 import {tutorialWorkspaceStyle} from "./tutorial-workspace-style";
 import {playableEditions,mediaIds,tutorialCover} from '../../lib/support/tutorial-media';
 import {IS_INDEPENDENT_RUNTIME} from '../../lib/independent/runtimeMode';
-const roles=['developer','platform_team','marketing_manager','marketing_staff','customer_service','owner','super_admin','branch_admin','admin','teacher','student','accountant','parent'];
+import {subscribeOnlineServicesSession} from "../../lib/independent/onlineServicesSession";
+import {TUTORIAL_AUDIENCES,normalizeTutorialAudiences,tutorialVisibleTo} from "../../lib/support/tutorial-audience";
+import {useActiveMembership} from "../../context/active-membership-context";
 const blank=():HelpTutorial=>({id:'',title:'',category:'',instructions:'',video:'',roles:[],published:false});
 // Render a deliberately limited Markdown subset without injecting HTML.
 function safeUrl(value:string){try{const u=new URL(value);return u.protocol==='https:'?u.href:null;}catch{return null;}}
@@ -56,52 +58,95 @@ function download(url:string,name:string){
  const a=document.createElement("a");a.href=url;a.download=name;a.rel="noopener noreferrer";a.target="_blank";document.body.appendChild(a);a.click();a.remove();
 }
 export default function HelpTutorials({manage=false}:{manage?:boolean}){
+ const {activeMembership}=useActiveMembership();
  const [rows,setRows]=useState<HelpTutorial[]>([]),[draft,setDraft]=useState(blank),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
  const [query,setQuery]=useState(""),[category,setCategory]=useState(""),[selected,setSelected]=useState(""),[editing,setEditing]=useState(false),[preview,setPreview]=useState(false);
  const [offline,setOffline]=useState(false),[offlineOnly,setOfflineOnly]=useState(false),[savedIds,setSavedIds]=useState<string[]>([]),[savedTutorials,setSavedTutorials]=useState<string[]>([]);
  const [uploadStage,setUploadStage]=useState("");
  const [playing,setPlaying]=useState<{id:string;url:string;mime:string;name:string}|null>(null),[maxBytes,setMaxBytes]=useState(50*1048576),[progress,setProgress]=useState<number|null>(null),[uploadFile,setUploadFile]=useState("");
  const libraryRef=useRef<HTMLElement>(null);
- const operation=useRef<AbortController|null>(null),revision=useRef(0),urlRef=useRef("");
- const activeScope=useRef(offlineScope());
+ const operation=useRef<AbortController|null>(null),catalogueRequest=useRef<AbortController|null>(null),revision=useRef(0),urlRef=useRef("");
+ const activeScope=useRef(tutorialWorkspaceKey());
+ const downloadedMode=useRef(offlineOnly);downloadedMode.current=offlineOnly;
  const activeGeneration=useRef(getSessionGeneration());
  const closePlayer=()=>{if(urlRef.current.startsWith("blob:"))URL.revokeObjectURL(urlRef.current);urlRef.current="";setPlaying(null);};
- const current=(rev:number,scope:string,generation:number)=>rev===revision.current&&scope===offlineScope()&&isSessionGenerationCurrent(generation);
- const refreshSaved=async(scope:string)=>{if(!scope)return;const saved=await offlineTutorials(scope);if(scope===offlineScope()){setSavedIds(saved.savedIds);setSavedTutorials(saved.tutorials.map(t=>t.id));}return saved;};
+ const current=(rev:number,scope:string,generation:number)=>rev===revision.current&&scope===tutorialWorkspaceKey()&&isSessionGenerationCurrent(generation);
+ const refreshSaved=async(scope:string)=>{
+  if(!scope)return;
+  const saved=await offlineTutorials(scope);
+  // Old versions could have cached a catalogue under the wrong role. Never
+  // display a stale or misassigned offline tutorial just because it was saved.
+  const role=getStoredActiveMembership()?.role;
+  const tutorials=saved.tutorials.filter(t=>t.published&&tutorialVisibleTo(t.roles,role));
+  const ids=new Set(tutorials.flatMap(t=>(t.resources||[]).map(r=>r.id)));
+  const result={tutorials,savedIds:saved.savedIds.filter(id=>ids.has(id))};
+  if(scope===offlineScope()){setSavedIds(result.savedIds);setSavedTutorials(tutorials.map(t=>t.id));}
+  return result;
+ };
  const load=async(forceOffline=false)=>{
-  const rev=++revision.current,scope=offlineScope(),generation=getSessionGeneration();setLoading(true);setError("");setOffline(false);
-  const valid=()=>current(rev,scope,generation);
+  catalogueRequest.current?.abort();const controller=new AbortController();catalogueRequest.current=controller;
+  const rev=++revision.current,scope=tutorialWorkspaceKey(),cacheScope=offlineScope(),generation=getSessionGeneration();setLoading(true);setError("");setOffline(false);
+  const valid=()=>!controller.signal.aborted&&current(rev,scope,generation);
   try{
-   if(!manage&&(!navigator.onLine||forceOffline)){if(!scope)throw Error("Connect to Eleeveon online services to view tutorials.");const saved=await refreshSaved(scope);if(valid()){setRows(saved?.tutorials||[]);setOffline(true);}return;}
-   const result=await supportApi.tutorials(manage);if(!valid())return;
-   setRows(result.tutorials);if(result.maxBytes)setMaxBytes(result.maxBytes);
-   // Reconcile only with a fresh authorized catalogue; no resources auto-download.
-   if(!manage&&scope){try{await reconcileOfflineTutorials(scope,result.tutorials);await refreshSaved(scope);}catch{/* allow online use if device storage is unavailable */}}
-   if(manage)setDraft(d=>{const next=result.tutorials.find(t=>t.id===d.id);return next?{...d,resources:next.resources}:d;});
-  }catch(e){if(valid()){setRows([]);setError(e instanceof Error?e.message:String(e));}}
-  finally{if(valid())setLoading(false);}
+   if(!scope)throw Error("Choose a workspace or connect to Eleeveon online services.");
+   if(!manage&&!navigator.onLine){
+    if(!cacheScope)throw Error("Connect to Eleeveon online services to view tutorials.");
+    const saved=await refreshSaved(cacheScope);if(valid()){setRows(saved?.tutorials||[]);setOffline(true);}return;
+   }
+   const result=await supportApi.tutorials(manage,controller.signal);if(!valid())return;
+   const role=getStoredActiveMembership()?.role;
+   // Server matching is authoritative. Also filter the local role as a
+   // defense against stale catalogues. Independent uses the online identity.
+   const authorized=manage||IS_INDEPENDENT_RUNTIME?result.tutorials:result.tutorials.filter(t=>t.published&&tutorialVisibleTo(t.roles,role));
+   if(result.maxBytes)setMaxBytes(result.maxBytes);
+   if(!manage&&cacheScope){
+    try{await reconcileOfflineTutorials(cacheScope,authorized);if(!valid())return;const saved=await refreshSaved(cacheScope);if(!valid())return;
+     if(forceOffline){setRows(saved?.tutorials||[]);setOffline(true);return;}
+    }catch{/* allow online use if device storage is unavailable */}
+   }
+   if(!valid())return;setRows(authorized);
+   if(manage)setDraft(d=>{const next=authorized.find(t=>t.id===d.id);return next?{...d,resources:next.resources}:d;});
+  }catch(e){
+   // A device can report "online" even on an unreachable network. Preserve
+   // explicitly downloaded content on a network failure, not a server denial.
+   if(valid()&&!manage&&forceOffline&&cacheScope&&e instanceof TypeError){
+    try{const saved=await refreshSaved(cacheScope);if(valid()){setRows(saved?.tutorials||[]);setOffline(true);return;}}catch{/* show original network error */}
+   }
+   if(valid()){setRows([]);setError(e instanceof Error?e.message:String(e));}
+  }
+  finally{if(catalogueRequest.current===controller)catalogueRequest.current=null;if(valid())setLoading(false);}
  };
  useEffect(()=>{
-  void load();
-  activeScope.current=offlineScope();activeGeneration.current=getSessionGeneration();
+  const initialScope=tutorialWorkspaceKey();
+  if(initialScope!==activeScope.current){
+   closePlayer();setRows([]);setSelected("");setDraft(blank());setEditing(false);setPreview(false);setSavedIds([]);setSavedTutorials([]);setCategory("");setQuery("");setOfflineOnly(false);downloadedMode.current=false;setBusy(false);setProgress(null);setNotice("");
+  }
+  activeScope.current=initialScope;activeGeneration.current=getSessionGeneration();
+  void load(downloadedMode.current);
   const invalidate=()=>{
-   const nextScope=offlineScope(),nextGeneration=getSessionGeneration();
-   // Cross-tab rewrites of the same membership are not a new session.
+   const nextScope=tutorialWorkspaceKey(),nextGeneration=getSessionGeneration();
    if(nextScope===activeScope.current&&nextGeneration===activeGeneration.current&&isSessionGenerationCurrent(nextGeneration))return;
    activeScope.current=nextScope;activeGeneration.current=nextGeneration;
-   revision.current++;operation.current?.abort();closePlayer();setRows([]);setDraft(blank());setSelected("");setEditing(false);setSavedIds([]);setSavedTutorials([]);setLoading(false);setBusy(false);setOffline(false);};
-  const unsub=subscribeToSessionGeneration(invalidate);
-  const storage=(e:StorageEvent)=>{if(!e.key||["activeMembership","eleeveon_session_generation","eleeveon_logout_in_progress"].includes(e.key))invalidate();};window.addEventListener("storage",storage);
-  return()=>{revision.current++;operation.current?.abort();if(urlRef.current.startsWith("blob:"))URL.revokeObjectURL(urlRef.current);unsub();window.removeEventListener("storage",storage);};
- },[manage]);
+   revision.current++;catalogueRequest.current?.abort();operation.current?.abort();operation.current=null;closePlayer();
+   setRows([]);setDraft(blank());setSelected("");setEditing(false);setPreview(false);setSavedIds([]);setSavedTutorials([]);
+   setQuery("");setCategory("");setOfflineOnly(false);downloadedMode.current=false;setLoading(false);setBusy(false);setOffline(false);
+   setError("");setNotice("");setProgress(null);setUploadFile("");setUploadStage("");
+   if(nextScope)void load();
+  };
+  const unsub=subscribeToSessionGeneration(invalidate),unsubOnline=subscribeOnlineServicesSession(invalidate);
+  const storage=(e:StorageEvent)=>{if(!e.key||["activeMembership","activeMembershipId","activeRole","eleeveon_account_id","eleeveon_session_generation","eleeveon_logout_in_progress"].includes(e.key))invalidate();};
+  const reconnect=()=>{if(!operation.current&&tutorialWorkspaceKey())void load(downloadedMode.current);};
+  window.addEventListener("storage",storage);window.addEventListener("active-membership-changed",invalidate);window.addEventListener("online",reconnect);
+  return()=>{revision.current++;catalogueRequest.current?.abort();operation.current?.abort();operation.current=null;if(urlRef.current.startsWith("blob:"))URL.revokeObjectURL(urlRef.current);unsub();unsubOnline();window.removeEventListener("storage",storage);window.removeEventListener("active-membership-changed",invalidate);window.removeEventListener("online",reconnect);};
+ },[manage,activeMembership?.id,activeMembership?.role,activeMembership?.accountId]);
  const run=async(action:(signal:AbortSignal,valid:()=>boolean)=>Promise<void>)=>{
-  if(operation.current)return;const controller=new AbortController();operation.current=controller;const scope=offlineScope(),generation=getSessionGeneration();
-  const valid=()=>!controller.signal.aborted&&scope===offlineScope()&&isSessionGenerationCurrent(generation);
+  if(operation.current)return;const controller=new AbortController();operation.current=controller;const scope=tutorialWorkspaceKey(),generation=getSessionGeneration();
+  const valid=()=>!controller.signal.aborted&&scope===tutorialWorkspaceKey()&&isSessionGenerationCurrent(generation);
   setBusy(true);setError("");setNotice("");
-  try{await action(controller.signal,valid);}catch(e){if(valid())setError(e instanceof Error?e.message:String(e)); else if(controller.signal.aborted&&scope===offlineScope()&&isSessionGenerationCurrent(generation))setNotice("Upload cancelled. Any reserved files can be confirmed or cleaned up below.");}
+  try{await action(controller.signal,valid);}catch(e){if(valid())setError(e instanceof Error?e.message:String(e));else if(controller.signal.aborted&&scope===tutorialWorkspaceKey()&&isSessionGenerationCurrent(generation))setNotice("Upload cancelled. Any reserved files can be confirmed or cleaned up below.");}
   finally{if(operation.current===controller){operation.current=null;setBusy(false);setProgress(null);setUploadFile("");setUploadStage("");}}
  };
- const save=()=>run(async(_signal,valid)=>{const result=await supportApi.saveTutorial(draft);if(!valid())return;setDraft(d=>({...d,id:result.id}));setNotice(draft.published?"Tutorial published.":"Draft saved.");await load();});
+ const save=()=>run(async(_signal,valid)=>{const result=await supportApi.saveTutorial(draft,_signal);if(!valid())return;setDraft(d=>({...d,id:result.id}));setNotice(draft.published?"Tutorial published.":"Draft saved.");await load();});
  const upload=(files:File[])=>run(async(signal,valid)=>{
   if(!draft.id)throw Error("Save the tutorial as a draft before adding files.");
   let completed=0;
@@ -127,20 +172,20 @@ export default function HelpTutorials({manage=false}:{manage?:boolean}){
   }
   setNotice(completed===1?"Resource uploaded.":`${completed} resources uploaded.`);await load();
  });
- const removeResource=(r:HelpResource)=>{if(window.confirm("Remove "+r.name+"?"))void run(async(_s,valid)=>{const result=await supportApi.deleteTutorialResource(r.tutorialId,r.id);if(!valid())return;setNotice(result.pendingCleanup?"Resource hidden. Finish storage cleanup after the upload reservation expires.":"Resource removed.");await load();});};
+ const removeResource=(r:HelpResource)=>{if(window.confirm("Remove "+r.name+"?"))void run(async(_s,valid)=>{const result=await supportApi.deleteTutorialResource(r.tutorialId,r.id,_s);if(!valid())return;setNotice(result.pendingCleanup?"Resource hidden. Finish storage cleanup after the upload reservation expires.":"Resource removed.");await load();});};
  const openResource=(t:HelpTutorial,r:HelpResource,mode:"play"|"download"|"offline")=>run(async(signal,valid)=>{
   const scope=offlineScope();let blob:Blob|undefined;try{if(scope)blob=await getOfflineResource(scope,t.id,r.id);}catch{/* online use remains available */}if(!valid())return;
-  if(mode==="offline"){if(!scope)throw Error("Offline copies require a signed-in school workspace.");if(!navigator.onLine)throw Error("Connect to authorize an offline download.");const {url}=await supportApi.tutorialResourceUrl(t.id,r.id);if(!blob){const res=await fetch(url,{signal,cache:"no-store",credentials:"omit"});if(!res.ok)throw Error("Unable to download resource.");blob=await res.blob();}
+  if(mode==="offline"){if(!scope)throw Error("Offline copies require a signed-in school workspace.");if(!navigator.onLine)throw Error("Connect to authorize an offline download.");const {url}=await supportApi.tutorialResourceUrl(t.id,r.id,false,manage,signal);if(!blob){const res=await fetch(url,{signal,cache:"no-store",credentials:"omit"});if(!res.ok)throw Error("Unable to download resource.");blob=await res.blob();}
    if(!valid())return;await saveOfflineTutorial(scope,t,r,blob);await refreshSaved(scope);if(valid())setNotice("Saved on this device.");return;}
   if(offline||!navigator.onLine){if(!blob)throw Error("Save this file offline first.");}
   // Online link authorization is checked again; saved files are only read directly offline.
-  let url:string;if(offline||!navigator.onLine){url=URL.createObjectURL(blob!);}else{const link=await supportApi.tutorialResourceUrl(t.id,r.id,mode==="download");if(!valid())return;url=link.url;}
+  let url:string;if(offline||!navigator.onLine){url=URL.createObjectURL(blob!);}else{const link=await supportApi.tutorialResourceUrl(t.id,r.id,mode==="download",manage,signal);if(!valid())return;url=link.url;}
   if(!valid()){if(url.startsWith("blob:"))URL.revokeObjectURL(url);return;}
   if(mode==="download"){download(url,r.name);if(url.startsWith("blob:"))setTimeout(()=>URL.revokeObjectURL(url),60000);return;}
   closePlayer();urlRef.current=url;setPlaying({id:r.id,url,mime:r.mimeType,name:r.name});
  });
  const textDownload=(t:HelpTutorial)=>{const url=URL.createObjectURL(new Blob([t.title+"\n\n"+t.instructions+(t.video?"\n\nVideo: "+t.video:"")],{type:"text/plain;charset=utf-8"}));download(url,t.title.replace(/[\\/:*?"<>|]/g,"_")+".txt");setTimeout(()=>URL.revokeObjectURL(url),60000);};
- const open=(t:HelpTutorial)=>{if(busy)return;closePlayer();setSelected(t.id);if(manage){setDraft({...t,resources:t.resources||[]});setEditing(true);setPreview(false);}};
+ const open=(t:HelpTutorial)=>{if(busy)return;closePlayer();setSelected(t.id);if(manage){setDraft({...t,roles:normalizeTutorialAudiences(t.roles),resources:t.resources||[]});setEditing(true);setPreview(false);}};
  const visible=rows.filter(t=>(!category||t.category===category)&&(!offlineOnly||savedTutorials.includes(t.id))&&[t.title,t.category,t.instructions].some(s=>s.toLowerCase().includes(query.toLowerCase().trim())));
  const backToTutorials=()=>{operation.current?.abort();setSelected("");closePlayer();setError("");setNotice("");};
  const active=rows.find(t=>t.id===selected);
@@ -149,7 +194,7 @@ export default function HelpTutorials({manage=false}:{manage?:boolean}){
 
  const resources=(t:HelpTutorial,admin=false,mediaFiles=false)=><div className="help-resources">{(t.resources||[]).filter(r=>admin||(r.status==="ready"&&r.id!==tutorialCover(t)?.id&&(mediaFiles===playableEditions(t).some(e=>mediaIds(e).includes(r.id))))).map(r=><div className="help-resource" key={r.id}><div className="help-file"><strong>{r.name}</strong><small>{size(r.sizeBytes)}{admin&&r.status!=="ready"?" · "+r.status:savedIds.includes(r.id)?" · Saved offline":""}</small></div><div className="help-actions">
  {r.status==="ready"&&<>{!mediaFiles&&/^(video|audio|image)\//.test(r.mimeType)&&<button type="button" disabled={busy||offline&&!savedIds.includes(r.id)} onClick={()=>void openResource(t,r,"play")}>{r.mimeType.startsWith("image")?"View":"Play"}</button>}<button type="button" disabled={busy||offline&&!savedIds.includes(r.id)} onClick={()=>void openResource(t,r,"download")}>Download</button>{!admin&&<button type="button" disabled={busy||offline||savedIds.includes(r.id)} onClick={()=>void openResource(t,r,"offline")}>{savedIds.includes(r.id)?"Saved":"Save offline"}</button>}</>}
- {admin&&r.status==="pending"&&<button type="button" disabled={busy} onClick={()=>void run(async(_s,valid)=>{await supportApi.confirmTutorialResource(t.id,r.id);if(valid())await load();})}>Confirm upload</button>}
+ {admin&&r.status==="pending"&&<button type="button" disabled={busy} onClick={()=>void run(async(_s,valid)=>{await supportApi.confirmTutorialResource(t.id,r.id,_s);if(valid())await load();})}>Confirm upload</button>}
  {admin&&<button type="button" disabled={busy} onClick={()=>removeResource(r)}>{r.status==="deleting"?"Finish cleanup":"Remove"}</button>}</div>
  {playing?.id===r.id&&<div className="help-player">{playing.mime.startsWith("video")?<video controls playsInline preload="metadata" src={playing.url}/>:playing.mime.startsWith("audio")?<audio controls preload="metadata" src={playing.url}/>:<img src={playing.url} alt={playing.name}/>}<button type="button" onClick={closePlayer}>Close</button></div>}</div>)}</div>;
  return <section ref={libraryRef} className="help-tutorials center-list" aria-label="Help and Support">
@@ -179,7 +224,7 @@ export default function HelpTutorials({manage=false}:{manage?:boolean}){
  {manage&&editing&&<article className="center-card"><div className="help-bar"><h3 style={{flex:1}}>{draft.id?"Edit tutorial":"New tutorial"}</h3><button type="button" disabled={busy} onClick={()=>{setEditing(false);closePlayer();}}>Close</button></div>
  <form onSubmit={e=>{e.preventDefault();void save();}} className="help-form"><label>Title<input required value={draft.title} onChange={e=>setDraft(d=>({...d,title:e.target.value}))}/></label><label>Category<input required value={draft.category} onChange={e=>setDraft(d=>({...d,category:e.target.value}))}/></label>
  <label className="wide">Instructions<textarea rows={7} value={draft.instructions} onChange={e=>setDraft(d=>({...d,instructions:e.target.value}))} placeholder="Write the tutorial…"/></label><label className="wide">External video link (optional)<input type="url" value={draft.video} onChange={e=>setDraft(d=>({...d,video:e.target.value}))}/></label>
- <fieldset className="wide help-roles"><legend>Available to</legend><label className="check"><input type="checkbox" checked={!draft.roles.length} onChange={()=>setDraft(d=>({...d,roles:[]}))}/>All roles</label>{roles.map(role=><label className="check" key={role}><input type="checkbox" checked={draft.roles.includes(role)} disabled={busy||(draft.roles.length===1&&draft.roles.includes(role))} onChange={e=>setDraft(d=>({...d,roles:e.target.checked?[...d.roles,role]:d.roles.filter(x=>x!==role)}))}/>{role.replaceAll("_"," ")}</label>)}</fieldset>
+ <fieldset className="wide help-roles"><legend>Available to</legend><label className="check"><input type="checkbox" checked={!draft.roles.length} onChange={()=>setDraft(d=>({...d,roles:[]}))}/>All roles</label>{TUTORIAL_AUDIENCES.map(({role,label})=><label className="check" key={role}><input type="checkbox" checked={draft.roles.includes(role)} disabled={busy||(draft.roles.length===1&&draft.roles.includes(role))} onChange={e=>setDraft(d=>({...d,roles:e.target.checked?[...d.roles,role]:d.roles.filter(x=>x!==role)}))}/>{label}</label>)}</fieldset>
  <TutorialMediaEditor item={draft} disabled={busy} onChange={media=>setDraft(d=>({...d,media}))}/>
  <label className="check"><input type="checkbox" checked={draft.published} onChange={e=>setDraft(d=>({...d,published:e.target.checked}))}/>Published</label><div className="help-actions"><button className="primary" disabled={busy} type="submit">{draft.published?"Publish / Save":"Save draft"}</button><button type="button" onClick={()=>setPreview(x=>!x)}>Preview</button></div></form>
  <div style={{marginTop:10}}><label>Tutorial thumbnail (optional)<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!draft.id} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;const ext:Record<string,string>={"image/png":"png","image/jpeg":"jpg","image/webp":"webp"};if(!ext[file.type]||file.size>2*1048576||!file.size){setError("Choose a PNG, JPEG or WebP thumbnail up to 2 MB.");return;}void upload([new File([file],"thumbnail-"+Date.now()+"."+ext[file.type],{type:file.type})]);}}/></label><small>{tutorialCover(draft)?"Current thumbnail: "+tutorialCover(draft)?.name:"Upload a real tutorial screenshot or cover, preferably 4:3. The latest ready thumbnail is shown on the card."}</small><label>Resource files · up to {size(maxBytes)} each<input type="file" multiple accept={Object.keys(MIME_BY_EXT).map(x=>"."+x).join(",")} disabled={busy||!draft.id} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value="";if(files.length)void upload(files);}}/></label>{!draft.id&&<small>Save draft to enable uploads.</small>}{progress!==null&&<><progress max={100} value={progress}/><small role="status">{uploadFile} · {uploadStage} · {progress}%</small><button type="button" onClick={()=>operation.current?.abort()}>Cancel</button></>}{resources(draft,true)}</div>
@@ -190,7 +235,7 @@ export default function HelpTutorials({manage=false}:{manage?:boolean}){
  feedback={<>{error&&<div className="help-alert" role="alert">{error}</div>}{notice&&<div className="help-alert" role="status">{notice}</div>}{offline&&<div className="help-alert">Saved offline tutorial</div>}</>}
  resources={hasAdditionalFiles?<section className="help-workspace-files"><h3>Resources</h3>{resources(active)}{playableEditions(active).length>0&&<details className="help-media-config"><summary>Video and narration files</summary>{resources(active,false,true)}</details>}</section>:null}
  actions={<div className="help-actions">{active.instructions&&<button type="button" onClick={()=>textDownload(active)}>Download instructions</button>}{!offline&&active.instructions&&<button type="button" disabled={busy} onClick={()=>void run(async(_s,valid)=>{const scope=offlineScope();if(!scope)throw Error("Sign into a school workspace first.");await saveOfflineTutorial(scope,active);await refreshSaved(scope);if(valid())setNotice("Instructions saved offline.");})}>Save instructions offline</button>}{savedTutorials.includes(active.id)&&<button type="button" disabled={busy} onClick={()=>void run(async(_s,valid)=>{const scope=offlineScope();await removeOfflineTutorial(scope,active.id);await refreshSaved(scope);if(valid()){setNotice("Offline copy removed.");if(offline){setSelected("");await load(true);}}})}>Remove offline copy</button>}</div>}/>}
- <div className="help-cards">{visible.map(t=><article key={t.id} style={{minWidth:0}}><TutorialLibraryCard item={t} offline={offline} saved={savedTutorials.includes(t.id)} manage={manage} getScope={offlineScope} disabled={busy} onOpen={()=>open(t)}/>{manage&&<div className="help-actions"><button type="button" disabled={busy} onClick={()=>open(t)}>Edit</button><button type="button" disabled={busy} onClick={()=>{if(window.confirm("Delete "+t.title+"?"))void run(async(_s,valid)=>{const result=await supportApi.deleteTutorial(t.id);if(valid()){setNotice(result.pendingCleanup?"Tutorial unpublished. Finish cleanup after the upload reservation expires.":"Tutorial deleted.");if(draft.id===t.id){setEditing(false);setDraft(blank());}await load();}});}}>Delete</button></div>}</article>)}</div>
+ <div className="help-cards">{visible.map(t=><article key={t.id} style={{minWidth:0}}><TutorialLibraryCard item={t} offline={offline} saved={savedTutorials.includes(t.id)} manage={manage} getScope={offlineScope} disabled={busy} onOpen={()=>open(t)}/>{manage&&<div className="help-actions"><button type="button" disabled={busy} onClick={()=>open(t)}>Edit</button><button type="button" disabled={busy} onClick={()=>{if(window.confirm("Delete "+t.title+"?"))void run(async(_s,valid)=>{const result=await supportApi.deleteTutorial(t.id,_s);if(valid()){setNotice(result.pendingCleanup?"Tutorial unpublished. Finish cleanup after the upload reservation expires.":"Tutorial deleted.");if(draft.id===t.id){setEditing(false);setDraft(blank());}await load();}});}}>Delete</button></div>}</article>)}</div>
  {!loading&&!visible.length&&!active&&!error&&<div className="center-card" role="status">No {offline?"downloaded ":""}tutorials found.</div>}{loading&&<div role="status" className="help-alert">Loading tutorials…</div>}
  </section>;
 }

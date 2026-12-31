@@ -21,7 +21,7 @@ import {
 } from "./lib/auth/activeMembership";
 import type { UserMembership } from "./lib/auth/roleRedirect";
 import { calculateStudentPrice, type StudentPricing } from "./lib/commercial/studentPricing";
-import CloudPricingCards, {BranchAllowance, StudentAllowance, StudentCountField, PackageFeatures, validStudentCount, PhasedAdoptionQuotes, usePublicCloudCatalogue, type PhasedLegacyQuote} from "./components/marketing/CloudPricingCards";
+import CloudPricingCards, {BranchAllowance, StudentAllowance, StudentCountField, PackageFeatures, validStudentCount, usePublicCloudCatalogue} from "./components/marketing/CloudPricingCards";
 import PremiumSchoolsShowcase, {PremiumHero} from "./components/marketing/PremiumSchoolsShowcase";
 import CountrySelector from "./components/marketing/CountrySelector";
 import RegionalPrice,{RatesCredit} from "./components/marketing/RegionalPrice";
@@ -225,10 +225,10 @@ function LegacyPlanCard({plan,initialStudents,countRevision=0,onSelect,country}:
   return <article className="ps-plan-panel ps-price-card" aria-label={tr(title)}>
     <div className="ps-price-card-head"><h3>{tr(title)}</h3><span>{tr(trial?"Free trial":"Cloud subscription")}</span></div>
     <div className="ps-price-fields">
-      {tr(!trial&&(studentPriced?<div className="ps-price-field"><span>{t("Billing period")}</span><strong className="ps-price-unlimited">{tr(cycle==="termly"?"Termly Â· 4 months":cycle==="yearly"?"Yearly":"Monthly")}</strong></div>:<label className="ps-price-field"><span>{t("Billing period")}</span><select value={cycle} disabled={!fixedPeriods.length} onChange={e=>setCycle(e.target.value as BillingCycle)}>{tr(fixedPeriods.length?fixedPeriods.map(c=><option key={c} value={c}>{tr(c==="termly"?"Termly Â· 4 months":c==="yearly"?"Yearly":"Monthly")}</option>):<option value={cycle}>{t("No published price")}</option>)}</select></label>))}
+      {tr(!trial&&(studentPriced?<div className="ps-price-field"><span>{t("Billing period")}</span><strong className="ps-price-unlimited">{tr(cycle==="termly"?"Termly · 4 months":cycle==="yearly"?"Yearly":"Monthly")}</strong></div>:<label className="ps-price-field"><span>{t("Billing period")}</span><select value={cycle} disabled={!fixedPeriods.length} onChange={e=>setCycle(e.target.value as BillingCycle)}>{tr(fixedPeriods.length?fixedPeriods.map(c=><option key={c} value={c}>{tr(c==="termly"?"Termly · 4 months":c==="yearly"?"Yearly":"Monthly")}</option>):<option value={cycle}>{t("No published price")}</option>)}</select></label>))}
       <StudentCountField label={tr(studentPriced&&!trial?"Student places":"Planned student count")} value={count} onChange={setCount} invalid={n===null||overLimit}/>
     </div>
-    <div className="ps-price-total" aria-live="polite">{tr(n!==null&&!overLimit&&priceValid?<RegionalPrice amount={amount!} currency={plan.currency||"GHS"} country={country} original={formatMoney(amount!,plan.currency||"GHS")}/>:<strong>{tr(n===null||overLimit?"â€”":"Unavailable")}</strong>)}<span>{tr(trial?"Trial access":`per ${billingCycleLabel(cycle)}`)}</span></div>
+    <div className="ps-price-total" aria-live="polite">{tr(n!==null&&!overLimit&&priceValid?<RegionalPrice amount={amount!} currency={plan.currency||"GHS"} country={country} original={formatMoney(amount!,plan.currency||"GHS")}/>:<strong>{tr(n===null||overLimit?"—":"Unavailable")}</strong>)}<span>{tr(trial?"Trial access":`per ${billingCycleLabel(cycle)}`)}</span></div>
     {tr(overLimit?<p className="ps-price-note" role="status">{t("This package supports up to ")}{tr(plan.maxStudents?.toLocaleString())}{t(" students.")}</p>:n===null?<p className="ps-price-note" role="status">{t("Enter a valid whole student count.")}</p>:studentPriced&&!trial&&priceValid&&!payable?<p className="ps-price-note">{t("This price is not supported by the current payment system.")}</p>:null)}
     <div className="ps-price-allowances"><StudentAllowance value={studentAllowance}/><BranchAllowance maxBranches={plan.maxBranches}/></div>
     <PackageFeatures labels={planFeatureLabels(plan)}/>
@@ -292,7 +292,7 @@ export default function Home() {
   return <PublicLanguageProvider><PublicHome /></PublicLanguageProvider>;
 }
 function PublicHome() {
- const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
+ const {t,tr,locale,suggest}=usePublicLanguage();
 
   const [showcaseColor,setShowcaseColor]=useState("#245b9b");
   const [country,setCountry]=useState<RegionCountry>(DEFAULT_COUNTRY);
@@ -307,7 +307,6 @@ function PublicHome() {
   const [plansError, setPlansError] = useState("");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("termly");
   const [initialStudentCount, setInitialStudentCount] = useState(200);
-  const [phasedStudentCount,setPhasedStudentCount]=useState<number|null>(100);
   const publicCatalogue=usePublicCloudCatalogue(API_BASE_URL);
   const [studentCount, setStudentCount] = useState(200);
   const [signupPlan, setSignupPlan] = useState<Plan | null>(null);
@@ -618,15 +617,6 @@ function PublicHome() {
   };
 
   const hasLegacyPlans=plans.length>0;
-  const phasedLegacyQuotes:PhasedLegacyQuote[]=phasedStudentCount===null?[]:plans.flatMap(plan=>{
-    if(plan.licenseModel==="trial"||(plan.maxStudents!=null&&phasedStudentCount>plan.maxStudents))return [];
-    const studentPriced=!!plan.metadata?.pricing&&plan.metadata.pricing.mode!=="fixed";
-    const cycle:BillingCycle=studentPriced?(plan.metadata?.pricing?.billingPeriod??"termly"):((["termly","monthly","yearly"] as BillingCycle[]).find(c=>planPrice(plan,c)>0)??"termly");
-    const amount=publicAmount(plan,cycle,phasedStudentCount);
-    if(!Number.isFinite(amount)||amount<=0)return [];
-    const currency=plan.currency||"GHS";
-    return [{id:plan.id,name:publicDisplayName(plan.name),period:cycle==="termly"?"per term (4 months)":cycle==="monthly"?"per month":"per year",currency,amount,original:formatMoney(amount,currency)}];
-  });
   return (
     <main lang={locale} dir={locale==="ar"?"rtl":"ltr"} data-eleeveon-public-theme={themeReady ? theme : undefined} style={themeReady ? {colorScheme:theme} : undefined} className="ps-site min-h-screen selection:bg-emerald-900 selection:text-white">
       <header className="ps-header">
@@ -652,19 +642,19 @@ function PublicHome() {
         <div className="ps-wrap">
           <div className="ps-section-intro">
             <h2 className="ps-display">{t("Cloud pricing and student capacity")}</h2>
-            <p>{t("Choose the number of students you plan to manage across your campuses, and see your Cloud price.")}</p>
+            <p>{t("Choose Standard pricing for the student count you need, or reserve a Growth capacity package and see how much you save against Standard at the same allowance.")}</p>
           </div>
           <div className="ps-pricing-inclusion">
             <div><strong>{t("Four staff portals")}</strong><div className="ps-portal-tags"><span>{t("Owner")}</span><span>{t("Branch Admin")}</span><span>{t("Accountant")}</span><span>{t("Teacher")}</span></div><p>{t("Student and parent access is not part of the current public offering. Schools share reports, notices and other documents directly with families.")}</p></div>
-            <div><strong>{t("Main campus + annexes")}</strong><p>{t("Manage branches under one school account and share the packageâ€™s student allowance across them. Each branch has its own workspace and records, within the published package limits.")}</p></div>
+            <div><strong>{t("Main campus + annexes")}</strong><p>{t("Manage branches under one school account and share the package’s student allowance across them. Each branch has its own workspace and records, within the published package limits.")}</p></div>
             <div className="ps-phased-adoption">
-              <div><strong>{t("Set up the whole school, start with one section")}</strong><p>{t("Configure your full academic structure, including classes and subjects. If your budget is limited, enrol only the students you plan to manage first â€” for example, one primary or JHS section. Add more students later as you increase your purchased allowance.")}</p></div>
-              <div className="ps-phased-examples"><span>{t("Example: a school with 300 students")}</span><div role="group" aria-label={t("Try a student allowance")}>{tr([60,100,300].map(count=><button key={count} type="button" aria-pressed={phasedStudentCount===count} onClick={()=>setPhasedStudentCount(count)}>{number(count)}{t(" places")}</button>))}</div><PhasedAdoptionQuotes count={phasedStudentCount} apiBase={API_BASE_URL} catalogue={publicCatalogue} legacy={phasedLegacyQuotes} legacyLoading={plansLoading} legacyError={!!plansError} country={country}/></div>
+              <div><strong>{t("Set up the whole school, start with one section")}</strong><p>{t("Configure your full academic structure, including classes and subjects. If your budget is limited, enrol only the students you plan to manage first — for example, one primary or JHS section. Add more students later as you increase your purchased allowance.")}</p></div>
+              <div className="ps-phased-examples"><span>{t("Two ways to choose your capacity")}</span><p><strong>{t("Standard:")}</strong> {t("Calculate the price for the student places you need.")} <strong>{t("Growth:")}</strong> {t("Reserve a larger capacity range and compare its price with Standard for that same allowance.")}</p></div>
             </div>
           </div>
           {tr(country!==DEFAULT_COUNTRY&&<p className="ps-price-note">{t("Prices in ")}{tr(WEST_AFRICA[country].currency)}{t(" are indicative conversions. Checkout uses the published billed currency. ")}<RatesCredit/></p>)}
           <CloudPricingCards apiBase={API_BASE_URL} initialStudents={initialStudentCount} country={country} catalogue={publicCatalogue}/>
-          {tr(plansLoading&&<p role="status" className="ps-price-note">{t("Loading published packagesâ€¦")}</p>)}
+          {tr(plansLoading&&<p role="status" className="ps-price-note">{t("Loading published packages…")}</p>)}
           {tr(plansError&&<div role="alert" className="ps-plan-panel"><p>{t("Published packages could not be loaded. Refresh this page to retry.")}</p></div>)}
           {tr(hasLegacyPlans&&<div className="ps-pricing-grid" id="published-packages" aria-label={t("Published Cloud packages")}>{tr(plans.map(plan=><LegacyPlanCard key={plan.id} plan={plan} initialStudents={initialStudentCount} country={country} onSelect={openPublicSignup}/>))}</div>)}
           {tr(!plansLoading&&!plansError&&!hasPublishedConfigurations&&!hasLegacyPlans&&<p className="ps-price-note">{t("No additional Cloud packages are currently published.")}</p>)}
@@ -675,7 +665,7 @@ function PublicHome() {
       <footer className="ps-footer">
         <div className="ps-wrap flex flex-col gap-6 py-9 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3"><GridMark/><div><strong className="text-sm">{t("Eleeveon Schools")}</strong><p className="text-xs">{t("A product of Eleeveon Systems")}</p></div></div>
-          <nav aria-label={t("Footer navigation")} className="flex flex-wrap gap-5 text-sm"><a href="#growth">{t("For school owners")}</a><a href="#capabilities">{t("Reports")}</a><a href="#confidence">{t("Help & support")}</a><a href="mailto:schools@eleeveon.com">{t("schools@eleeveon.com")}</a><a href="#pricing">{t("Cloud pricing")}</a><Link href="/login">{t("Sign in")}</Link><a href="https://eleeveon.com/about">{t("About Eleeveon")}</a>{tr(themeReady&&<button type="button" className="ps-footer-appearance" onClick={toggleTheme}>{t("Appearance: ")}{tr(theme==="dark"?"Dark":"Light")}</button>)}<span>Â© {tr(currentYear)}{t(" Eleeveon Systems")}</span></nav>
+          <nav aria-label={t("Footer navigation")} className="flex flex-wrap gap-5 text-sm"><a href="#growth">{t("For school owners")}</a><a href="#capabilities">{t("Reports")}</a><a href="#confidence">{t("Help & support")}</a><a href="mailto:schools@eleeveon.com">{t("schools@eleeveon.com")}</a><a href="#pricing">{t("Cloud pricing")}</a><Link href="/login">{t("Sign in")}</Link><a href="https://eleeveon.com/about">{t("About Eleeveon")}</a>{tr(themeReady&&<button type="button" className="ps-footer-appearance" onClick={toggleTheme}>{t("Appearance: ")}{tr(theme==="dark"?"Dark":"Light")}</button>)}<span>© {tr(currentYear)}{t(" Eleeveon Systems")}</span></nav>
         </div>
       </footer>
 
@@ -708,7 +698,7 @@ function PublicHome() {
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-zinc-200 text-lg dark:border-white/10"
                 aria-label={t("Close account form")}
               >
-                Ã—
+                ×
               </button>
             </div>
 

@@ -1059,6 +1059,13 @@ export default function DeveloperPlans({ navigate }: Props) {
       failSave("Set the one-time price for perpetual packages (0 is permitted)."); return;
     }
     if (!complete.name || !complete.code) { failSave("Plan name and code are required."); return; }
+    const duplicateCode = plans.find((plan) =>
+      plan.id !== editing.id && cleanText(plan.code).toLowerCase() === complete.code
+    );
+    if (duplicateCode) {
+      failSave(`The plan code "${complete.code}" is already used by "${duplicateCode.name || duplicateCode.code}". Choose a different code or edit that existing plan.`);
+      return;
+    }
     if (editing.pricingMode !== "fixed" && (!baseline || legacyChanged || editing.licenseModel!==baseline.licenseModel)) {
       if (editing.licenseModel !== "subscription") { failSave("Student pricing is available for subscriptions. Use fixed pricing for other licence models."); return; }
       if (editing.pricingMode==="per_student" && (!editing.perStudentRate.trim() || !Number.isFinite(Number(editing.perStudentRate)) || Number(editing.perStudentRate)<0)) {

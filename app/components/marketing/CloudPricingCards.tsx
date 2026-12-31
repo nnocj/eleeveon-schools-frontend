@@ -1,7 +1,7 @@
 "use client";
 
 import {usePublicLanguage} from "./PublicLanguage";
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useState,type ReactNode} from "react";
 import RegionalPrice from "./RegionalPrice";
 import {DEFAULT_COUNTRY,type RegionCountry} from "../../lib/region/west-africa";
 import {publicCloudCatalogue,publicDisplayName,publicFeatureKeys,publicFeatureLabel} from "../../lib/commercial/publicCloudOffers";
@@ -79,60 +79,15 @@ export function usePublicCloudCatalogue(apiBase:string){
  return {plans,loading,error,retry:()=>setReload(n=>n+1)};
 }
 export type PublicCloudCatalogue=ReturnType<typeof usePublicCloudCatalogue>;
-export type PhasedLegacyQuote={id:string;name:string;period:string;currency:string;amount:number;original:string};
-
-function PhasedQuoteRow({name,period,children}:{name:string;period:string;children:React.ReactNode}){
- const {t}=usePublicLanguage();
- return <div className="ps-phased-quote-row"><div className="ps-phased-quote-description"><span>{t(name)}</span><small>{t(period)}</small></div><div className="ps-phased-quote-amount">{children}</div></div>;
-}
-function PhasedConfiguredQuote({apiBase,plan,option,count,country}:{apiBase:string;plan:CatalogueEntry;option:Option;count:number;country:RegionCountry}){
- const {t}=usePublicLanguage();
- const key=JSON.stringify({planId:plan.planId,version:plan.version,acquisition:"subscription",period:option.period,...(option.durationDays===undefined?{}:{durationDays:option.durationDays}),students:count});
- const [result,setResult]=useState<QuoteState|null>(null),[retry,setRetry]=useState(0);
- useEffect(()=>{
-  const controller=new AbortController();
-  const timer=window.setTimeout(async()=>{
-   try{
-    const quote=await requestPublishedQuote(apiBase,plan,JSON.parse(key) as QuoteRequest,controller.signal);
-    if(!controller.signal.aborted)setResult({key,quote});
-   }catch(e){if(!controller.signal.aborted)setResult({key,error:e instanceof Error?e.message:"Quotation unavailable."});}
-  },250);
-  return()=>{controller.abort();window.clearTimeout(timer);};
- },[apiBase,plan,key,retry]);
- const shown=result?.key===key?result:null,quote=shown?.quote;
- const period=quote?pricePeriod(quote):option.period==="termly"?"per term (4 months)":option.period==="monthly"?"per month":option.period==="yearly"?"per year":`for ${option.durationDays} days`;
- return <PhasedQuoteRow name={publicDisplayName(plan.name)} period={period}>
-  {quote?<RegionalPrice amount={quote.amount} currency={quote.currency} country={country} original={formatPrice(quote.amount,quote.currency)}/>:shown?.error?<><strong>{t("Unavailable")}</strong><button type="button" className="ps-price-text-button" onClick={()=>{setResult(null);setRetry(n=>n+1);}}>{t("Retry quotation")}</button></>:<span>{t("Calculating…")}</span>}
- </PhasedQuoteRow>;
-}
-/** Independent example, never updates the student count or billing period
- * selected in any of the interactive purchase cards. */
-export function PhasedAdoptionQuotes({count,apiBase,catalogue,legacy,legacyLoading,legacyError,country}:{count:number|null;apiBase:string;catalogue:PublicCloudCatalogue;legacy:PhasedLegacyQuote[];legacyLoading:boolean;legacyError:boolean;country:RegionCountry}){
- const {t}=usePublicLanguage();
- const eligible=useMemo(()=>count===null?[]:catalogue.plans.flatMap(plan=>{
-  // Prefer a termly subscription, but only if this exact capacity is offered.
-  const options=plan.options.filter(o=>o.acquisition==="subscription"&&o.capacity.kind==="limited"&&count>=o.capacity.min&&count<=o.capacity.max);
-  const option=options.find(o=>o.period==="termly")??options.find(o=>o.period==="monthly")??options.find(o=>o.period==="yearly")??options.find(o=>o.period==="custom");
-  return option?[{plan,option}]:[];
- }),[catalogue.plans,count]);
- if(count===null)return <small>{t("Choose a starting size to see its price here.")}</small>;
- const loading=catalogue.loading||legacyLoading,error=catalogue.error||legacyError;
- return <div className="ps-phased-quotes" aria-live="polite">
-  {legacy.map(row=><PhasedQuoteRow key={row.id} name={row.name} period={row.period}><RegionalPrice amount={row.amount} currency={row.currency} country={country} original={row.original}/></PhasedQuoteRow>)}
-  {eligible.map(({plan,option})=><PhasedConfiguredQuote key={`${plan.planId}:${plan.version}:${count}`} apiBase={apiBase} plan={plan} option={option} count={count} country={country}/>)}
-  {loading&&<small>{t("Loading published packages…")}</small>}
-  {error&&<small>{t("Some published prices could not be loaded.")}</small>}
-  {!loading&&!error&&!legacy.length&&!eligible.length&&<small>{t("No published price for this student count.")}</small>}
- </div>;
-}
-
-function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,saved,onSave,country}:{country:RegionCountry;plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;countRevision:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void}){
+function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,saved,onSave,country,controlledPeriodKey,onPeriodKeyChange,extraClassName,headerLabel,description}:{country:RegionCountry;plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;countRevision:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void;controlledPeriodKey?:string;onPeriodKeyChange?:(value:string)=>void;extraClassName?:string;headerLabel?:string;description?:string;children?:ReactNode}){
  const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
 
  const trial=acquisition==="trial";
  const options=useMemo(()=>plan.options.filter(o=>o.acquisition===acquisition),[plan,acquisition]);
  const periods=useMemo(()=>Array.from(new Map(options.filter(o=>o.period!=="none").map(o=>[optionKey(o),o])).values()),[options]);
- const [periodKey,setPeriodKey]=useState(()=>optionKey(options.find(o=>o.period==="termly")??options[0]));
+ const [localPeriodKey,setLocalPeriodKey]=useState(()=>optionKey(options.find(o=>o.period==="termly")??options[0]));
+ const periodKey=controlledPeriodKey??localPeriodKey;
+ const changePeriodKey=(value:string)=>{setLocalPeriodKey(value);onPeriodKeyChange?.(value);};
  const selected=options.filter(o=>optionKey(o)===periodKey);
  const hasLimited=selected.some(o=>o.capacity.kind==="limited"),hasUnlimited=selected.some(o=>o.capacity.kind==="unlimited");
  const [mode,setMode]=useState<"limited"|"unlimited">("limited");
@@ -175,10 +130,11 @@ function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,
  const ranges=selected.flatMap(o=>o.capacity.kind==="limited"?[`${o.capacity.min.toLocaleString()}–${o.capacity.max.toLocaleString()}`]:[]);
  const quotedCount=quote?quote.students:request?.students;
  const allowance=quotedCount===null?"Unlimited students":quotedCount!==undefined?`${quotedCount.toLocaleString()} student places`:"Select valid capacity";
- return <article className="ps-plan-panel ps-price-card" aria-label={tr(title)}>
-  <div className="ps-price-card-head"><h3>{tr(title)}</h3><span>{tr(trial?"Free trial":"Cloud subscription")}</span></div>
+ return <article className={`ps-plan-panel ps-price-card${extraClassName?` ${extraClassName}`:""}`} aria-label={tr(title)}>
+  <div className="ps-price-card-head"><h3>{tr(title)}</h3><span>{tr(headerLabel??(trial?"Free trial":"Cloud subscription"))}</span></div>
+  {description&&<p className="ps-standard-price-description">{t(description)}</p>}
   <div className="ps-price-fields">
-   {tr(!trial&&<label className="ps-price-field"><span>{t("Billing period")}</span><select value={periodKey} onChange={e=>{setResult(null);setPeriodKey(e.target.value);setMode("limited");}}>{tr(periods.map(o=><option key={optionKey(o)} value={optionKey(o)}>{tr(termLabel(o))}</option>))}</select></label>)}
+   {tr(!trial&&<label className="ps-price-field"><span>{t("Billing period")}</span><select value={periodKey} onChange={e=>{setResult(null);changePeriodKey(e.target.value);setMode("limited");}}>{tr(periods.map(o=><option key={optionKey(o)} value={optionKey(o)}>{tr(termLabel(o))}</option>))}</select></label>)}
    {tr(hasLimited&&hasUnlimited&&<label className="ps-price-field"><span>{t("Capacity type")}</span><select value={mode} onChange={e=>{setResult(null);setMode(e.target.value as typeof mode);}}><option value="limited">{t("Choose student places")}</option><option value="unlimited">{t("Unlimited students")}</option></select></label>)}
    {tr(capacity==="limited"?<StudentCountField value={students} onChange={value=>{if(validStudentCount(value)!==n)setResult(null);setStudents(value);}} invalid={!matching}/>:<div className="ps-price-unlimited">{t("Unlimited student places")}</div>)}
   </div>
@@ -195,6 +151,53 @@ function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,
    {tr(trialPath?<a className="ps-primary" href={trialPath}>{t("Start free trial ")}<span aria-hidden="true">↗</span></a>:checkout?<a className="ps-primary" href={checkout}>{t("Choose plan ")}<span aria-hidden="true">↗</span></a>:<button className="ps-primary" type="button" disabled>{tr(quote?trial?"Trial registration unavailable":quote.period==="custom"?"Quotation only":"Checkout unavailable":"Choose plan")}</button>)}
    {tr(quote&&request&&<button className="ps-price-text-button" type="button" disabled={saved.length>=3||saved.some(s=>JSON.stringify(s.request)===key)} onClick={()=>onSave({name:title,quote,request})}>{t("Save to compare")}</button>)}
   </div>
+  {children}
+ </article>;
+}
+
+type LimitedCapacity=Extract<Option["capacity"],{kind:"limited"}>;
+type GrowthPackage={plan:CatalogueEntry;option:Option;capacity:LimitedCapacity};
+type GrowthQuoteState={key:string;growth?:Quote;standard?:Quote;error?:string};
+
+function GrowthPackageCard({item,standardPlan,standardOption,apiBase,country}:{item:GrowthPackage;standardPlan:CatalogueEntry;standardOption:Option;apiBase:string;country:RegionCountry}){
+ const {t,tr}=usePublicLanguage();
+ const count=item.capacity.max;
+ const growthRequest:QuoteRequest={planId:item.plan.planId,version:item.plan.version,acquisition:"subscription",period:item.option.period,...(item.option.durationDays===undefined?{}:{durationDays:item.option.durationDays}),students:count};
+ const standardRequest:QuoteRequest={planId:standardPlan.planId,version:standardPlan.version,acquisition:"subscription",period:standardOption.period,...(standardOption.durationDays===undefined?{}:{durationDays:standardOption.durationDays}),students:count};
+ const key=JSON.stringify({growth:growthRequest,standard:standardRequest});
+ const [result,setResult]=useState<GrowthQuoteState|null>(null),[retry,setRetry]=useState(0);
+ useEffect(()=>{
+  const controller=new AbortController();
+  const timer=window.setTimeout(async()=>{
+   try{
+    const [growth,standard]=await Promise.all([
+     requestPublishedQuote(apiBase,item.plan,growthRequest,controller.signal),
+     requestPublishedQuote(apiBase,standardPlan,standardRequest,controller.signal),
+    ]);
+    if(!controller.signal.aborted)setResult({key,growth,standard});
+   }catch(e){if(!controller.signal.aborted)setResult({key,error:e instanceof Error?e.message:"Pricing comparison unavailable."});}
+  },220);
+  return()=>{controller.abort();window.clearTimeout(timer);};
+ },[apiBase,key,item.plan,standardPlan,retry]);
+ const shown=result?.key===key?result:null;
+ const growth=shown?.growth,standard=shown?.standard;
+ const saving=growth&&standard&&growth.currency===standard.currency?standard.amount-growth.amount:null;
+ const checkout=growth?.checkoutEnabled?commercialCheckoutPath(growthRequest):null;
+ const range=`${item.capacity.min.toLocaleString()}–${item.capacity.max.toLocaleString()} ${t("places")}`;
+ return <article className="ps-plan-panel ps-growth-package" aria-label={`${t("Growth package")} ${range}`}>
+  <div className="ps-growth-package-head"><span>{tr(range)}</span><small>{t("GROWTH")}</small></div>
+  <div className="ps-growth-package-price" aria-live="polite">
+   {growth?<RegionalPrice className="ps-growth-package-amount" amount={growth.amount} currency={growth.currency} country={country} original={formatPrice(growth.amount,growth.currency)}/>:<strong>{tr(shown?.error?"Unavailable":"Calculating…")}</strong>}
+   <small>{tr(growth?pricePeriod(growth):item.option.period==="termly"?"per term (4 months)":item.option.period==="monthly"?"per month":"per year")}</small>
+  </div>
+  <div className="ps-growth-package-comparison">
+   {standard?<span>{t("Standard at ")}{count.toLocaleString()}{t(" places")}: <RegionalPrice className="ps-growth-standard-amount" amount={standard.amount} currency={standard.currency} country={country} original={formatPrice(standard.amount,standard.currency)}/></span>:<span>{t("Comparing with Standard at the same capacity")}</span>}
+   {saving!==null&&saving>0?<strong className="ps-growth-saving">{t("Save ")}<RegionalPrice className="ps-growth-saving-amount" amount={saving} currency={growth!.currency} country={country} original={formatPrice(saving,growth!.currency)}/></strong>:saving===0?<strong className="ps-growth-no-saving">{t("Same price as Standard")}</strong>:saving!==null&&saving<0?<strong className="ps-growth-no-saving">{t("Standard costs less by ")}<RegionalPrice className="ps-growth-saving-amount" amount={Math.abs(saving)} currency={standard!.currency} country={country} original={formatPrice(Math.abs(saving),standard!.currency)}/></strong>:null}
+  </div>
+  {shown?.error&&<button className="ps-price-text-button" type="button" onClick={()=>{setResult(null);setRetry(n=>n+1);}}>{t("Retry comparison")}</button>}
+  <div className="ps-growth-package-action">
+   {checkout?<a className="ps-primary" href={checkout}>{t("Choose package")} <span aria-hidden="true">↗</span></a>:<button className="ps-primary" type="button" disabled>{t(growth?"Checkout unavailable":"Confirming price")}</button>}
+  </div>
  </article>;
 }
 
@@ -202,13 +205,30 @@ export default function CloudPricingCards({apiBase,initialStudents,countRevision
  const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
  const {plans,loading,error,retry}=catalogue;
  const [saved,setSaved]=useState<SavedQuote[]>([]);
+ const standardPlan=plans.find(p=>/standard/i.test(`${p.name} ${p.code}`)&&p.options.some(o=>o.acquisition==="subscription"));
+ const growthPlans=plans.filter(p=>/growth/i.test(`${p.name} ${p.code}`)&&p.options.some(o=>o.acquisition==="subscription"));
+ const standardPeriods=standardPlan?Array.from(new Map(standardPlan.options.filter(o=>o.acquisition==="subscription"&&["monthly","termly","yearly"].includes(o.period)).map(o=>[optionKey(o),o])).values()):[];
+ const defaultStandardPeriod=standardPeriods.find(o=>o.period==="termly")??standardPeriods[0];
+ const defaultStandardPeriodKey=defaultStandardPeriod?optionKey(defaultStandardPeriod):"termly:";
+ const [sharedPeriodKey,setSharedPeriodKey]=useState(defaultStandardPeriodKey);
+ const activePeriodKey=standardPeriods.some(o=>optionKey(o)===sharedPeriodKey)?sharedPeriodKey:defaultStandardPeriodKey;
  useEffect(()=>{if(loading)setSaved([]);},[loading]);
  if(loading)return <p className="ps-price-note" role="status">{t("Loading Cloud plans…")}</p>;
  if(error)return <div className="ps-plan-panel" role="alert"><p>{t("Cloud configurations could not be loaded.")}</p><button type="button" className="ps-price-text-button" onClick={retry}>{t("Retry")}</button></div>;
  if(!plans.length)return null;
- const entries=plans.flatMap(plan=>Array.from(new Set(plan.options.map(o=>o.acquisition))).map(acquisition=>({plan,acquisition}))).sort((a,b)=>Number(a.acquisition==="trial")-Number(b.acquisition==="trial"));
+ const useStandardGrowthLayout=!!standardPlan&&growthPlans.length>0&&standardPeriods.length>0;
+ const growthPackages:GrowthPackage[]=useStandardGrowthLayout?growthPlans.flatMap(plan=>plan.options.filter(o=>o.acquisition==="subscription"&&optionKey(o)===activePeriodKey&&o.capacity.kind==="limited").map(option=>({plan,option,capacity:option.capacity as LimitedCapacity}))).filter(item=>standardPlan!.options.some(o=>o.acquisition==="subscription"&&optionKey(o)===activePeriodKey&&o.capacity.kind==="limited"&&item.capacity.max>=o.capacity.min&&item.capacity.max<=o.capacity.max)).sort((a,b)=>a.capacity.min-b.capacity.min):[];
+ const consumedPlanIds=new Set(useStandardGrowthLayout?[standardPlan!.planId,...growthPlans.map(p=>p.planId)]:[]);
+ const entries=plans.filter(plan=>!consumedPlanIds.has(plan.planId)).flatMap(plan=>Array.from(new Set(plan.options.map(o=>o.acquisition))).map(acquisition=>({plan,acquisition}))).sort((a,b)=>Number(a.acquisition==="trial")-Number(b.acquisition==="trial"));
  return <>
-  <div className="ps-pricing-grid" aria-label={t("Configured Cloud packages")}>{tr(entries.map(({plan,acquisition})=><ConfiguredCard key={`${plan.planId}:${plan.version}:${acquisition}`} plan={plan} acquisition={acquisition} apiBase={apiBase} initialStudents={initialStudents} countRevision={countRevision} country={country} saved={saved} onSave={item=>setSaved(s=>s.length>=3||s.some(q=>JSON.stringify(q.request)===JSON.stringify(item.request))?s:[...s,item])}/>))}</div>
+  {tr(useStandardGrowthLayout&&<section className="ps-standard-growth" aria-label={t("Standard and Growth Cloud pricing")}>
+   <ConfiguredCard plan={standardPlan!} acquisition="subscription" apiBase={apiBase} initialStudents={initialStudents} countRevision={countRevision} country={country} saved={saved} onSave={item=>setSaved(s=>s.length>=3||s.some(q=>JSON.stringify(q.request)===JSON.stringify(item.request))?s:[...s,item])} controlledPeriodKey={activePeriodKey} onPeriodKeyChange={setSharedPeriodKey} extraClassName="ps-standard-price-card" headerLabel="Standard · Per-student pricing" description="Pay according to the student places you choose. Change the number to see your Standard subscription price.">
+    <div className="ps-growth-offer-intro"><h3>{t("Would you rather reserve more student places and save?")}</h3><p>{t("Choose a fixed Growth capacity below. Savings are calculated against the Standard price for that same reserved student allowance and billing period.")}</p></div>
+    {growthPackages.length?<div className="ps-growth-package-grid">{tr(growthPackages.map((item,i)=>{const standardOption=standardPlan!.options.find(o=>o.acquisition==="subscription"&&optionKey(o)===activePeriodKey&&o.capacity.kind==="limited"&&item.capacity.max>=o.capacity.min&&item.capacity.max<=o.capacity.max)!;return <GrowthPackageCard key={`${item.plan.planId}:${item.capacity.min}:${item.capacity.max}:${i}`} item={item} standardPlan={standardPlan!} standardOption={standardOption} apiBase={apiBase} country={country}/>;}))}</div>:<p className="ps-price-note">{t("Growth capacity packages are not published for this billing period.")}</p>}
+    {growthPackages.length>0&&<p className="ps-price-note ps-growth-guidance">{t("Growth may not be the most cost-effective option for every school. Compare each package with the Standard price shown for the same student capacity, then choose the option that best suits your school's expected enrolment and budget.")}</p>}
+   </ConfiguredCard>
+  </section>)}
+  <div className="ps-pricing-grid" aria-label={t("Other configured Cloud packages")}>{tr(entries.map(({plan,acquisition})=><ConfiguredCard key={`${plan.planId}:${plan.version}:${acquisition}`} plan={plan} acquisition={acquisition} apiBase={apiBase} initialStudents={initialStudents} countRevision={countRevision} country={country} saved={saved} onSave={item=>setSaved(s=>s.length>=3||s.some(q=>JSON.stringify(q.request)===JSON.stringify(item.request))?s:[...s,item])}/>))}</div>
   {tr(saved.length>0&&<section className="ps-price-comparison" aria-label={t("Saved quotations")}><div className="ps-price-card-head"><h3>{t("Compare quotations")}</h3><button type="button" className="ps-price-text-button" onClick={()=>setSaved([])}>{t("Clear all")}</button></div><div className="ps-pricing-grid">{tr(saved.map(s=><article className="ps-plan-panel" key={JSON.stringify(s.request)}><h4>{tr(s.name)}</h4><RegionalPrice className="ps-price-comparison-amount" amount={s.quote.amount} currency={s.quote.currency} country={country} original={formatPrice(s.quote.amount,s.quote.currency)}/><p>{tr(s.quote.students===null?"Unlimited students":`${s.quote.students.toLocaleString()} student places`)} · {tr(pricePeriod(s.quote))}</p><button className="ps-price-text-button" onClick={()=>setSaved(v=>v.filter(x=>x!==s))}>{t("Remove")}</button></article>))}</div><p className="ps-price-note">{t("Compare equivalent student capacities and billing periods. Reopen a card for a current quotation.")}</p></section>)}
  </>;
 }

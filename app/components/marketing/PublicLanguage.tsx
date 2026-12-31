@@ -19,6 +19,11 @@ export function translatePublic(value:string,locale:PublicLocale):string{
  const receipt=normalized.match(/^Recorded paid: (.+); matching receipts: (.+?)\.(?: (Historical\/imported balances may explain the difference\.))?$/);
  if(receipt){return (translations["Recorded paid: {paid}; matching receipts: {receipts}."]?.[position[locale]]||normalized).replace("{paid}",receipt[1]).replace("{receipts}",receipt[2])+(receipt[3]?" "+translatePublic(receipt[3],locale):"");}
  if(normalized.includes(" — ")){const parts=normalized.split(" — ");return parts.map(v=>translatePublic(v,locale)).join(" — ");}
+ const capacityRange=normalized.match(/^([\d,.\s]+)[–-]([\d,.\s]+) places$/i);
+ if(capacityRange){
+  const rangeTemplate=translations["{min}–{max} places"]?.[position[locale]];
+  if(rangeTemplate)return rangeTemplate.replace("{min}",capacityRange[1]).replace("{max}",capacityRange[2]);
+ }
  const dynamic:[RegExp,string][]=[
  [/^Show all (\d+) findings$/,"Show all {n} findings"],
  [/^([\d,.\s]+) (student )?places$/i,"{n} student places"],

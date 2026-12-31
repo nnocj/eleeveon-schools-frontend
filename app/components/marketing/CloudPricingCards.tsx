@@ -79,7 +79,7 @@ export function usePublicCloudCatalogue(apiBase:string){
  return {plans,loading,error,retry:()=>setReload(n=>n+1)};
 }
 export type PublicCloudCatalogue=ReturnType<typeof usePublicCloudCatalogue>;
-function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,saved,onSave,country,controlledPeriodKey,onPeriodKeyChange,extraClassName,headerLabel,description}:{country:RegionCountry;plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;countRevision:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void;controlledPeriodKey?:string;onPeriodKeyChange?:(value:string)=>void;extraClassName?:string;headerLabel?:string;description?:string;children?:ReactNode}){
+function ConfiguredCard({plan,acquisition,apiBase,initialStudents,countRevision,saved,onSave,country,controlledPeriodKey,onPeriodKeyChange,extraClassName,headerLabel,description,children}:{country:RegionCountry;plan:CatalogueEntry;acquisition:Acquisition;apiBase:string;initialStudents:number;countRevision:number;saved:SavedQuote[];onSave:(item:SavedQuote)=>void;controlledPeriodKey?:string;onPeriodKeyChange?:(value:string)=>void;extraClassName?:string;headerLabel?:string;description?:string;children?:ReactNode}){
  const {t,tr,locale,number,date:localizedDate,suggest}=usePublicLanguage();
 
  const trial=acquisition==="trial";
